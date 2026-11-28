@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { FloatController } from './floatControl'
 import { setAnchor } from './anchors'
+import { issDebug } from '../../state/iss'
 
 // 水の玉：無重力では、水は落ちずに表面の力でまるい玉になって浮かぶ。
 // つつく（印にさわる・体でぶつかる）と、ぷるぷるゆれて小さな玉に分かれ、しばらくすると引き合ってまた 1 つにもどる。
@@ -56,18 +57,22 @@ const frag = /* glsl */ `
 
 type Drop = { mesh: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; r: number; mat: THREE.ShaderMaterial }
 
+/** 水の玉の材質（段階 3 の遊び：歯ブラシの水・飲み物のしずくでも使う）。uWob を上げるとゆれる */
+export function makeWaterMaterial(seed = 0) {
+  return new THREE.ShaderMaterial({
+    vertexShader: vert,
+    fragmentShader: frag,
+    uniforms: { uTime: { value: 0 }, uWob: { value: 0 }, uSeed: { value: seed } },
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  })
+}
+
 export function WaterBall({ at, ctrl, onPoke }: { at: THREE.Vector3; ctrl: FloatController; onPoke: () => void }) {
   const s = useMemo(() => {
     const geo = new THREE.IcosahedronGeometry(1, 5)
-    const make = (seed: number) =>
-      new THREE.ShaderMaterial({
-        vertexShader: vert,
-        fragmentShader: frag,
-        uniforms: { uTime: { value: 0 }, uWob: { value: 0 }, uSeed: { value: seed } },
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-      })
+    const make = makeWaterMaterial
     const mainMat = make(0)
     const main = new THREE.Mesh(geo, mainMat)
     const drops: Drop[] = []
@@ -113,9 +118,10 @@ export function WaterBall({ at, ctrl, onPoke }: { at: THREE.Vector3; ctrl: Float
     }
   })
 
-  useFrame((state, dt) => {
-    dt = Math.min(dt, 0.05)
-    const t = state.clock.elapsedTime
+  useFrame(() => {
+    // 場面の時計（撮影のときは 1 コマずつ：IssWorld）
+    const dt = Math.min(issDebug.dt, 0.05)
+    const t = issDebug.t
     // 体でぶつかったら、つつく
     const d = ctrl.pos.distanceTo(s.center)
     if (d < ctrl.radius + R + 0.02 && s.split < 0) {

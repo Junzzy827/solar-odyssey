@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { MeshBVH } from 'three-mesh-bvh'
 import { FloatController } from './floatControl'
+import { issDebug } from '../../state/iss'
 
 // くらしの小物：ペン・食べ物のパック・スプーン・小さなレンチ・テープ・タオルが、ゆっくり漂う。
 // 体が近づくと、そっと押されて離れていき、くるくる回る。壁に当たると、やわらかくはね返る（当たり判定は体と同じ仕組み）。
@@ -108,8 +109,9 @@ export function Drifters({ ctrl, bvh, spots }: { ctrl: FloatController; bvh: Mes
   )
   const away = useMemo(() => new THREE.Vector3(), [])
   const none = useMemo(() => ({ x: 0, y: 0, z: 0 }), [])
-  useFrame((_, dt) => {
-    dt = Math.min(dt, 0.05)
+  useFrame(() => {
+    // 場面の時計（撮影のときは 1 コマずつ決まった分だけ進む：IssWorld）
+    const dt = Math.min(issDebug.dt, 0.05)
     for (const it of set.list) {
       // 体がふれたら、体の速さに合わせて押しやる（そっと）
       away.copy(it.body.pos).sub(ctrl.pos)

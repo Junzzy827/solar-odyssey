@@ -5,7 +5,7 @@
 # 2. 確かめの一覧（SHEETS=1）：$PREVIEW_DIR/s0-textures-<n>.jpg（塗った所は赤紫のわくで示す）
 # 3. MODULES のモジュールが使う絵を public/models/iss/tex/<名前>.<大きさ>.webp に
 #    （大きさは「1 m あたりの画素数」の高い順に、テクスチャのメモリの予算に入るまで縮めて決める）
-# 4. 段階 2：public/models/iss/station.json（12 モジュールをまとめた 1 つの manifest）
+# 4. 段階 2：public/models/iss/station.json（12 モジュールをまとめた 1 つの manifest。段階 3 から遊びの場所 anchors も）
 #    - 絵の大きさはステーション全体で 1 つ（同じ絵を 2 つの部屋で使うとき、GPU に 1 回だけ載せるため）：
 #      モジュールごとに決めた大きさのうち、いちばん大きいもの
 #    - 段（tier）：いる部屋は near、となりの部屋は far（near の半分）。アプリは、部屋に入ると far → near に上げる
@@ -209,6 +209,10 @@ def station(modules):
         'textures': textures,
         'modules': out_mods,
     }
+    # 段階 3：遊びの場所（anchors.py が模型から測った箱）
+    anchors = os.path.join(HERE, 'anchors.json')
+    if os.path.exists(anchors):
+        manifest['anchors'] = {k: {f: v[f] for f in ('module', 'min', 'max', 'center')} for k, v in json.load(open(anchors)).items()}
     p = os.path.join(OUT, 'station.json')
     json.dump(manifest, open(p, 'w'), indent=1)
     print('wrote', p)

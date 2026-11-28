@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { ISS_SPOTS, SPOT_MODULE, closeIss, issInput, playSpot, useIss, type IssSpot } from '../../state/iss'
+import { ISS_SPOTS, closeIss, issInput, playSpot, useIss, type IssSpot } from '../../state/iss'
 import { bindAnchorEl } from './anchors'
 import { pokeRef } from './WaterBall'
 import { IssMap } from './IssMap'
 import { loadStation, type Station } from './station'
+import { ActivityDots, BookButton, PickTag, PlanStrip } from './day/DayHud'
+
+// 遊びのカード・本・まとめは、使うときに読む（はじめの部屋のダウンロードに入れない）
+const DayPanels = lazy(() => import('./day/DayPanels'))
 
 // ISS の場面の画面：読みこみの幕、部屋（モジュール）の名前と役目（1 行）、もどるボタン、右上の地図、
-// 遊んだ印のしるし（デスティニーにいるとき）、操作の説明、3D の中の光る印（押すと遊べる）と外への口の札、
-// カード（3 行まで）、スマホのスティックと上下・宙返りのボタン
+// 操作の説明、3D の中の光る印（押すと遊べる）と外への口の札、カード（3 行まで）、スマホのスティックと上下・宙返りのボタン。
+// 段階 3：今日の予定の帯（左上。段階 2 の「遊んだ印のしるし」の代わり）、くらしの遊びの印とカード、ひろう札、
+// コレクションの本（右上、地図の下）、1 日のまとめ（day/DayHud.tsx）。遊びのあいだは、スティックと上下のボタンを隠す
 
 type ModuleKey = keyof ReturnType<typeof ui>['iss']['modules']
 
@@ -118,10 +123,16 @@ export function IssHud() {
   const phase = useIss((s) => s.phase)
   const module = useIss((s) => s.module)
   const spot = useIss((s) => s.spot)
-  const done = useIss((s) => s.done)
   const moved = useIss((s) => s.moved)
+  const activity = useIss((s) => s.activity)
   const touch = isTouchDevice()
   const station = useStation()
+  // 遊び・本・まとめ・ゲットの絵のどれかが要るようになったら、その画面を読む（一度読んだら出したまま）
+  const need = useIss((s) => !!(s.activity || s.actLoading || s.book || s.wrap || s.got))
+  const [panels, setPanels] = useState(false)
+  useEffect(() => {
+    if (need) setPanels(true)
+  }, [need])
   // 入ったときは名前を大きく、4 秒たったら小さく
   const [big, setBig] = useState(true)
   useEffect(() => {
@@ -133,9 +144,8 @@ export function IssHud() {
   const key = (station?.modules.find((m) => m.id === module)?.key ?? 'destiny') as ModuleKey
   const name = t.modules[key] ?? t.modules.destiny
   const outer = station?.modules.flatMap((m) => m.hatches.filter((h) => !h.to && h.kind)) ?? []
-  const inLab = module === SPOT_MODULE
   return (
-    <div className={`iss-hud${touch ? ' touch' : ''}`}>
+    <div className={`iss-hud${touch ? ' touch' : ''}${activity ? ' in-act' : ''}`}>
       {phase === 'loading' && (
         <div className="iss-loading">
           <div className="iss-loading-title">{t.title}</div>
@@ -151,6 +161,8 @@ export function IssHud() {
             {t.outer[h.kind!]}
           </div>
         ))}
+        <ActivityDots />
+        <PickTag />
       </div>
       <div className={`iss-name${big ? ' big' : ''}`} data-module={module}>
         <b>{name.name}</b>
@@ -159,21 +171,13 @@ export function IssHud() {
           {name.sub}
         </span>
       </div>
-      {inLab && (
-        <div className="iss-stamps">
-          {ISS_SPOTS.map((id) => (
-            <span key={id} className={done.includes(id) ? 'ok' : ''}>
-              <i>{done.includes(id) ? '✓' : ''}</i>
-              {t.spots[id].name}
-            </span>
-          ))}
-        </div>
-      )}
+      {phase === 'inside' && <PlanStrip station={station} />}
       <button className="iss-exit" onClick={closeIss}>
         {t.exit}
       </button>
       {phase === 'inside' && <IssMap station={station} />}
-      {phase === 'inside' && !moved && !spot && <div className="iss-help">{touch ? t.helpTouch : t.help}</div>}
+      {phase === 'inside' && <BookButton />}
+      {phase === 'inside' && !moved && !spot && !activity && <div className="iss-help">{touch ? t.helpTouch : t.help}</div>}
       {spot && (
         <div className="iss-card" data-spot={spot}>
           <div className="iss-card-name">{t.spots[spot].name}</div>
@@ -183,8 +187,13 @@ export function IssHud() {
           <button onClick={() => playSpot(null)}>{spot === 'bike' ? t.bikeOff : t.close}</button>
         </div>
       )}
-      {touch && <Stick />}
-      <div className="iss-moves">
+      {panels && (
+        <Suspense fallback={null}>
+          <DayPanels station={station} />
+        </Suspense>
+      )}
+      {touch && !activity && <Stick />}
+      <div className="iss-moves" style={activity ? { display: 'none' } : undefined}>
         {touch && <Hold k="up" label={t.up} className="iss-up" />}
         {touch && <Hold k="down" label={t.down} className="iss-down" />}
         <button className="iss-flip" onClick={() => useIss.setState({ flips: useIss.getState().flips + 1 })}>

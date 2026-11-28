@@ -1,0 +1,265 @@
+/* 段階 3 の画面のうち、使うときに読む分：遊びのカード・ゲットの絵・本・1 日のまとめ（DayPanels.tsx） */
+
+/* 遊びのカード（下のまん中） */
+.iss-act-card {
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+}
+.iss-hud.touch .iss-act-card {
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+}
+.iss-act-card.loading {
+  text-align: center;
+  font-size: 20px;
+}
+.iss-act-count {
+  font-weight: 700;
+  color: #ffe08a;
+}
+.iss-meter {
+  height: 8px;
+  margin: 6px 0 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.iss-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6fd3ff, #ffd76a);
+  transition: width 0.2s;
+}
+.iss-act-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.iss-card .iss-act-buttons button {
+  float: none;
+  margin: 0;
+}
+.iss-card .iss-act-btn {
+  background: rgba(60, 130, 200, 0.75);
+  font-weight: 700;
+}
+.iss-card .iss-act-exit {
+  background: rgba(30, 40, 52, 0.7);
+}
+.iss-card .iss-act-hold {
+  display: block;
+  float: none;
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px 0;
+  border-radius: 18px;
+  font-size: 18px;
+  font-weight: 700;
+  background: rgba(230, 120, 40, 0.85);
+  border-color: #ffd0a0;
+  touch-action: none;
+}
+.iss-card .iss-act-hold:active {
+  background: rgba(255, 170, 80, 0.95);
+}
+
+
+/* ゲットした物（本へとぶ） */
+.iss-got {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(255, 230, 140, 0.95));
+  z-index: 8;
+}
+.iss-got svg {
+  width: 100%;
+  height: 100%;
+}
+.iss-got-text {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 16px;
+  background: rgba(40, 30, 6, 0.82);
+  border: 1.5px solid #ffd76a;
+  color: #fff6d8;
+  font-size: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: iss-got 1.9s ease forwards;
+  z-index: 7;
+}
+.iss-got-text b {
+  color: #ffd76a;
+}
+@keyframes iss-got {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+  20% {
+    transform: translateX(-50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20px);
+  }
+}
+
+/* コレクションの本 */
+.iss-book,
+.iss-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 4, 10, 0.6);
+  pointer-events: auto;
+  z-index: 6;
+}
+.iss-book-panel,
+.iss-wrap-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, 94vw);
+  max-height: 90vh;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(140, 200, 255, 0.35);
+  background: linear-gradient(160deg, rgba(14, 26, 40, 0.96), rgba(6, 12, 20, 0.95));
+  overflow: auto;
+}
+.iss-book-title,
+.iss-wrap-title {
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.iss-book-tabs {
+  display: flex;
+  gap: 8px;
+}
+.iss-book-tabs button {
+  flex: 1;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(160, 210, 255, 0.35);
+  background: rgba(20, 34, 50, 0.8);
+  color: #cfe3f7;
+  font-size: 14px;
+}
+.iss-book-tabs button.on {
+  background: rgba(60, 130, 200, 0.7);
+  color: #fff;
+  border-color: #9fd2ff;
+}
+.iss-book-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.iss-book-cell {
+  aspect-ratio: 1;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(160, 210, 255, 0.2);
+  background: rgba(10, 18, 28, 0.85);
+}
+.iss-book-cell.found {
+  background: radial-gradient(circle at 50% 40%, rgba(255, 240, 200, 0.22), rgba(10, 18, 28, 0.85));
+  border-color: rgba(255, 215, 106, 0.5);
+}
+.iss-book-cell.on {
+  border-color: #ffd76a;
+  box-shadow: 0 0 10px rgba(255, 215, 106, 0.6);
+}
+.iss-item-icon {
+  width: 100%;
+  height: 100%;
+}
+.iss-book-card {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(30, 46, 66, 0.8);
+}
+.iss-book-card p {
+  margin: 2px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.iss-book-where {
+  color: #a9c6e2;
+}
+.iss-book-close,
+.iss-wrap-panel button {
+  align-self: center;
+  padding: 8px 26px;
+  border-radius: 16px;
+  border: 1px solid rgba(160, 210, 255, 0.55);
+  background: rgba(40, 90, 140, 0.7);
+  color: #fff;
+  font-size: 15px;
+}
+
+/* 1 日のまとめ */
+.iss-wrap-panel {
+  align-items: center;
+  text-align: center;
+}
+.iss-wrap-panel p {
+  margin: 0;
+  font-size: 15px;
+}
+.iss-wrap-stamps {
+  display: flex;
+  gap: 8px;
+}
+.iss-wrap-stamps span {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(20, 30, 44, 0.9);
+  opacity: 0.5;
+}
+.iss-wrap-stamps span.done {
+  opacity: 1;
+  background: rgba(20, 60, 36, 0.8);
+}
+.iss-wrap-stamps .iss-plan-icon {
+  width: 100%;
+  height: 100%;
+}
+.iss-wrap-count span + span {
+  margin-left: 1em;
+}
+.iss-wrap-count {
+  color: #ffe08a;
+  font-weight: 700;
+}
+.iss-wrap-days {
+  color: #a9c6e2;
+}
+
+@media (max-width: 600px) {
+  .iss-wrap-stamps span {
+    width: 44px;
+    height: 44px;
+  }
+}
