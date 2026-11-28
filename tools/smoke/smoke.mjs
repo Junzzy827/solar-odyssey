@@ -171,6 +171,55 @@ async function issScene(page, phone) {
   await page.waitForSelector('.iss-name[data-module="node2"]', { timeout: 10000 })
   await sleep(1500)
 }
+/**
+ * 宇宙ステーションの一日（段階 3）：ユニティで始め、今日の予定のカードを押し、ごはんの遊びを始めてすませ（__sv.iss.finishActivity）、
+ * 浮かんでいる物の前へ行って E キーでひろい、コレクションの本を開く。待つのは場面の様子を見て（時間で決めない）
+ */
+async function issDayScene(page, phone) {
+  await page.waitForFunction(() => window.__sv.iss.state.getState().phase === 'inside' && window.__sv.iss.debug.loaded, null, { timeout: 180000, polling: 500 })
+  await page.evaluate(() => window.__sv.iss.resetDay())
+  for (const sel of ['.iss-plan-card[data-card="eat"]', '.iss-book-btn', '.iss-exit', '.iss-map', ...(phone ? ['.iss-stick', '.iss-up'] : [])]) await visibleButton(page, sel)
+  await page.click('.iss-plan-card[data-card="eat"]')
+  await page.waitForSelector('.iss-plan-hint', { timeout: 10000 })
+  // 遊び：その場へ飛んで始め、すませる
+  await page.evaluate(() => window.__sv.iss.activity('eat', { now: true }))
+  await page.waitForFunction(() => window.__sv.iss.state.getState().activity === 'eat', null, { timeout: 90000, polling: 250 })
+  await page.waitForSelector('.iss-act-card[data-act="eat"] .iss-act-exit', { timeout: 20000 })
+  await visibleButton(page, '.iss-act-card .iss-act-btn')
+  const lines = await page.evaluate(() => document.querySelectorAll('.iss-act-card p').length)
+  if (lines > 3) throw new Error(`iss-day: activity card has ${lines} lines`)
+  await page.evaluate(() => window.__sv.iss.finishActivity('eat'))
+  await page.waitForFunction(() => {
+    const s = window.__sv.iss.state.getState()
+    return s.activity === null && s.today.includes('eat')
+  }, null, { timeout: 30000, polling: 250 })
+  await page.waitForSelector('.iss-plan-card[data-card="eat"].done', { timeout: 10000 })
+  // 集める物：ユニティに浮かぶスープの前へ行き、E キー（スマホは「ひろう」の札を押す）。
+  // スープはうしろの口（閉じたハッチ）の近くなので、部屋の側から +Z を向いて近づく
+  await page.waitForFunction(() => !!window.__sv.iss.itemsAt().soup, null, { timeout: 90000, polling: 500 })
+  const at = await page.evaluate(() => window.__sv.iss.itemsAt().soup)
+  await page.evaluate((p) => (window.__sv.iss.debug.goto = [p[0], p[1], p[2] - 0.75, Math.PI, 0]), at)
+  await page.waitForFunction(() => window.__sv.iss.state.getState().reach === 'item:soup', null, { timeout: 30000, polling: 250 }).catch(async () => {
+    const st = await page.evaluate(() => ({ reach: window.__sv.iss.state.getState().reach, pose: window.__sv.iss.debug.pose, at: window.__sv.iss.itemsAt().soup }))
+    throw new Error(`iss-day: soup not in reach ${JSON.stringify(st)}`)
+  })
+  if (phone) {
+    await visibleButton(page, '.iss-pick')
+    await page.click('.iss-pick')
+  } else await page.keyboard.press('e')
+  await page.waitForFunction(() => window.__sv.iss.collection().includes('soup'), null, { timeout: 20000, polling: 250 })
+  // コレクションの本
+  await page.click('.iss-book-btn')
+  await page.waitForSelector('.iss-book .iss-book-cell.found[data-item="soup"]', { timeout: 10000 })
+  await page.click('.iss-book-cell[data-item="soup"]')
+  await page.waitForSelector('.iss-book-card[data-item="soup"]', { timeout: 10000 })
+  const cardLines = await page.evaluate(() => document.querySelectorAll('.iss-book-card p').length)
+  if (cardLines > 3) throw new Error(`iss-day: book card has ${cardLines} lines`)
+  await visibleButton(page, '.iss-book-close')
+  await page.click('.iss-book-close')
+  await page.waitForFunction(() => !document.querySelector('.iss-book'), null, { timeout: 10000 })
+}
+
 async function issExit(page) {
   await page.evaluate(() => document.querySelector('.iss-exit').click())
   await page.waitForFunction(() => window.__sv.iss.state.getState().phase === 'none' && !document.querySelector('.iss-root'), null, { timeout: 30000 })
@@ -853,6 +902,9 @@ const SCENARIOS = {
   // 宇宙ステーション（ISS）の見本（#iss=sample）：実験棟デスティニーの中を浮かび、ハーモニーへ移る
   iss: { ctx: desktop, hash: '#debug&iss=sample', run: (page) => issScene(page, false), after: issExit },
   'iss-phone': { ctx: phone, hash: '#debug&iss=sample', run: (page) => issScene(page, true), after: issExit },
+  // 宇宙ステーションの一日（段階 3）：予定・遊び・集める物・本
+  'iss-day': { ctx: desktop, hash: '#debug&iss=sample&mod=node1', run: (page) => issDayScene(page, false), after: issExit },
+  'iss-day-phone': { ctx: phone, hash: '#debug&iss=sample&mod=node1', run: (page) => issDayScene(page, true), after: issExit },
   // スペースシャトルの乗員室（?shuttle=sample の見本）
   shuttle: { ctx: desktop, hash: '#debug', run: (page) => shuttleScene(page, 'shuttle') },
   'shuttle-phone': { ctx: phone, hash: '#debug', run: (page) => shuttleScene(page, 'shuttle-phone') },

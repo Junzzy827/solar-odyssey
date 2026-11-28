@@ -21,11 +21,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get('WORK', '/tmp/iss-work')
 OUT_DIR = os.environ.get('OUT_DIR', os.path.join(HERE, '..', '..', 'public', 'models', 'iss'))
 LIGHT_STORE = 0.5
+# 部屋ごとの明るさの調子（段階 3）。ほかの部屋は TARGET 0.9・GAMMA 0.55 のまま
+#   beam  … 白い布の部屋で光が回りすぎ、白くとんで陰が見えなかった：明るさを下げ、明暗の差を少し残す
+#   node1 … ユニティ（食卓）の右の壁が、ランプの近くで明るすぎた：明るい所をおさえる（明暗の差を縮め、頭打ちを低く）
+# cap：やわらかい頭打ち（ふつうは 2.0）
+ROOM_TONE = {
+    'beam': {'target': 0.66, 'gamma': 0.72, 'cap': 1.5},
+    'node1': {'target': 0.78, 'gamma': 0.42, 'cap': 1.3},
+}
 
 
 def finish(module, size=None, target=None, gamma=None, floor=None, denoise=None, preview_dir=None):
-    target = float(os.environ.get('TARGET', '0.9')) if target is None else target
-    gamma = float(os.environ.get('GAMMA', '0.55')) if gamma is None else gamma
+    tone = ROOM_TONE.get(module, {})
+    target = float(os.environ.get('TARGET', tone.get('target', 0.9))) if target is None else target
+    gamma = float(os.environ.get('GAMMA', tone.get('gamma', 0.55))) if gamma is None else gamma
     floor = float(os.environ.get('FLOOR', '0.22')) if floor is None else floor
     px = np.load(os.path.join(WORK, f'{module}.light.raw.npy')).astype(np.float32)
     mask_path = os.path.join(WORK, f'{module}.light.mask.npy')
@@ -54,7 +63,8 @@ def finish(module, size=None, target=None, gamma=None, floor=None, denoise=None,
     ref = float(np.median(lit))
     tl = target * np.power(np.maximum(lum, 1e-6) / ref, gamma)
     # やわらかい頭打ち（2.0 まで）と、いちばん暗い所の下限（白い部屋の、まわりからの照り返し）
-    tl = 2.0 * np.tanh(tl / 2.0)
+    cap_t = float(tone.get('cap', 2.0))
+    tl = cap_t * np.tanh(tl / cap_t)
     tl = np.maximum(tl, floor)
     out = out * (tl / np.maximum(lum, 1e-6))[..., None]
     out = np.clip(out * LIGHT_STORE, 0, 1)

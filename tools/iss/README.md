@@ -61,6 +61,10 @@ node tools/iss/flythrough.mjs            # s2-flythrough.mp4（1 コマずつ。
 | capture_s2.mjs | 段階 2：部屋ごとの見本（s2-<部屋>.jpg）・スマホ（s2-phone-*.jpg）＋重さ（weight-s2-pc/phone.json） |
 | flythrough.mjs | 段階 2：通りぬける動画（s2-flythrough.mp4）。道は src/components/iss/film.ts |
 | inspect_glb.mjs | glb の部品・材質・頂点の属性を一覧にする |
+| anchors.py | 段階 3：遊びの場所（ギャレー・ランニングマシン・トイレと体をふく所・野菜の箱・寝室の扉・キューポラのガラス）を模型の部品から測る → anchors.json。textures.py が station.json の anchors に写す |
+| look.mjs | 段階 3：決めた場所・向きから、アプリの中を撮る（場所さがし・確かめ用） |
+| act.mjs | 段階 3：くらしの遊びを、場面の時計を 1 コマずつ進めて撮る（静止画 --shots、動画のコマ --frames） |
+| weight_s3.mjs | 段階 3：はじめの部屋のダウンロード、遊びのあいだのテクスチャのメモリと描画の数、遊びのチャンクの大きさ（weight-s3-pc/phone.json） |
 | FACTS.md | カードの文の事実と出典 |
 
 ## アプリ側
@@ -71,6 +75,10 @@ node tools/iss/flythrough.mjs            # s2-flythrough.mp4（1 コマずつ。
   texManager.ts（同じ絵は 1 回だけ GPU に。1 コマに 1 枚ずつ載せる。使わなくなったらすぐ消す）
 - 撮影の道：film.ts（時刻 t だけで場所と向きが決まる）
 - src/state/iss.ts（流れ・操作・`__sv.iss`）、src/state/saves/iss.ts（記録）、src/i18n/iss.ja.ts / iss.en.ts
+- 段階 3（src/components/iss/day/）：plan.ts（今日の予定の決まり）、activities.ts（遊びの表：部屋・場所・カード・チャンク）、
+  host.ts（遊びを動かす係：カメラの寄せ方・印）、act*.ts（遊び 1 つに 1 ファイル、別のチャンク）、actKit.ts（遊びの部品）、
+  items.ts（集める物の表）・itemMeshes.ts（物の形をコードで作る）・collectibles.ts（置く・ひろう・袋）、
+  DayHud.tsx（予定の帯・印・ひろう札・本のボタン）、DayPanels.tsx（遊びのカード・本・まとめ。使うときに読む）、bus.ts・dayActions.ts
 - 試しの URL `?iss=sample` か `#iss=sample` のときだけ読む（ふだんは何も読まない）
 
 ## 材質の扱い（アプリ）

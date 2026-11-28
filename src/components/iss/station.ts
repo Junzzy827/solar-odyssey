@@ -39,11 +39,15 @@ export type StationModule = {
 
 export type StationTexture = { pc: [number, number]; phone: [number, number]; alpha: boolean; users: string[] }
 
+/** 段階 3：遊びの場所（tools/iss/anchors.py が模型の物から測った箱。three の座標 m） */
+export type StationAnchor = { module: string; min: Vec3; max: Vec3; center: Vec3 }
+
 export type Station = {
   version: number
   lightIntensity: number
   textures: Record<string, StationTexture>
   modules: StationModule[]
+  anchors?: Record<string, StationAnchor>
 }
 
 export const ISS_BASE = `${import.meta.env.BASE_URL}models/iss/`

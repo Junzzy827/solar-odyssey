@@ -9,7 +9,8 @@ import { issDebug } from '../../state/iss'
 // 部屋を描き、窓の外の地球（本物の大きさ、ステーションの 約 410 km 下）を窓の中にだけ描く。
 // 部屋（m の大きさ、near 3 cm）と地球（数千 km 先）は、同じ奥行きの範囲では描けないので、2 回に分けて描く：
 //   1. 部屋を描く。窓のガラスの形をした型（色は描かない）が、見えている所にだけステンシルの印 1 を付ける
-//      （デスティニーの床の窓は丸い型、キューポラは模型の窓のガラスそのもの。moduleLoader.ts）
+//      （デスティニーの床の窓は丸い型、キューポラは模型の窓のガラスそのもの。moduleLoader.ts）。
+//      きぼう実験室の奥の丸窓は印 2（横を向いた窓なので、地球のカメラを下へ回して描く：IssWorld の KIBO_WINDOWS）
 //   2. 奥行きだけ消して、地球を別のカメラ（near 100 m）で、印 1 の所にだけ描く
 // だから、模型のすきまや部屋の外からは地球が見えない（窓の中だけ）。窓のある部屋を読んでいないときは、地球を作らない。
 // 地球は、ステーションの前（−Z）へ飛ぶのに合わせて、足もとを後ろへ流れる（約 92 分で 1 周）。見本は昼の側
@@ -34,7 +35,14 @@ function lonLatDir(lat: number, lon: number) {
 }
 
 /** 窓：型（シーンの中のステンシルの物）と、その範囲（画面に入っているかを調べる） */
-export type IssWindow = { id: string; sphere: THREE.Sphere }
+export type IssWindow = {
+  id: string
+  sphere: THREE.Sphere
+  /** ステンシルの印（ふつうは 1。向きを変えて描く窓は 2 など） */
+  ref?: number
+  /** その窓だけ、地球のカメラを回す（横を向いた窓から地球を見せる演出） */
+  tilt?: THREE.Quaternion
+}
 
 /** 地球の絵。スマホは 1k に縮めて GPU に載せる（2k の昼と雲で 22 MB → 6 MB。窓は小さいので見た目はほぼ同じ） */
 function earthTexture(url: string, small: boolean) {
@@ -113,8 +121,9 @@ export function IssEarth({ windows }: { windows: IssWindow[] }) {
   const X = useMemo(() => new THREE.Vector3(1, 0, 0), [])
 
   // 描くのはここ（部屋 → 窓の中の地球）。優先度 1 なので、R3F は自分では描かない
-  useFrame((state) => {
-    const t = state.clock.elapsedTime
+  useFrame(() => {
+    // 場面の時計（撮影のときは 1 コマずつ：IssWorld）
+    const t = issDebug.t
     if (earth) {
       // ステーションは −Z へ進む → 足もとの地面は +Z へ流れる（X 軸のまわりに回す）
       qx.setFromAxisAngle(X, (-t / ORBIT_SEC) * Math.PI * 2)
@@ -132,16 +141,31 @@ export function IssEarth({ windows }: { windows: IssWindow[] }) {
     gl.render(scene, camera)
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(pv)
-    if (earth && windows.some((w) => frustum.intersectsSphere(w.sphere))) {
-      const c = earth.cam
-      c.fov = camera.fov
-      c.aspect = camera.aspect
-      c.updateProjectionMatrix()
-      c.position.copy(camera.position)
-      c.quaternion.copy(camera.quaternion)
-      c.updateMatrixWorld()
-      gl.clearDepth()
-      gl.render(earth.scene, c)
+    if (earth) {
+      // 印 1 の窓（ほんとうの向き）を 1 回で。向きを変える窓は、その印ごとに 1 回ずつ
+      const plain = windows.some((w) => !w.ref && frustum.intersectsSphere(w.sphere))
+      const tilted = windows.filter((w) => w.ref && w.tilt && frustum.intersectsSphere(w.sphere))
+      if (plain || tilted.length) {
+        const c = earth.cam
+        c.fov = camera.fov
+        c.aspect = camera.aspect
+        c.updateProjectionMatrix()
+        c.position.copy(camera.position)
+        if (plain) {
+          c.quaternion.copy(camera.quaternion)
+          c.updateMatrixWorld()
+          gl.clearDepth()
+          gl.render(earth.scene, c)
+        }
+        for (const w of tilted) {
+          earth.mat.stencilRef = w.ref!
+          c.quaternion.copy(w.tilt!).multiply(camera.quaternion)
+          c.updateMatrixWorld()
+          gl.clearDepth()
+          gl.render(earth.scene, c)
+        }
+        earth.mat.stencilRef = 1
+      }
     }
     gl.autoClear = autoClear
     issDebug.frame.calls = gl.info.render.calls

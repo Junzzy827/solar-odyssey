@@ -37,6 +37,8 @@ import { evaJobsDebug, jobsRt, useEvaJobs } from './state/evaJobs'
 import { evaSite } from './components/eva/hull'
 import { closeIss, issDebug, issFilm, issGoto, issInput, issLoaded, openIss, playSpot, useIss } from './state/iss'
 import { texList as issTexList, texMemory as issTexMemory } from './components/iss/texManager'
+import { actBus as issAct } from './components/iss/day/bus'
+import { collection as issCollection, giveItem as issGive, resetDay as issResetDay } from './components/iss/day/dayActions'
 import { colonyWalk, endWalk, startWalk, useWalk, walkInput } from './state/walk'
 import { berthHubble, boardShuttle, closeShuttle, enterSpot, grabHubble, igniteShuttle, openBayDoors, leaveSpot, openPadSpot, openShuttle, reachOrbit, setShuttleLight, shuttleDebug, shuttleInput, shuttleLaunch, useShuttle } from './state/shuttle'
 import { lunar, lunarGo, lunarSkip, manual as lunarManual, startLunar, tickLunar, useMoonLunar } from './state/moonLunar'
@@ -146,7 +148,24 @@ const sv = {
     inside: () => colonyWalk.inside?.id ?? null,
   },
   // 宇宙ステーション（ISS）の見本（?iss=sample）。open() で実験棟に入る
-  iss: { state: useIss, open: openIss, close: closeIss, play: playSpot, input: issInput, debug: issDebug, tex: issTexList, texMemory: issTexMemory, goto: issGoto, loaded: issLoaded, film: issFilm },
+  iss: { state: useIss, open: openIss, close: closeIss, play: playSpot, input: issInput, debug: issDebug, tex: issTexList, texMemory: issTexMemory, goto: issGoto, loaded: issLoaded, film: issFilm,
+    // 段階 3：くらしの遊び・集める物。activity('eat', { now: true, auto: true })、finishActivity() で今の遊びをすぐすませる
+    activity: (id: string, opt?: { now?: boolean; auto?: boolean }) => issAct.start(id, opt),
+    stopActivity: () => issAct.stop(),
+    press: (key: string, down = true) => issAct.press(key, down),
+    finishActivity: (id?: string) => {
+      const now = useIss.getState().activity
+      if (!now || (id && now !== id)) return false
+      issDebug.finish = true
+      return true
+    },
+    give: (id: string) => issGive(id),
+    pick: (id: string) => issAct.pick(id),
+    openBag: (id: string) => issAct.openBag(id),
+    itemsAt: () => issAct.items(),
+    collection: issCollection,
+    resetDay: issResetDay,
+  },
   eva: { site: evaSite, state: useEva, start: startEva, recall: recallEva, input: evaInput, debug: evaDebug, jobs: evaJobsDebug, jobsRt, jobsState: useEvaJobs, col: shipCol },
   historic: useHistoric,
   skyClock: useSkyClock,
