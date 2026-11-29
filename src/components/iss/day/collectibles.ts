@@ -117,7 +117,11 @@ export class Collectibles {
       if (!this.gorilla.active && shown.length) this.gorilla.appear()
     } else {
       const mod = mods.get(GORILLA.module)
-      if (mod && !this.bags.has(GORILLA.bag!)) this.addBag(GORILLA.bag!, GORILLA.module, GORILLA.at!, GORILLA.toward!, mod.bvh, null, 1.75)
+      if (mod && !this.bags.has(GORILLA.bag!)) {
+        this.addBag(GORILLA.bag!, GORILLA.module, GORILLA.at!, GORILLA.toward!, mod.bvh, null, 1.75)
+        // 袋のある部屋に来た：ゴリラの模型を先に読んでおく（開けたらすぐ出られるように）
+        this.gorilla.preload()
+      }
     }
   }
 

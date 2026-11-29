@@ -1,5 +1,6 @@
-/* はじめての起動の「自由探検・キャンペーン」の選択（ui/StartChoice.tsx）。
-   言語の画面（.lang-picker）より奥、キャンペーンの画面より手前。不透明にして、選ぶまで宇宙の画面を見せない。スマホの縦向きを先に考える */
+/* はじめての起動の「自由探検・キャンペーン」の 2 枚の写真カード（ui/StartChoice.tsx）。
+   言語の画面（.lang-picker）より奥、キャンペーンの画面より手前。不透明にして、選ぶまで宇宙の画面を見せない。
+   PC は横に 2 枚、スマホの縦向きは上下に 2 枚 */
 .start-choice {
   position: fixed;
   inset: 0;
@@ -8,113 +9,193 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background:
-    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 72% 12%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1.5px 1.5px at 85% 64%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(1px 1px at 30% 80%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(1px 1px at 52% 44%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 8% 60%, rgba(255, 255, 255, 0.6), transparent),
-    radial-gradient(ellipse at 50% 120%, #1c1730 0%, #07070d 60%);
-  animation: start-choice-fade 0.3s ease-out;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 0%, #1a1630 0%, #06060b 65%);
+  animation: start-choice-fade 0.4s ease-out;
 }
 @keyframes start-choice-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.sc-card {
-  width: min(520px, 100%);
-  max-height: calc(100vh - 110px);
-  overflow-y: auto;
+.sc-wrap {
+  width: min(1080px, 100%);
+  margin: auto;
   text-align: center;
-  line-height: 1.55;
 }
-.sc-kicker {
+.sc-logo {
   font-size: 13px;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.42em;
   color: var(--accent);
 }
-.sc-card h1 {
-  margin: 6px 0 20px;
-  font-size: 26px;
+.sc-wrap h1 {
+  margin: 6px 0 22px;
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: 0.04em;
   color: #f4f1ea;
 }
 .sc-options {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
 }
 .sc-option {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 16px 18px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  border-radius: 16px;
-  background: rgba(22, 20, 36, 0.92);
-  color: #e6ecf6;
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: #000;
+  color: #fff;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
-.sc-option:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.35);
+.sc-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.02);
+  transition: transform 0.6s ease;
 }
+.sc-free .sc-photo {
+  object-position: 60% 50%;
+}
+.sc-campaign .sc-photo {
+  object-position: 40% 60%;
+}
+.sc-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 38%, rgba(0, 0, 0, 0) 68%);
+}
+.sc-option:hover,
 .sc-option:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  outline: none;
+}
+.sc-option:hover .sc-photo,
+.sc-option:focus-visible .sc-photo {
+  transform: scale(1.08);
 }
 .sc-free {
-  padding: 20px 18px;
+  border-color: rgba(242, 166, 90, 0.75);
+  box-shadow: 0 0 0 1px rgba(242, 166, 90, 0.35), 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(242, 166, 90, 0.18);
+}
+.sc-free:hover,
+.sc-free:focus-visible {
   border-color: var(--accent);
-  background: linear-gradient(135deg, rgba(242, 166, 90, 0.24), rgba(30, 24, 40, 0.95));
-  box-shadow: 0 0 30px rgba(242, 166, 90, 0.2);
-}
-.sc-icon {
-  flex: none;
-  font-size: 34px;
-}
-.sc-free .sc-icon {
-  font-size: 42px;
-}
-.sc-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.sc-name {
-  font-size: 19px;
-  font-weight: 700;
-  color: #fff;
-}
-.sc-free .sc-name {
-  font-size: 22px;
+  box-shadow: 0 0 0 2px var(--accent), 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 60px rgba(242, 166, 90, 0.3);
 }
 .sc-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 8px;
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: var(--accent);
   color: #1a1206;
-  font-size: 12px;
-  vertical-align: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
-.sc-sub {
-  margin-left: 4px;
-  font-size: 14px;
-  font-weight: 400;
-  color: #c9d3e4;
+.sc-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 22px 20px;
+}
+.sc-kicker {
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  color: #9fb4d0;
+}
+.sc-free .sc-kicker {
+  color: #f6c08a;
+}
+.sc-campaign .sc-kicker {
+  color: #f0d08a;
+}
+.sc-name {
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
 }
 .sc-body {
   font-size: 14px;
-  color: #c7d0de;
+  line-height: 1.55;
+  color: #dbe3ee;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+.sc-go {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sc-free .sc-go {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1a1206;
 }
 .sc-later {
-  margin: 18px 0 0;
+  margin: 20px 0 0;
   font-size: 12px;
   color: #8f9bb0;
+}
+/* スマホ・せまい画面：上下に並べる */
+@media (max-width: 720px) {
+  .start-choice {
+    align-items: flex-start;
+    padding: 18px 14px 90px;
+  }
+  .sc-wrap h1 {
+    margin-bottom: 14px;
+  }
+  .sc-options {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .sc-option {
+    aspect-ratio: 16 / 11;
+  }
+  .sc-shade {
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 45%, rgba(0, 0, 0, 0) 75%);
+  }
+  .sc-free .sc-photo {
+    object-position: 60% 15%;
+  }
+  .sc-text {
+    padding: 14px 16px;
+    gap: 4px;
+  }
+  .sc-body {
+    font-size: 13px;
+  }
+  .sc-go {
+    padding: 5px 14px;
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-option,
+  .sc-photo {
+    transition: none;
+  }
 }

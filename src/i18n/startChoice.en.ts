@@ -4,13 +4,16 @@ export const startChoiceEn = {
   title: 'How do you want to play?',
   label: 'Choose how to play',
   free: {
+    kicker: 'FREE EXPLORATION',
     name: 'Free exploration',
     badge: 'Recommended',
-    body: 'The whole solar system is open from the start. Fly anywhere you like, right away.',
+    body: 'The whole solar system is already open. You choose where to go.',
+    go: 'Launch',
   },
   campaign: {
-    name: 'Campaign',
-    body: 'Follow the story and uncover things one by one. What lies ahead stays hidden until you get there.',
+    kicker: 'CAMPAIGN',
+    body: 'Strange pillars of light stand on the Moon. Follow the signal from world to world. What lies ahead stays secret until you get there.',
+    go: 'Begin the expedition',
   },
   later: 'You can switch any time from Play on the navigation computer.',
 }

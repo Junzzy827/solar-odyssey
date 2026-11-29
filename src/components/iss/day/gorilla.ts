@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { useIss } from '../../../state/iss'
 import { FloatController } from '../floatControl'
 import { playIssSound } from '../issAudio'
-import { makeMatcap } from './itemMeshes'
+import { makeGorillaModel, type GorillaModel } from './gorillaModel'
+import { isTouchDevice } from '../../../state/input'
 import { giveItem } from './dayActions'
 
 // ISS のゴリラ（cratercamper「Gorilla is needed, yes.」2026-11-29）。
@@ -11,126 +12,12 @@ import { giveItem } from './dayActions'
 // - 見つける前：レオナルド（物置）の大きな袋の中。ときどき袋がもぞもぞ動き、近くでは「ウホ…」とこもった声
 // - 袋を開ける：ゴリラが飛び出してバンザイ、胸をポコポコ → ひみつのコレクション「ゴリラの着ぐるみ」
 // - そのあと：ずっとついてくる仲間。ときどき宙返り・手をふる。タップすると胸をたたいて宙返り
-// 形はコードで作る（球とカプセルだけ。glb なし）。部屋は照明の計算をしないので、色はマットキャップ
+// 形は Blender で作った骨入りの模型（gorillaModel.ts、0.25 MB。見つけてから読む）に、毛の殻を重ねてふさふさに
 
-const FUR = '#3d3a38'
-const SKIN = '#7a655b'
-const DARK = '#1c1a19'
-/** 大きさ（1 で背の高さ約 1.2 m。部屋の通り道をふさぎすぎないよう、少し小さく） */
-const SIZE = 0.85
+/** 大きさ（模型は背の高さ 約 1.75 m。部屋の通り道をふさぎすぎないよう、少し小さく） */
+const SIZE = 0.82
 
 type Mode = 'off' | 'pop' | 'drum' | 'follow' | 'flip' | 'wave'
-
-type Rig = {
-  root: THREE.Group
-  body: THREE.Group
-  head: THREE.Group
-  shoulders: [THREE.Group, THREE.Group]
-  elbows: [THREE.Group, THREE.Group]
-  hips: [THREE.Group, THREE.Group]
-  dispose: () => void
-}
-
-function buildGorilla(): Rig {
-  const own: { dispose: () => void }[] = []
-  const matcap = makeMatcap()
-  own.push(matcap)
-  const mats = new Map<string, THREE.Material>()
-  const mat = (color: string) => {
-    let m = mats.get(color)
-    if (!m) {
-      m = new THREE.MeshMatcapMaterial({ color, matcap, toneMapped: false })
-      mats.set(color, m)
-      own.push(m)
-    }
-    return m
-  }
-  const sphere = new THREE.SphereGeometry(1, 20, 14)
-  own.push(sphere)
-  const ball = (parent: THREE.Object3D, color: string, r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
-    const m = new THREE.Mesh(sphere, mat(color))
-    m.scale.set(r * sx, r * sy, r * sz)
-    m.position.set(x, y, z)
-    parent.add(m)
-    return m
-  }
-  /** 下へのびる棒（長さ len、太さ r）。つけ根が parent の原点 */
-  const limb = (parent: THREE.Object3D, color: string, r: number, len: number) => {
-    const g = new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 5, 10)
-    own.push(g)
-    const m = new THREE.Mesh(g, mat(color))
-    m.position.y = -len / 2
-    parent.add(m)
-    return m
-  }
-  const pivot = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-    const g = new THREE.Group()
-    g.position.set(x, y, z)
-    parent.add(g)
-    return g
-  }
-
-  const root = new THREE.Group()
-  root.name = 'iss-gorilla'
-  const body = pivot(root, 0, 0, 0)
-  // 胴：大きな背中、明るい胸
-  ball(body, FUR, 0.3, 0, 0.02, 0, 1.08, 1.12, 0.86)
-  ball(body, SKIN, 0.21, 0, 0.0, 0.13, 1, 1.05, 0.6)
-  // 背中のファスナー（着ぐるみ！）
-  const zip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.42, 0.01), mat('#b9bec6'))
-  own.push(zip.geometry)
-  zip.position.set(0, 0.04, -0.255)
-  zip.rotation.x = -0.12
-  body.add(zip)
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.012), mat('#d6dae0'))
-  own.push(tab.geometry)
-  tab.position.set(0, 0.24, -0.235)
-  body.add(tab)
-
-  // 頭
-  const head = pivot(body, 0, 0.38, 0.05)
-  ball(head, FUR, 0.19, 0, 0, 0, 1, 1.02, 1)
-  ball(head, FUR, 0.1, 0, 0.13, -0.03, 1, 0.8, 1.2) // 頭のてっぺんの山
-  ball(head, DARK, 0.07, 0, 0.065, 0.13, 2.2, 0.5, 0.8) // まゆの出っぱり
-  ball(head, SKIN, 0.13, 0, -0.05, 0.12, 1.15, 0.82, 0.75) // 口のまわり
-  ball(head, DARK, 0.018, -0.035, -0.01, 0.215) // 鼻の穴
-  ball(head, DARK, 0.018, 0.035, -0.01, 0.215)
-  ball(head, DARK, 0.04, 0, -0.1, 0.2, 1.4, 0.35, 0.5) // 口
-  for (const s of [-1, 1]) {
-    ball(head, '#f4f1ea', 0.034, s * 0.068, 0.02, 0.155) // 目
-    ball(head, '#2a1a10', 0.02, s * 0.066, 0.02, 0.183)
-    ball(head, '#ffffff', 0.006, s * 0.06, 0.03, 0.2) // 目のひかり
-    ball(head, SKIN, 0.04, s * 0.185, 0.0, 0.0, 0.6, 1, 1) // 耳
-  }
-
-  // うで（長い）・あし（短い）
-  const shoulders: THREE.Group[] = []
-  const elbows: THREE.Group[] = []
-  const hips: THREE.Group[] = []
-  for (const s of [-1, 1]) {
-    const sh = pivot(body, s * 0.3, 0.2, 0.0)
-    ball(sh, FUR, 0.11, 0, 0, 0)
-    limb(sh, FUR, 0.09, 0.36)
-    const el = pivot(sh, 0, -0.34, 0)
-    limb(el, FUR, 0.085, 0.33)
-    ball(el, SKIN, 0.085, 0, -0.35, 0.01, 1, 0.8, 1.1) // 手
-    shoulders.push(sh)
-    elbows.push(el)
-    const hp = pivot(body, s * 0.14, -0.28, 0)
-    limb(hp, FUR, 0.1, 0.26)
-    ball(hp, SKIN, 0.08, 0, -0.28, 0.06, 0.9, 0.55, 1.4) // 足
-    hips.push(hp)
-  }
-  return {
-    root,
-    body,
-    head,
-    shoulders: shoulders as [THREE.Group, THREE.Group],
-    elbows: elbows as [THREE.Group, THREE.Group],
-    hips: hips as [THREE.Group, THREE.Group],
-    dispose: () => own.forEach((o) => o.dispose()),
-  }
-}
 
 /** 頭の上の吹き出し「ウホッ！」 */
 function makeBubble(text: string) {
@@ -170,7 +57,12 @@ const NONE = { x: 0, y: 0, z: 0 }
 
 export class Gorilla {
   group = new THREE.Group()
-  private rig = buildGorilla()
+  /** 浮かぶ・回る中心（模型は読みこめたら、この中に入る） */
+  private root = new THREE.Group()
+  /** 宙返り用（root の中、模型の親） */
+  private spinner = new THREE.Group()
+  private model: GorillaModel | null = null
+  private loading = false
   private bubble: THREE.Sprite
   private body = new FloatController({ radius: 0.38, accel: 0, maxSpeed: 1.8, drag: 1.4, bounce: 0.3 })
   private mode: Mode = 'off'
@@ -179,7 +71,7 @@ export class Gorilla {
   private bubbleT = 0
   private given = false
   private lastDrum = -1
-  private spin = 0
+  private disposed = false
 
   constructor(
     private ctrl: FloatController,
@@ -188,30 +80,46 @@ export class Gorilla {
   ) {
     this.group.name = 'iss-gorilla-group'
     this.bubble = makeBubble(uho)
-    this.group.add(this.rig.root, this.bubble)
-    this.rig.root.visible = false
+    this.root.add(this.spinner)
+    this.group.add(this.root, this.bubble)
+    this.root.visible = false
   }
 
   get active() {
     return this.mode !== 'off'
   }
 
+  /** 模型を読む（袋のある部屋に入ったとき・見つけてあるとき。1 回だけ） */
+  preload() {
+    if (this.loading) return
+    this.loading = true
+    makeGorillaModel(isTouchDevice() ? 8 : 14)
+      .then((m) => {
+        if (this.disposed) return m.dispose()
+        this.model = m
+        this.spinner.add(m.root)
+      })
+      .catch((e) => console.error('[iss] gorilla model failed', e))
+  }
+
   dispose() {
-    this.rig.dispose()
+    this.disposed = true
+    this.model?.dispose()
     this.bubble.material.map?.dispose()
     this.bubble.material.dispose()
   }
 
   /** 袋から飛び出す（at：袋のまん中、out：袋の口の向き） */
   burst(at: THREE.Vector3, out: THREE.Vector3) {
+    this.preload()
     this.body.shareWorld(this.ctrl)
     this.body.pos.copy(at).addScaledVector(out, 0.35)
     // 口の向き＋自分のほうへ、いきおいよく
     _v.copy(this.ctrl.pos).sub(this.body.pos).normalize()
-    this.body.vel.copy(out).multiplyScalar(0.9).addScaledVector(_v, 0.6)
-    this.rig.root.position.copy(this.body.pos)
-    this.rig.root.scale.setScalar(0.3)
-    this.rig.root.visible = true
+    this.body.vel.copy(out).multiplyScalar(0.8).addScaledVector(_v, 0.25)
+    this.root.position.copy(this.body.pos)
+    this.root.scale.setScalar(0.3 * SIZE)
+    this.root.visible = true
     this.given = false
     this.setMode('pop')
     playIssSound('pop')
@@ -222,15 +130,16 @@ export class Gorilla {
   /** もう見つけてあるとき：目の前の少し先にいる（部屋に入ったとき） */
   appear() {
     if (this.mode !== 'off') return
+    this.preload()
     this.body.shareWorld(this.ctrl)
     _f.set(0, 0, -1).applyQuaternion(this.camera.quaternion)
     _f.y *= 0.3
     _f.normalize()
-    this.body.pos.copy(this.ctrl.pos).addScaledVector(_f, 1.2)
+    this.body.pos.copy(this.ctrl.pos).addScaledVector(_f, 1.4)
     this.body.vel.set(0, 0, 0)
-    this.rig.root.position.copy(this.body.pos)
-    this.rig.root.scale.setScalar(SIZE)
-    this.rig.root.visible = true
+    this.root.position.copy(this.body.pos)
+    this.root.scale.setScalar(SIZE)
+    this.root.visible = true
     this.given = true
     this.setMode('wave')
   }
@@ -246,8 +155,8 @@ export class Gorilla {
 
   /** タップ：胸をたたいて、宙返り */
   tap(ray: THREE.Ray) {
-    if (this.mode === 'off' || !this.rig.root.visible) return false
-    _s.set(this.rig.root.position, 0.55)
+    if (this.mode === 'off' || !this.root.visible) return false
+    _s.set(this.root.position, 0.6)
     const hit = ray.intersectSphere(_s, _v)
     if (!hit || hit.distanceTo(ray.origin) > 4) return false
     if (this.mode === 'follow' || this.mode === 'wave') {
@@ -260,17 +169,16 @@ export class Gorilla {
 
   /** 撮影・確かめ用 */
   position() {
-    return this.mode === 'off' ? null : this.rig.root.position.toArray().map((x) => Math.round(x * 100) / 100)
+    return this.mode === 'off' ? null : this.root.position.toArray().map((x) => Math.round(x * 100) / 100)
   }
 
   frame(t: number, dt: number) {
     if (this.mode === 'off') return
     dt = Math.min(dt, 0.05)
     this.modeT += dt
-    const rig = this.rig
     // 遊びのあいだは、じゃましないように隠れる
     const busy = useIss.getState().activity !== null
-    rig.root.visible = !busy
+    this.root.visible = !busy
     this.bubble.visible = !busy && this.bubbleT > 0
     if (busy) return
 
@@ -283,7 +191,7 @@ export class Gorilla {
       _f.y *= 0.3
       _f.normalize()
       _r.crossVectors(_f, UP).normalize()
-      _v.copy(this.ctrl.pos).addScaledVector(_f, 1.7).addScaledVector(_r, 0.75)
+      _v.copy(this.ctrl.pos).addScaledVector(_f, 1.8).addScaledVector(_r, 0.75)
       _v.y -= 0.3
       const far = this.body.pos.distanceTo(this.ctrl.pos)
       if (far > 7) {
@@ -297,46 +205,55 @@ export class Gorilla {
       }
     }
     this.body.update(dt, NONE)
-    rig.root.position.copy(this.body.pos)
-    // 体はいつもこちらを向く（ゆっくり）
+    this.root.position.copy(this.body.pos)
+    // 体はいつもこちらを向く（ゆっくり）。Matrix4.lookAt(カメラ, 自分) の +Z（顔）がカメラを向く
     _m.lookAt(cam, this.body.pos, UP)
-    // Matrix4.lookAt(自分の目, 相手) の +Z は相手から自分へ…ここでは eye = カメラなので、+Z（顔）がカメラを向く
     _q.setFromRotationMatrix(_m)
-    rig.root.quaternion.slerp(_q, 1 - Math.exp(-dt * 3))
+    this.root.quaternion.slerp(_q, 1 - Math.exp(-dt * 3))
 
-    // ---- 手足 ----
-    const [sl, sr] = rig.shoulders
-    const [el, er] = rig.elbows
-    const [hl, hr] = rig.hips
+    // ---- 手足：骨の向きを、モデルの軸（X 右・Y 上・Z 前、.L は +X 側）で決める ----
     const sw = Math.sin(t * 1.7)
-    // ふつう：手を広げて、ゆっくり水をかくように
-    let armZ = 1.0 + 0.25 * sw
-    let armX = 0.2 * Math.sin(t * 1.7 + 1)
-    let elbow = -0.5 - 0.2 * sw
-    let armZR = armZ
-    let armXR = armX
-    let elbowR = elbow
-    hl.rotation.x = -0.6 + 0.15 * Math.sin(t * 1.3)
-    hr.rotation.x = -0.6 - 0.15 * Math.sin(t * 1.3)
-    hl.rotation.z = -0.25
-    hr.rotation.z = 0.25
+    const kick = 0.15 * Math.sin(t * 1.3)
+    // ふつう：うでを広げて、ゆっくり水をかくように。足は少しまげて浮かぶ（かえるのように）
+    const P = {
+      upL: [0.8, -0.45 + 0.3 * sw, 0.2 + 0.2 * Math.sin(t * 1.7 + 1)],
+      foL: [0.55, -0.55 + 0.25 * sw, 0.65],
+      upR: [-0.8, -0.45 + 0.3 * sw, 0.2 + 0.2 * Math.sin(t * 1.7 + 1)],
+      foR: [-0.55, -0.55 + 0.25 * sw, 0.65],
+      thL: [0.3, -0.75, 0.55 + kick],
+      shL: [0.15, -1, -0.15 + kick],
+      thR: [-0.3, -0.75, 0.55 - kick],
+      shR: [-0.15, -1, -0.15 - kick],
+    }
     let flip = 0
+    let headTilt = 0.08 + 0.08 * Math.sin(t * 1.1)
+    let chest = 0.05 * Math.sin(t * 0.9)
     const m = this.mode
     if (m === 'pop') {
       // 飛び出してバンザイ、くるっと回る
-      rig.root.scale.setScalar(SIZE * Math.min(1, 0.3 + this.modeT * 2.2))
-      armZ = armZR = 2.7 + 0.15 * Math.sin(t * 9)
-      elbow = elbowR = -0.2
-      armX = armXR = 0
+      this.root.scale.setScalar(SIZE * Math.min(1, 0.3 + this.modeT * 2.2))
+      const w = 0.12 * Math.sin(t * 9)
+      P.upL = [0.5, 0.85, 0.1]
+      P.foL = [0.25 + w, 1, 0.15]
+      P.upR = [-0.5, 0.85, 0.1]
+      P.foR = [-0.25 - w, 1, 0.15]
+      P.thL = [0.45, -0.8, 0.2]
+      P.shL = [0.35, -1, 0]
+      P.thR = [-0.45, -0.8, 0.2]
+      P.shR = [-0.35, -1, 0]
       flip = Math.min(1, this.modeT / 1.1) * Math.PI * 2
       if (this.modeT > 1.3) this.setMode('drum')
     } else if (m === 'drum') {
-      // 胸をポコポコ（左右かわりばんこ）
+      // 胸をポコポコ（左右かわりばんこ）。ひじを張って、こぶしを胸の前へ。少し胸をはる
       const ph = t * 14
-      armZ = armZR = 0.45
-      armX = armXR = -1.25
-      elbow = -1.5 + 0.45 * Math.sin(ph)
-      elbowR = -1.5 + 0.45 * Math.sin(ph + Math.PI)
+      const a = Math.max(0, Math.sin(ph))
+      const b = Math.max(0, Math.sin(ph + Math.PI))
+      P.upL = [0.75, -0.25, 0.55]
+      P.foL = [-0.75, 0.15, 0.35 + 0.5 * (1 - a)]
+      P.upR = [-0.75, -0.25, 0.55]
+      P.foR = [0.75, 0.15, 0.35 + 0.5 * (1 - b)]
+      headTilt = -0.05
+      chest = -0.15
       if (this.lastDrum < 0 || this.modeT - this.lastDrum > 0.9) {
         this.lastDrum = this.modeT
         playIssSound('drum')
@@ -346,22 +263,28 @@ export class Gorilla {
         if (!this.given) {
           // はじめて見つけた：ひみつのコレクション
           this.given = true
-          _v.copy(rig.root.position).project(this.camera)
+          _v.copy(this.root.position).project(this.camera)
           giveItem('gorilla', (_v.x + 1) / 2, (1 - _v.y) / 2)
         }
         this.setMode('flip')
       }
     } else if (m === 'flip') {
+      // ひざをかかえて、くるっ
       flip = Math.min(1, this.modeT / 1.2) * Math.PI * 2
-      armZ = armZR = 1.9
-      elbow = elbowR = -1.2
+      P.upL = [0.35, -0.3, 0.9]
+      P.foL = [-0.1, -0.7, 0.6]
+      P.upR = [-0.35, -0.3, 0.9]
+      P.foR = [0.1, -0.7, 0.6]
+      P.thL = [0.25, 0.1, 1]
+      P.shL = [0.1, -1, 0.1]
+      P.thR = [-0.25, 0.1, 1]
+      P.shR = [-0.1, -1, 0.1]
       if (this.modeT > 1.3) this.setMode('follow')
     } else if (m === 'wave') {
       // 右手をふる
-      armZR = 2.5
-      elbowR = -0.6 + 0.5 * Math.sin(t * 8)
-      armXR = 0
-      if (this.modeT > 2.2) this.setMode('follow')
+      P.upR = [-0.75, 0.6, 0.25]
+      P.foR = [-0.15 + 0.5 * Math.sin(t * 8), 1, 0.15]
+      if (this.modeT > 2.4) this.setMode('follow')
     } else if (m === 'follow') {
       this.nextTrick -= dt
       if (this.nextTrick <= 0) {
@@ -377,19 +300,27 @@ export class Gorilla {
         }
       }
     }
-    sl.rotation.set(armX, 0, -armZ)
-    sr.rotation.set(armXR, 0, armZR)
-    el.rotation.set(elbow, 0, 0)
-    er.rotation.set(elbowR, 0, 0)
+    const g = this.model
+    if (g) {
+      // 親から順に（胸 → うで → ひじから先、もも → すね）
+      g.pose('chest', chest, 0, 0)
+      g.pose('head', headTilt, 0.3 * Math.sin(t * 0.6), 0)
+      g.aim('upperarm.L', P.upL[0], P.upL[1], P.upL[2])
+      g.aim('upperarm.R', P.upR[0], P.upR[1], P.upR[2])
+      g.aim('forearm.L', P.foL[0], P.foL[1], P.foL[2])
+      g.aim('forearm.R', P.foR[0], P.foR[1], P.foR[2])
+      g.aim('thigh.L', P.thL[0], P.thL[1], P.thL[2])
+      g.aim('thigh.R', P.thR[0], P.thR[1], P.thR[2])
+      g.aim('shin.L', P.shL[0], P.shL[1], P.shL[2])
+      g.aim('shin.R', P.shR[0], P.shR[1], P.shR[2])
+    }
     // 宙返りは体の横の軸で。ふだんは少しだけ、ふわふわ回る
-    this.spin = flip > 0 ? flip : 0
-    rig.body.rotation.set(-this.spin + 0.08 * Math.sin(t * 0.9), 0, 0.1 * Math.sin(t * 0.7))
-    rig.head.rotation.set(0.1 * Math.sin(t * 1.1), 0.25 * Math.sin(t * 0.6), 0)
+    this.spinner.rotation.set(-flip + 0.08 * Math.sin(t * 0.9), 0, 0.08 * Math.sin(t * 0.7))
 
     // ---- 吹き出し ----
     if (this.bubbleT > 0) {
       this.bubbleT -= dt
-      this.bubble.position.copy(rig.root.position).add(_v.set(0, 0.62, 0))
+      this.bubble.position.copy(this.root.position).add(_v.set(0, 0.85, 0))
       this.bubble.material.opacity = Math.min(1, this.bubbleT * 3)
     }
   }
