@@ -992,6 +992,8 @@ for (const name of names) {
       localStorage.setItem('solar-voyager:settings', JSON.stringify({ lang: 'ja', music: false, muted: true }))
       // 起動時の「新しい遊び」のお知らせ（ui/NewContent.tsx）は見たことにする（画面の前をふさがないように）
       localStorage.setItem('solar-voyager:new-content-seen', JSON.stringify(['apollo17']))
+      // 起動時の「自由探検・キャンペーン」の選択（ui/StartChoice.tsx）も、自由探検を選んだことにする
+      localStorage.setItem('solar-voyager:start-mode', JSON.stringify('free'))
     } catch {}
   })
   const page = await ctx.newPage()

@@ -34,6 +34,7 @@ import { observePanelJa } from './observePanel.ja'
 import { photoNoteJa } from './photoNote.ja'
 import { firstThreeJa } from './firstThree.ja'
 import { newContentJa } from './newContent.ja'
+import { startChoiceJa } from './startChoice.ja'
 import { saveDataJa } from './saveData.ja'
 import { sceneErrorJa } from './sceneError.ja'
 import { probePanelJa } from './probePanel.ja'
@@ -211,6 +212,7 @@ export const ja = {
   photoNote: photoNoteJa,
   firstThree: firstThreeJa,
   newContent: newContentJa,
+  startChoice: startChoiceJa,
   saveData: saveDataJa,
   sceneError: sceneErrorJa,
   probePanel: probePanelJa,

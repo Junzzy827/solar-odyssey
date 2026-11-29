@@ -8,7 +8,7 @@ import { actBus } from './bus'
 import { PlanIcon } from './icons'
 import './dayPanels.css'
 import { ItemIcon } from './itemIcons'
-import { FOODS, SOUVENIRS, itemById, type ItemDef } from './items'
+import { FOODS, SECRETS, SOUVENIRS, itemById, type ItemDef } from './items'
 import { PLAN } from './plan'
 
 // 段階 3 の画面のうち、使うときに読む分（IssHud が React.lazy で読む）：遊びのカード、ゲットした物がとぶ絵、
@@ -169,6 +169,15 @@ export function Book({ station }: { station: Station | null }) {
             </button>
           ))}
         </div>
+        {/* ひみつ（数には入れない）：見つけるまでは「？」 */}
+        <div className="iss-book-secret">
+          <span>{t.book.secret}</span>
+          {SECRETS.map((d) => (
+            <button key={d.id} className={`iss-book-cell${found.has(d.id) ? ' found' : ''}${sel === d.id ? ' on' : ''}`} data-item={d.id} onClick={() => setSel(sel === d.id ? null : d.id)}>
+              {found.has(d.id) ? <ItemIcon shape={d.shape} found /> : <span className="iss-book-q">?</span>}
+            </button>
+          ))}
+        </div>
         {pick && (
           <div className="iss-book-card" data-item={pick.id}>
             {found.has(pick.id) ? (
@@ -182,7 +191,7 @@ export function Book({ station }: { station: Station | null }) {
             ) : (
               <>
                 <div className="iss-card-name">{t.book.unknown}</div>
-                <p>{t.book.notYet}</p>
+                <p>{pick.kind === 'secret' ? t.book.secretHint : t.book.notYet}</p>
               </>
             )}
           </div>

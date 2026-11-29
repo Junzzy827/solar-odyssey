@@ -1,0 +1,120 @@
+/* はじめての起動の「自由探検・キャンペーン」の選択（ui/StartChoice.tsx）。
+   言語の画面（.lang-picker）より奥、キャンペーンの画面より手前。不透明にして、選ぶまで宇宙の画面を見せない。スマホの縦向きを先に考える */
+.start-choice {
+  position: fixed;
+  inset: 0;
+  z-index: 16777395;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 72% 12%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 85% 64%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 30% 80%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 52% 44%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 8% 60%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(ellipse at 50% 120%, #1c1730 0%, #07070d 60%);
+  animation: start-choice-fade 0.3s ease-out;
+}
+@keyframes start-choice-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sc-card {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  text-align: center;
+  line-height: 1.55;
+}
+.sc-kicker {
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  color: var(--accent);
+}
+.sc-card h1 {
+  margin: 6px 0 20px;
+  font-size: 26px;
+  color: #f4f1ea;
+}
+.sc-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sc-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  background: rgba(22, 20, 36, 0.92);
+  color: #e6ecf6;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.sc-option:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.sc-option:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.sc-free {
+  padding: 20px 18px;
+  border-color: var(--accent);
+  background: linear-gradient(135deg, rgba(242, 166, 90, 0.24), rgba(30, 24, 40, 0.95));
+  box-shadow: 0 0 30px rgba(242, 166, 90, 0.2);
+}
+.sc-icon {
+  flex: none;
+  font-size: 34px;
+}
+.sc-free .sc-icon {
+  font-size: 42px;
+}
+.sc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sc-name {
+  font-size: 19px;
+  font-weight: 700;
+  color: #fff;
+}
+.sc-free .sc-name {
+  font-size: 22px;
+}
+.sc-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #1a1206;
+  font-size: 12px;
+  vertical-align: 3px;
+}
+.sc-sub {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #c9d3e4;
+}
+.sc-body {
+  font-size: 14px;
+  color: #c7d0de;
+}
+.sc-later {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: #8f9bb0;
+}

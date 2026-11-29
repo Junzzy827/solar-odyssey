@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import { create } from 'zustand'
 import { useStore } from '../state/store'
+import { useStartChoice } from '../state/startChoice'
 
 /** 太陽系が描けるようになったか（最初のテクスチャや模型が届いて、何コマか描いたら） */
 const useBoot = create<{ ready: boolean }>(() => ({ ready: false }))
@@ -21,7 +22,10 @@ export function BootFrames() {
 export function BootScreen() {
   const { progress, total, active } = useProgress()
   const ready = useBoot((b) => b.ready) && !active
-  const choosing = useStore((s) => s.settings.lang === null)
+  // 言語や遊び方を選ぶ画面のあいだは、下に細く
+  const langOpen = useStore((s) => s.settings.lang === null)
+  const startOpen = useStartChoice((c) => c.open)
+  const choosing = langOpen || startOpen
 
   useEffect(() => {
     const el = document.getElementById('boot')

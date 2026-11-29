@@ -49,6 +49,7 @@ export const saveDataJa = {
     firstThree: 'はじめての3つ',
     newsSeen: '読んだお知らせ',
     newContentSeen: '見た新しい遊びのお知らせ',
+    startMode: 'はじめの選択（自由探検・キャンペーン）',
     photoNoteHidden: '写真モードの説明',
   },
 }

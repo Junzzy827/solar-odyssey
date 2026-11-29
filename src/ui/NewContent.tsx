@@ -5,6 +5,7 @@ import { useLanding } from '../state/landing'
 import { useEva } from '../state/eva'
 import { useWalk } from '../state/walk'
 import { useCampaign, campaignFocus } from '../state/campaign'
+import { useStartChoice } from '../state/startChoice'
 import { useMoonMission, startMoonMission } from '../state/moonMission'
 import { startSaturnObserve } from '../state/saturnExplorer'
 import { closeEclipses } from '../state/eclipse'
@@ -35,7 +36,9 @@ export function NewContent() {
   const landing = useLanding((l) => l.phase !== 'idle')
   const eva = useEva((e) => e.phase !== 'none')
   const walk = useWalk((w) => w.phase !== 'none')
-  const picking = useCampaign((c) => c.picking)
+  const campaignPicking = useCampaign((c) => c.picking)
+  const startOpen = useStartChoice((c) => c.open)
+  const picking = campaignPicking || startOpen
   const mission = useMoonMission((m) => m.phase !== 'none')
   const calm = mode === 'flight' && !landing && !eva && !walk && !picking && !mission
 

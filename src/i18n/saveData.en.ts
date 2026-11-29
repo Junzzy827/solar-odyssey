@@ -50,6 +50,7 @@ export const saveDataEn: Translation<typeof saveDataJa> = {
     firstThree: 'First three things',
     newsSeen: 'News you have read',
     newContentSeen: 'New-content popups you have seen',
+    startMode: 'Start choice (free exploration or campaign)',
     photoNoteHidden: 'Photographic mode note',
   },
 }

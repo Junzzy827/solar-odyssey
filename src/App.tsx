@@ -67,6 +67,7 @@ import { BridgeLabels } from './ui/BridgeLabels'
 import { PhotoNote } from './ui/PhotoNote'
 import { FirstThree } from './ui/FirstThree'
 import { NewContent } from './ui/NewContent'
+import { StartChoice } from './ui/StartChoice'
 import { evaScene, useEva } from './state/eva'
 import { LazyScenes } from './ui/LazyScenes'
 import { useWalk, walkScene } from './state/walk'
@@ -182,6 +183,7 @@ export default function App() {
       <TelescopeView />
       <Campaign />
       <LanguagePicker />
+      <StartChoice />
       <SFBadge />
       <ScaleBadge />
       <PhotoNote />

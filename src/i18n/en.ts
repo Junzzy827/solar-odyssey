@@ -36,6 +36,7 @@ import { observePanelEn } from './observePanel.en'
 import { photoNoteEn } from './photoNote.en'
 import { firstThreeEn } from './firstThree.en'
 import { newContentEn } from './newContent.en'
+import { startChoiceEn } from './startChoice.en'
 import { saveDataEn } from './saveData.en'
 import { sceneErrorEn } from './sceneError.en'
 import { probePanelEn } from './probePanel.en'
@@ -210,6 +211,7 @@ export const en: Translation<typeof ja> = {
   photoNote: photoNoteEn,
   firstThree: firstThreeEn,
   newContent: newContentEn,
+  startChoice: startChoiceEn,
   saveData: saveDataEn,
   sceneError: sceneErrorEn,
   probePanel: probePanelEn,
