@@ -7,13 +7,13 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   enter: '🏛 Earth town (sample)',
   enterTip: 'Walk a town on Earth today and visit the Museum of Space',
   loading: 'To the Earth town…',
-  town: 'Earth town',
-  area: { street: 'Street', museum: 'Museum of Space', garden: 'Rocket Garden', observatory: 'Observatory' },
+  town: 'Coral Point',
+  area: { beach: 'Beach', street: 'Street', museum: 'Museum of Space', garden: 'Rocket Garden', observatory: 'Observatory' },
   saveName: 'Earth town',
   back: 'To space',
   backTip: 'Leave the town for free flight',
   peopleLoading: 'Waiting for the townspeople…',
-  arrived: 'Welcome to the Earth town. The big building ahead is the Museum of Space',
+  arrived: 'Welcome to Coral Point, a seaside town in Florida. The big building ahead is the Museum of Space',
   hint: {
     pc: 'WASD walk · Shift run · R kick scooter · Space jump · Click, then mouse to look · E talk / look · F touch',
     touch: 'Left stick to walk · Drag the screen to look around',
@@ -28,7 +28,6 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   hero: { title: 'Who will you be?', sub: 'You can change this later', change: 'Hero' },
   count: { soon: 'Launch in', ignite: 'Ignition!', liftoff: 'Liftoff!' },
   goal: { garden: 'Rocket Garden', guide: 'Meet Rina', case: 'Your display case', observatory: 'Observatory', apollo17: 'Apollo 17 exhibit', shuttle: 'Shuttle exhibit', iss: 'ISS exhibit' },
-  gardenName: 'ROCKET GARDEN',
   gardenArrived: 'You reached the Rocket Garden! Every rocket here is full size',
   times: '{n} times as tall as you',
   rocket: {
@@ -76,7 +75,6 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     none: 'Things you bring back from your journeys will be shown here',
     have: 'Brought back: {n} / 3',
   },
-  obs: { name: 'OBSERVATORY', sub: 'Look up tonight' },
   astro: {
     name: 'Hal the astronomer',
     lines: [
@@ -117,8 +115,44 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       saturn: { name: 'Saturn', facts: ['The rings are bits of ice. They are wider than 20 Earths side by side, yet only tens of metres thick.', 'When Galileo first saw it in a telescope, he thought Saturn had ears.'] },
     },
   },
-  museumName: 'Museum of Space',
-  museumSub: 'MUSEUM OF SPACE',
+  // 町の中の看板・展示の札（3D の絵）。舞台はフロリダの海辺の町（架空の町コーラルポイント）なので、
+  // どの言語でも英語のまま（junji 2026-11-30：博物館の展示がカタカナなのは違和感）
+  world: {
+    museumName: 'MUSEUM OF SPACE FLIGHT',
+    museumSub: 'CORAL POINT · FLORIDA',
+    timelineTitle: 'OUR JOURNEY TO SPACE',
+    timeline: [
+      '1957   First satellite circles the Earth',
+      '1961   First human in space',
+      '1969   First footsteps on the Moon',
+      '1972   Apollo 17, the last voyage to the Moon',
+      '1981   First Space Shuttle flight',
+      '1990   Hubble Space Telescope launched',
+      '1998   Building of the ISS begins',
+      '2000   People begin living on the ISS',
+    ],
+    exhibit: {
+      apollo17: { title: 'APOLLO 17', year: 'December 1972 · The last voyage to the Moon' },
+      shuttle: { title: 'SPACE SHUTTLE', year: 'STS-61 · 1993 · Servicing Hubble' },
+      iss: { title: 'INTERNATIONAL SPACE STATION', year: '2000 – today · Living in orbit' },
+    },
+    rocket: {
+      early: { name: 'R-7 · SPUTNIK', year: '1957 · First satellite' },
+      shuttle: { name: 'SPACE SHUTTLE', year: '1981 – 2011 · 135 flights' },
+      saturn: { name: 'SATURN V', year: '1967 – 1973 · To the Moon' },
+      reuse: { name: 'REUSABLE BOOSTER', year: 'Today · Flies, lands, flies again' },
+    },
+    garden: 'ROCKET GARDEN',
+    caseTitle: 'YOUR DISPLAY CASE',
+    caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },
+    obsName: 'CORAL POINT OBSERVATORY',
+    obsSub: 'Open every clear night',
+    welcome: 'WELCOME TO',
+    town: 'CORAL POINT',
+    townSub: 'FLORIDA · SPACE COAST',
+    street: 'OCEAN AVE',
+    beach: 'BEACH →',
+  },
   guide: {
     name: 'Rina, the curator',
     lines: [
@@ -159,16 +193,5 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     go: 'Step into this moment',
     close: 'Close',
   },
-  timelineTitle: "Humanity's journey into space",
-  timeline: [
-    '1957  The first satellite goes around Earth',
-    '1961  The first person goes into space',
-    '1969  People stand on the Moon for the first time',
-    '1972  Apollo 17, the last trip to the Moon',
-    '1981  The Space Shuttle flies for the first time',
-    '1990  The Hubble Space Telescope goes up',
-    '1998  Building the ISS begins',
-    '2000  People start living on the ISS',
-  ],
   launchNote: 'A rocket just launched from the distant pad!',
 }

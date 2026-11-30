@@ -26,8 +26,8 @@ export type SkyFound = Partial<Record<SkyId, true>>
 export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | 'scope' | null
 /** 手帳のスタンプ：やりとげた展示 → 押した時刻（ms） */
 export type Stamps = Partial<Record<ExhibitId, number>>
-/** 主人公（子ども 4 人から選ぶ）。素材は components/earth/EarthActors.tsx の HEROES */
-export const HERO_COUNT = 4
+/** 選べるのは 2 人（junji 2026-11-30「左の女の子と男の子だけ」）。残りの 2 人は近所の子になる */
+export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
 type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean }

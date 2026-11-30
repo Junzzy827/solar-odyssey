@@ -12,7 +12,7 @@ export type Circle = { x: number; z: number; r: number }
 export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
 export const WALK_W = 4
 /** 歩ける範囲 */
-export const BOUNDS = { x0: -150, x1: 216, z0: -150, z1: 52 }
+export const BOUNDS = { x0: -150, x1: 216, z0: -150, z1: 93 }
 
 /** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
 export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
@@ -56,6 +56,11 @@ export function startAt(ex: ExhibitId) {
   return { x, z, yaw: e.yaw }
 }
 
+/** 南の海辺（フロリダの海岸）：砂浜の始まり、波打ちぎわ。広場の南から歩いて行ける */
+export const BEACH = { sand: 56, water: 96 }
+/** 町の入口の看板（はじめの場所から右前に見える） */
+export const WELCOME = { x: 8.5, z: 25.5, yaw: -0.35 }
+
 /** 町はずれの発射台（北西、通りから約 600 m） */
 export const LAUNCH_PAD = { x: -330, z: -480 }
 
@@ -91,8 +96,9 @@ export const atObservatory = (x: number) => x > 168
 
 export type House = { x: number; z: number; w: number; d: number; h: number; yaw: number; wall: number; roof: number; seed: number }
 
-const WALLS = [0xf3e6cf, 0xe8d3b9, 0xdfe6e9, 0xf2d7c9, 0xd8e2cc, 0xf6efe2, 0xe3d6e8, 0xcfdde6]
-const ROOFS = [0x8a4b3a, 0x5d6a78, 0x6f4e37, 0x9a5f45, 0x4e5a52, 0x7a3e36]
+// フロリダの家：明るいパステルのしっくいの壁、素焼きの赤い瓦や白い屋根
+const WALLS = [0xfbe3c8, 0xcdeee3, 0xfff1b8, 0xcfe6f7, 0xf8d2cc, 0xffffff, 0xe6dcf5, 0xd9f0c8]
+const ROOFS = [0xc0674a, 0xb5573c, 0xeeeeea, 0x8fa6b8, 0xd07a55, 0xdedcd2]
 
 function rand(seed: number) {
   let s = seed
@@ -134,15 +140,17 @@ export function houses(): House[] {
   return (cached = out)
 }
 
-/** 木（歩道のそば・広場）。r は幹の当たりの半径 */
-export function trees(): (Circle & { s: number })[] {
+/** 木（歩道のそば・広場・海辺）。r は幹の当たりの半径、palm はヤシ（歩道と海辺）。ほかは広場の大きな木 */
+export function trees(): (Circle & { s: number; palm?: boolean })[] {
   const r = rand(99)
-  const out: (Circle & { s: number })[] = []
+  const out: (Circle & { s: number; palm?: boolean })[] = []
   for (let x = -146; x <= 146; x += 12) {
     if (Math.abs(x) < 28) continue
-    out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
-    out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
+    out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
+    out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
   }
+  // 海辺のヤシ（砂浜のはじに、むれて）
+  for (let x = -140; x <= 150; x += 9 + r() * 10) out.push({ x, z: BEACH.sand + 2 + r() * 9, r: 0.3, s: 0.9 + r() * 0.5, palm: true })
   // 博物館の向かいの広場
   for (const [x, z] of [
     [-20, 30],
@@ -212,6 +220,7 @@ export function posts(): Circle[] {
   out.push({ x: KID.x, z: KID.z, r: 0.3 })
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
   out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
+  out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })
   out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
   out.push({ x: ASTRO.x, z: ASTRO.z, r: 0.35 })
   out.push({ x: TERRACE.x - 7.4, z: TERRACE.z + 3.4, r: 0.2 })

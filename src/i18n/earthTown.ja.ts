@@ -5,13 +5,14 @@ export const earthTownJa = {
   enter: '🏛 地球の町へ（試し）',
   enterTip: '今の地球の町を歩いて、宇宙の博物館へ',
   loading: '地球の町へ…',
-  town: '地球の町',
-  area: { street: '通り', museum: '宇宙の博物館', garden: 'ロケットの庭', observatory: '天文台' },
+  // 舞台：フロリダの海辺の町（架空の町コーラルポイント。近くに発射場がある）
+  town: 'コーラルポイント',
+  area: { beach: '海辺', street: '通り', museum: '宇宙の博物館', garden: 'ロケットの庭', observatory: '天文台' },
   saveName: '地球の町',
   back: '宇宙へ',
   backTip: '町を出て、宇宙の自由探索へ',
   peopleLoading: '町の人が来るのを待っています…',
-  arrived: '地球の町に着きました。正面の大きな建物が「宇宙の博物館」です',
+  arrived: 'フロリダの海辺の町、コーラルポイントに着きました。正面の大きな建物が「宇宙の博物館」です',
   hint: {
     pc: 'WASD 歩く · Shift 走る · R キックボード · スペース ジャンプ · クリックしてマウスで見回す · E 話す・見る · F さわる',
     touch: '左のスティックで歩く · 画面をなぞって見回す',
@@ -26,7 +27,6 @@ export const earthTownJa = {
   hero: { title: 'だれで冒険する？', sub: 'あとから変えられます', change: '主人公' },
   count: { soon: '打ち上げまで', ignite: '点火！', liftoff: 'リフトオフ！' },
   goal: { garden: 'ロケットの庭', guide: 'リナに会う', case: 'きみの展示ケース', observatory: '天文台', apollo17: 'アポロ17号の展示', shuttle: 'シャトルの展示', iss: 'ISS の展示' },
-  gardenName: 'ロケットの庭',
   gardenArrived: 'ロケットの庭に着いた！ どれも本物と同じ大きさです',
   /** {n} は数字に置きかえる */
   times: 'きみの {n} 倍の高さ',
@@ -80,7 +80,6 @@ export const earthTownJa = {
     /** {n} は数字に置きかえる */
     have: '持ち帰った物：{n} / 3',
   },
-  obs: { name: '天文台', sub: 'OBSERVATORY' },
   // 天文学者のハルも、このアプリのオリジナルの人物
   astro: {
     name: '天文学者のハル',
@@ -125,8 +124,44 @@ export const earthTownJa = {
       saturn: { name: '土星', facts: ['輪は、氷のつぶの集まり。はばは地球が 20 個ならぶほど広いのに、厚さは数十 m ほどです。', 'はじめて望遠鏡で見たガリレオは、「土星には耳がある」と思いました。'] },
     },
   },
-  museumName: '宇宙の博物館',
-  museumSub: 'MUSEUM OF SPACE',
+  // 町の中の看板・展示の札（3D の絵）。舞台はフロリダの海辺の町（架空の町コーラルポイント）なので、
+  // どの言語でも英語のまま（junji 2026-11-30：博物館の展示がカタカナなのは違和感）
+  world: {
+    museumName: 'MUSEUM OF SPACE FLIGHT',
+    museumSub: 'CORAL POINT · FLORIDA',
+    timelineTitle: 'OUR JOURNEY TO SPACE',
+    timeline: [
+      '1957   First satellite circles the Earth',
+      '1961   First human in space',
+      '1969   First footsteps on the Moon',
+      '1972   Apollo 17, the last voyage to the Moon',
+      '1981   First Space Shuttle flight',
+      '1990   Hubble Space Telescope launched',
+      '1998   Building of the ISS begins',
+      '2000   People begin living on the ISS',
+    ],
+    exhibit: {
+      apollo17: { title: 'APOLLO 17', year: 'December 1972 · The last voyage to the Moon' },
+      shuttle: { title: 'SPACE SHUTTLE', year: 'STS-61 · 1993 · Servicing Hubble' },
+      iss: { title: 'INTERNATIONAL SPACE STATION', year: '2000 – today · Living in orbit' },
+    },
+    rocket: {
+      early: { name: 'R-7 · SPUTNIK', year: '1957 · First satellite' },
+      shuttle: { name: 'SPACE SHUTTLE', year: '1981 – 2011 · 135 flights' },
+      saturn: { name: 'SATURN V', year: '1967 – 1973 · To the Moon' },
+      reuse: { name: 'REUSABLE BOOSTER', year: 'Today · Flies, lands, flies again' },
+    },
+    garden: 'ROCKET GARDEN',
+    caseTitle: 'YOUR DISPLAY CASE',
+    caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },
+    obsName: 'CORAL POINT OBSERVATORY',
+    obsSub: 'Open every clear night',
+    welcome: 'WELCOME TO',
+    town: 'CORAL POINT',
+    townSub: 'FLORIDA · SPACE COAST',
+    street: 'OCEAN AVE',
+    beach: 'BEACH →',
+  },
   guide: {
     name: '学芸員のリナ',
     lines: [
@@ -171,16 +206,5 @@ export const earthTownJa = {
     go: 'この時代へ行く',
     close: 'とじる',
   },
-  timelineTitle: '人類の宇宙への旅',
-  timeline: [
-    '1957  人工衛星が、はじめて地球を回る',
-    '1961  はじめて人が宇宙へ',
-    '1969  人がはじめて月に立つ',
-    '1972  アポロ17号、月への最後の旅',
-    '1981  スペースシャトルがはじめて飛ぶ',
-    '1990  ハッブル宇宙望遠鏡が宇宙へ',
-    '1998  ISS の組み立てが始まる',
-    '2000  ISS に人が住みはじめる',
-  ],
   launchNote: '遠くの発射台から、ロケットが打ち上がった！',
 }

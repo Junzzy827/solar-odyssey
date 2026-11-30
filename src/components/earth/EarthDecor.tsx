@@ -239,49 +239,32 @@ function MuseumFront() {
   )
 }
 
-/** 遠くの丘（2 重）と、丘の上の天文台（あとで行ける場所）、町はずれの工場 */
+/** 遠くの低い林（フロリダは平らなので丘はない。北の陸側だけ。南は海）と、町はずれの工場 */
 function Far() {
   const night = useEarthTown((s) => s.night)
-  const hills = useMemo(() => {
-    const ring = (R: number, lo: number, hi: number, f1: number, f2: number, ph: number) => {
-      const g = new THREE.CylinderGeometry(R, R, 1, 120, 1, true)
-      const pos = g.attributes.position
-      for (let i = 0; i < pos.count; i++) {
-        if (pos.getY(i) < 0) {
-          pos.setY(i, -4)
-          continue
-        }
-        const a = Math.atan2(pos.getZ(i), pos.getX(i))
-        const n = 0.5 + 0.5 * Math.sin(a * f1 + ph)
-        pos.setY(i, lo + (hi - lo) * n * (0.55 + 0.45 * Math.sin(a * f2 + ph * 2)))
+  const ring = useMemo(() => {
+    const R = 1250
+    const g = new THREE.CylinderGeometry(R, R, 1, 160, 1, true)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const a = Math.atan2(pos.getZ(i), pos.getX(i))
+      // 南（+z、海のほう）は地面の下へかくす
+      const land = pos.getZ(i) < R * 0.05
+      if (pos.getY(i) < 0 || !land) {
+        pos.setY(i, -6)
+        continue
       }
-      g.computeVertexNormals()
-      return g
+      pos.setY(i, 14 + 10 * (0.5 + 0.5 * Math.sin(a * 23)) * (0.6 + 0.4 * Math.sin(a * 61 + 1)))
     }
-    return { near: ring(1250, 30, 150, 4, 11, 0.7), far: ring(2300, 90, 330, 3, 7, 2.1) }
+    g.computeVertexNormals()
+    return g
   }, [])
-  useEffect(
-    () => () => {
-      hills.near.dispose()
-      hills.far.dispose()
-    },
-    [hills],
-  )
+  useEffect(() => () => ring.dispose(), [ring])
   return (
     <group>
-      <mesh geometry={hills.far}>
-        <meshBasicMaterial color={night ? '#0e1528' : '#a9bfd0'} side={THREE.BackSide} fog={false} />
+      <mesh geometry={ring}>
+        <meshStandardMaterial color={night ? '#0e1528' : '#5f7a4f'} side={THREE.BackSide} roughness={1} />
       </mesh>
-      <mesh geometry={hills.near}>
-        <meshStandardMaterial color="#7f9a70" side={THREE.BackSide} roughness={1} />
-      </mesh>
-      {/* 北東の丘（天文台は、通りの東のはしにある：EarthObservatory） */}
-      <group position={[430, 0, -330]}>
-        <mesh position={[0, 14, 0]} scale={[1, 0.34, 1]} receiveShadow>
-          <sphereGeometry args={[150, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#86a372" roughness={1} />
-        </mesh>
-      </group>
       {/* 発射台のそばの組み立て工場（大きな箱の建物） */}
       <group position={[-470, 0, -360]} rotation-y={0.5}>
         <mesh position={[0, 26, 0]}>

@@ -9,7 +9,7 @@ import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
 import { launch } from './earthLaunch'
-import { ROCKETS, atObservatory, goalAt, inGarden } from './townLayout'
+import { BEACH, ROCKETS, atObservatory, goalAt, inGarden } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
 import { touchStep } from './EarthMuseumPlay'
 import { fanfare } from './earthSound'
@@ -354,10 +354,12 @@ function EarthPanel() {
   // 庭・天文台にいるか（場所の名前）
   const [inG, setInG] = useState(false)
   const [inO, setInO] = useState(false)
+  const [inB, setInB] = useState(false)
   useEffect(() => {
     const id = window.setInterval(() => {
       setInG(inGarden(earthWalker.x, earthWalker.z))
       setInO(atObservatory(earthWalker.x))
+      setInB(earthWalker.z > BEACH.sand - 4)
     }, 400)
     return () => window.clearInterval(id)
   }, [])
@@ -381,7 +383,7 @@ function EarthPanel() {
     <div className="walk-ui earth-ui">
       <div className="walk-badge">
         <b>{ui().earthTown.town}</b>
-        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : inO ? ui().earthTown.area.observatory : ui().earthTown.area.street}
+        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : inO ? ui().earthTown.area.observatory : inB ? ui().earthTown.area.beach : ui().earthTown.area.street}
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
         {night && <button onClick={() => setEarthNight(false)}>{ui().earthTown.scope.morning}</button>}

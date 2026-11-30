@@ -282,8 +282,8 @@ function CaseItem({ i, have }: { i: number; have: boolean }) {
 export function DisplayCase() {
   const stamps = useEarthTown((s) => s.stamps)
   const fresh = useEarthTown((s) => EXHIBITS.filter((id) => s.stamps[id]).length > s.caseSeen)
-  const sign = useMemo(() => signTexture([{ text: ui().earthTown.case.title, size: 120, bold: true, color: '#ffe2a6' }], 1024, 200, '#203048'), [])
-  const tags = useMemo(() => EXHIBITS.map((id) => signTexture([{ text: ui().earthTown.case.item[id], size: 78, bold: true }], 512, 128, '#f7f1e4')), [])
+  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.caseTitle, size: 120, bold: true, color: '#ffe2a6' }], 1024, 200, '#203048'), [])
+  const tags = useMemo(() => EXHIBITS.map((id) => signTexture([{ text: ui().earthTown.world.caseItem[id], size: 78, bold: true }], 512, 128, '#f7f1e4')), [])
   useEffect(() => () => (sign.dispose(), tags.forEach((t) => t.dispose())), [sign, tags])
   const glow = useRef<THREE.PointLight>(null)
   useFrame(() => {

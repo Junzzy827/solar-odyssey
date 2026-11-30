@@ -24,11 +24,11 @@ export function Observatory() {
   const night = useEarthTown((s) => s.night)
   const tube = useRef<THREE.Group>(null)
   const sign = useMemo(() => {
-    const t = ui().earthTown.obs
+    const t = ui().earthTown.world
     return signTexture(
       [
-        { text: t.name, size: 104, bold: true },
-        { text: t.sub, size: 44, color: '#6b6257' },
+        { text: t.obsName, size: 84, bold: true },
+        { text: t.obsSub, size: 44, color: '#6b6257' },
       ],
       1024,
       256,
