@@ -7,7 +7,7 @@ import { EXHIBITS, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk,
 import { ui } from '../../i18n'
 import { prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, groundAt, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { KICK_DECK, KickScooter } from './kickScooter'
@@ -139,7 +139,7 @@ export function EarthActors() {
       st.scooter = null
       st.kid?.dispose()
       st.kid = new VrmPerson(kid, seeded(31))
-      st.kid.group.position.set(KID.x, 0, KID.z)
+      st.kid.group.position.set(KID.x, groundAt(KID.x, KID.z), KID.z)
       st.kid.group.rotation.y = st.kidYaw
     }
     const offHero = useEarthTown.subscribe((n, p) => {
@@ -166,10 +166,10 @@ export function EarthActors() {
         const [g, a] = await (await import('../walk/trialPeople')).loadRocketboxPeople(base, motions, [GUIDE_MODEL, ASTRO_MODEL])
         if (dead) return
         st.guide = new VrmPerson(g, seeded(9))
-        st.guide.group.position.set(GUIDE.x, 0, GUIDE.z)
+        st.guide.group.position.set(GUIDE.x, groundAt(GUIDE.x, GUIDE.z), GUIDE.z)
         st.guide.group.rotation.y = GUIDE.yaw
         st.astro = new VrmPerson(a, seeded(21))
-        st.astro.group.position.set(ASTRO.x, 0, ASTRO.z)
+        st.astro.group.position.set(ASTRO.x, groundAt(ASTRO.x, ASTRO.z), ASTRO.z)
         st.astro.group.rotation.y = ASTRO.yaw
         const hero = useEarthTown.getState().hero
         if (hero !== null) await loadHero(hero)
@@ -384,11 +384,12 @@ export function EarthActors() {
     }
     let motion: Motion = st.air ? 'jump' : earthWalker.speed > 2.6 ? 'run' : earthWalker.speed > 0.15 ? 'walk' : 'idle'
     st.phase += dt * earthWalker.speed
-    st.me.group.position.set(earthWalker.x, earthWalker.h + (riding ? KICK_DECK : 0), earthWalker.z)
+    const floor = groundAt(earthWalker.x, earthWalker.z)
+    st.me.group.position.set(earthWalker.x, floor + earthWalker.h + (riding ? KICK_DECK : 0), earthWalker.z)
     st.me.group.rotation.set(0, st.body, 0)
     if (riding && st.scooter && st.me instanceof VrmPerson) {
       const sc = st.scooter
-      sc.group.position.set(earthWalker.x, earthWalker.h, earthWalker.z)
+      sc.group.position.set(earthWalker.x, floor + earthWalker.h, earthWalker.z)
       sc.group.rotation.set(0, st.body, 0)
       sc.update(dt, earthWalker.speed, -st.roll)
       st.me.group.rotation.z = -st.roll * 0.6
@@ -500,7 +501,7 @@ export function EarthActors() {
     }
 
     // ---- 案内役：近くの人を見る。話しているときは体もこちらへ ----
-    tmp.head.set(earthWalker.x, earthWalker.h + st.height * 0.9 + (riding ? KICK_DECK : 0), earthWalker.z)
+    tmp.head.set(earthWalker.x, floor + earthWalker.h + st.height * 0.9 + (riding ? KICK_DECK : 0), earthWalker.z)
     if (st.guide) {
       const g = st.guide
       g.look(dg < 6 ? tmp.head : null)
@@ -560,7 +561,7 @@ export function EarthActors() {
       }
       // 自分にぶつかりそうなら、少しよける
       const side = Math.abs(s.x - earthWalker.x) < 1.2 && Math.abs(s.line.z - earthWalker.z) < 0.9 ? 0.9 * Math.sign(s.line.z - earthWalker.z || 1) : 0
-      s.p.group.position.set(s.x, 0, s.line.z + side)
+      s.p.group.position.set(s.x, groundAt(s.x, s.line.z + side), s.line.z + side)
       s.p.pose('walk', 0, dt, s.speed)
     }
 

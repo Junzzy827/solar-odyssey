@@ -227,6 +227,27 @@ export function posts(): Circle[] {
   return (circles = out)
 }
 
+/**
+ * その場所の床の高さ（m）。人はここに立つ（junji 2026-11-30：足が地面にめりこむ）。
+ * 床の板は地面より少し上に描いてある（重なりのちらつきを防ぐため）ので、その上面に合わせる。少し余分に上げて、歩くときのかかとが沈まないように
+ */
+export function groundAt(x: number, z: number) {
+  const SOLE = 0.012
+  if (insideMuseum(x, z)) return 0.1 + SOLE
+  // 柱廊の床（入口の前の段）
+  if (x > MUSEUM.x0 - 0.6 && x < MUSEUM.x1 + 0.6 && z > MUSEUM.z1 && z < MUSEUM.z1 + MUSEUM.porch) return 0.12 + SOLE
+  if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r) return 0.12 + SOLE
+  // 歩道・広場・庭の石だたみ・小道・板の道（どれも 3〜6 cm）
+  const walk = Math.abs(z - ROAD.z) > ROAD.half && Math.abs(z - ROAD.z) < ROAD.half + WALK_W
+  if (walk || inGarden(x, z) || (x > LANE.x0 && x < LANE.x1 && z > LANE.z0 && z < LANE.z1)) return 0.045 + SOLE
+  if (Math.abs(x) < 26 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
+  if (x > ROAD.x1 - 6 && Math.abs(z - ROAD.z) < 4.5) return 0.045 + SOLE
+  if (Math.abs(z - ROAD.z) <= ROAD.half) return 0.03 + SOLE
+  if (z > BEACH.sand) return 0.03 + SOLE
+  // 芝生
+  return SOLE
+}
+
 /** 人（半径 rad）を、箱・柱・範囲の外へ押し出す */
 export function pushOut(p: { x: number; z: number }, rad: number) {
   for (const b of walls()) {
