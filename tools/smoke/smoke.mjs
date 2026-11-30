@@ -774,11 +774,13 @@ const SCENARIOS = {
       const town = await page.evaluate(() => {
         const sv = window.__sv
         const before = sv.colony.state.getState().zones.park
+        // 船が湊に着くと積み荷が倉庫に入るので（遅い CI ではこの間に入ることがある）、押す直前の氷とくらべる
+        const ice0 = sv.pioneer.state.getState().store.ice
         document.querySelector('.col-z-park .pio-build').click()
         const s = sv.colony.state.getState()
-        return { started: s.started, park: s.zones.park - before, ice: sv.pioneer.state.getState().store.ice }
+        return { started: s.started, park: s.zones.park - before, ice: sv.pioneer.state.getState().store.ice - ice0 }
       })
-      if (!town.started || town.park !== 1 || town.ice !== 285) throw new Error(`pioneer: colony ${JSON.stringify(town)}`)
+      if (!town.started || town.park !== 1 || town.ice !== -15) throw new Error(`pioneer: colony ${JSON.stringify(town)}`)
       await page.evaluate(() => window.__sv.pioneer.state.setState({ panel: false }))
     },
     after: async (page) => {
