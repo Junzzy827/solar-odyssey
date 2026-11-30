@@ -164,3 +164,23 @@ export function stopEarthSound() {
   out.gain.setTargetAtTime(0, c.currentTime, 0.2)
   window.setTimeout(() => out.disconnect(), 900)
 }
+
+/** スタンプが押されたときのファンファーレ */
+export function fanfare() {
+  if (!n) return
+  const { c } = n
+  const t = c.currentTime
+  ;[523, 659, 784, 1047, 784, 1047, 1319].forEach((freq, i) => {
+    const at = t + i * 0.13
+    const osc = c.createOscillator()
+    osc.type = i < 4 ? 'triangle' : 'square'
+    osc.frequency.value = freq
+    const g = c.createGain()
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime(i < 4 ? 0.13 : 0.05, at + 0.02)
+    g.gain.exponentialRampToValueAtTime(0.0008, at + (i === 6 ? 1.2 : 0.5))
+    osc.connect(g).connect(n!.out)
+    osc.start(at)
+    osc.stop(at + 1.3)
+  })
+}

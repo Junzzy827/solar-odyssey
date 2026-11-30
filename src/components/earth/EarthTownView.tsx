@@ -5,11 +5,13 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openTalk, startExhibit, toggleRide, useEarthTown } from '../../state/earthTown'
+import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openTalk, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
 import { launch } from './earthLaunch'
-import { GARDEN, ROCKETS, inGarden } from './townLayout'
+import { ROCKETS, goalAt, inGarden } from './townLayout'
+import { touchStep } from './EarthMuseumPlay'
+import { fanfare } from './earthSound'
 import '../walk/WalkView.css'
 import './earthTown.css'
 
@@ -171,9 +173,9 @@ function Countdown() {
   return null
 }
 
-/** 行き先の印：ロケットの庭までの距離（着いたら消える） */
+/** 行き先の印：次に行く所の名前と、そこまでの距離 */
 function GoalChip() {
-  const goal = useEarthTown((s) => s.goal)
+  const goal = useEarthTown((s) => earthGoal(s))
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!goal) return
@@ -181,12 +183,117 @@ function GoalChip() {
     return () => window.clearInterval(id)
   }, [goal])
   if (!goal) return null
-  const d = Math.hypot(GARDEN.gate.x - earthWalker.x, GARDEN.gate.z - earthWalker.z)
+  const at = goalAt(goal)
+  const d = Math.hypot(at.x - earthWalker.x, at.z - earthWalker.z)
   return (
     <div className="earth-goal">
       <i />
-      {ui().earthTown.goal.garden}
+      {ui().earthTown.goal[goal]}
       <b>{Math.round(d)} m</b>
+    </div>
+  )
+}
+
+/** 手帳のスタンプ 1 つ（押してあれば日付、まだなら条件） */
+function Stamp({ id, at, pop }: { id: ExhibitId; at?: number; pop?: boolean }) {
+  const t = ui().earthTown
+  const day = at ? new Date(at) : null
+  return (
+    <div className={`earth-stamp ${id}${at ? ' on' : ''}${pop ? ' pop' : ''}`}>
+      <em>{id === 'apollo17' ? '🌙' : id === 'shuttle' ? '🛰' : '🏠'}</em>
+      <b>{t.passport.name[id]}</b>
+      <small>{day ? `${day.getFullYear()}.${day.getMonth() + 1}.${day.getDate()}` : t.passport.hint[id]}</small>
+    </div>
+  )
+}
+
+/** 宇宙飛行士手帳（スタンプ 3 つ） */
+function PassportCard() {
+  const book = useEarthTown((s) => s.book)
+  const stamps = useEarthTown((s) => s.stamps)
+  const hero = useEarthTown((s) => s.hero)
+  if (!book) return null
+  const t = ui().earthTown.passport
+  const n = stampCount(stamps)
+  return (
+    <div className="earth-book" onPointerDown={(e) => e.stopPropagation()}>
+      <header>
+        <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
+        <div>
+          <b>{t.title}</b>
+          <small>{n === EXHIBITS.length ? t.all : t.sub}</small>
+        </div>
+        <strong>{t.count.replace('{n}', String(n))}</strong>
+      </header>
+      <div className="earth-stamps">
+        {EXHIBITS.map((id) => (
+          <Stamp key={id} id={id} at={stamps[id]} />
+        ))}
+      </div>
+      <button onClick={closeCards}>{t.close}</button>
+    </div>
+  )
+}
+
+const CONFETTI = Array.from({ length: 28 }, (_, i) => ({ left: (i * 37) % 100, delay: ((i * 53) % 100) / 100, hue: (i * 47) % 360, turn: (i % 2 ? 1 : -1) * (200 + ((i * 71) % 300)) }))
+
+/** 手帳をもらった・スタンプが押された（画面いっぱいの演出。押すと閉じる） */
+function Celebration() {
+  const gift = useEarthTown((s) => s.gift)
+  const id = useEarthTown((s) => s.celebrate)
+  const stamps = useEarthTown((s) => s.stamps)
+  useEffect(() => {
+    if (!gift && !id) return
+    // 幕が明けてから鳴らす
+    const t = window.setTimeout(fanfare, id ? 900 : 100)
+    return () => window.clearTimeout(t)
+  }, [gift, id])
+  if (!gift && !id) return null
+  const t = ui().earthTown
+  const close = () => useEarthTown.setState({ gift: false, celebrate: null })
+  return (
+    <div className="earth-party" onPointerDown={(e) => e.stopPropagation()} onClick={close}>
+      {id && CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, animationDelay: `${c.delay}s`, background: `hsl(${c.hue} 85% 62%)`, ['--turn' as string]: `${c.turn}deg` }} />)}
+      <div className="earth-party-card">
+        <b>{id ? t.celebrate.title : t.passport.gift}</b>
+        <small>{id ? t.celebrate.sub : t.passport.giftSub}</small>
+        <div className="earth-stamps">
+          {EXHIBITS.map((x) => (
+            <Stamp key={x} id={x} at={stamps[x]} pop={x === id} />
+          ))}
+        </div>
+        {id && <p>{t.celebrate.caseNew.replace('{item}', t.case.item[id])}</p>}
+        <button>
+          {t.passport.ok}
+          <kbd>E</kbd>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** さわった展示の一言（さわるたびに変わる） */
+function TouchNote({ id }: { id: ExhibitId }) {
+  const n = useEarthTown((s) => s.touch[id])
+  const step = touchStep(id, n)
+  if (step === 0) return null
+  return (
+    <div className="earth-touch" key={n}>
+      {ui().earthTown.touch[id][step - 1]}
+    </div>
+  )
+}
+
+/** きみの展示ケースの前：持ち帰った物の一覧 */
+function CaseBanner() {
+  const stamps = useEarthTown((s) => s.stamps)
+  const t = ui().earthTown.case
+  const n = stampCount(stamps)
+  return (
+    <div className="earth-rocket case">
+      <b>{t.title}</b>
+      <strong>{n ? t.have.replace('{n}', String(n)) : t.none}</strong>
+      <small>{EXHIBITS.map((id) => `${stamps[id] ? '✓' : '・'} ${t.item[id]}`).join('　')}</small>
     </div>
   )
 }
@@ -226,6 +333,10 @@ function EarthPanel() {
   const riding = useEarthTown((s) => s.riding)
   const hero = useEarthTown((s) => s.hero)
   const picking = useEarthTown((s) => s.picking)
+  const passport = useEarthTown((s) => s.passport)
+  const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null)
+  const notYet = useEarthTown((s) => s.notYet)
+  const since = useEarthTown((s) => s.since)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
   // 庭に着いたときのお知らせ（この町にいるあいだに着いたときだけ）
@@ -244,10 +355,11 @@ function EarthPanel() {
   const stop = (e: RPointerEvent) => e.stopPropagation()
   const touch = isTouchDevice()
   const choosing = hero === null || picking
-  const busy = talk !== null || card !== null || choosing
+  const busy = talk !== null || card !== null || choosing || overlay
   const talkTo = near === 'guide' || near === 'kid' ? near : null
-  const rocketNear = ROCKETS.some((r) => r.id === near)
-  const exhibit = near === 'apollo17' || near === 'shuttle' || near === 'iss' ? near : null
+  // 'shuttle' は展示（中）とロケット（庭）の両方にあるので、中か外かで分ける
+  const rocketNear = !inside && ROCKETS.some((r) => r.id === near)
+  const exhibit = inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss') ? near : null
   return (
     <div className="walk-ui earth-ui">
       <div className="walk-badge">
@@ -255,6 +367,7 @@ function EarthPanel() {
         {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : ui().earthTown.area.street}
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
+        {passport && <button onClick={() => useEarthTown.setState({ book: true, talk: null, card: null })}>{ui().earthTown.passport.open}</button>}
         <button onClick={() => useEarthTown.setState({ picking: true })}>{ui().earthTown.hero.change}</button>
         <button title={ui().earthTown.backTip} onClick={() => leaveEarthTown()}>
           {ui().earthTown.back}
@@ -267,16 +380,27 @@ function EarthPanel() {
         </button>
       )}
       {!busy && exhibit && (
-        <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openCard(exhibit)}>
-          {`${ui().earthTown.look}：${ui().earthTown.exhibit[exhibit].title}`}
-          <kbd>E</kbd>
-        </button>
+        <div className="walk-sit earth-use earth-use-two" onPointerDown={stop}>
+          <button onClick={() => openCard(exhibit)}>
+            {`${ui().earthTown.look}：${ui().earthTown.exhibit[exhibit].title}`}
+            <kbd>E</kbd>
+          </button>
+          <button className="touch" onClick={() => touchExhibit(exhibit)}>
+            {ui().earthTown.touchBtn}
+            <kbd>F</kbd>
+          </button>
+        </div>
       )}
+      {!busy && exhibit && <TouchNote id={exhibit} />}
+      {!busy && near === 'case' && <CaseBanner />}
+      <PassportCard />
+      <Celebration />
+      {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       <TalkCard />
       <ExhibitCard />
       <HeroPicker />
-      {!busy && <RocketBanner />}
-      {!choosing && <Countdown />}
+      {!busy && rocketNear && <RocketBanner />}
+      {!busy && !inside && <Countdown />}
       {!busy && <GoalChip />}
       {!peopleReady && !choosing && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}

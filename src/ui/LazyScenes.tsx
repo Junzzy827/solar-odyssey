@@ -10,7 +10,7 @@ import { useStore } from '../state/store'
 import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
 import { useShuttle } from '../state/shuttle'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
-import { EARTH_SAMPLE, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
+import { EARTH_SAMPLE, awardStamp, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
 import { ui } from '../i18n'
 import { useLang } from '../i18n/lang'
 
@@ -83,20 +83,31 @@ function useEarthSample() {
   }, [lang])
 }
 
+/** アポロ17号：地球を回る軌道に乗ったあと（ここまで来たら、手帳のスタンプがもらえる） */
+const APOLLO_DONE = new Set(['orbit', 'tli', 'outbound', 'dock', 'marble', 'coast', 'loi', 'undock', 'descent', 'landed', 'home'])
+
 /** 博物館の展示から出かけた出来事（アポロ17号・シャトル・ISS）が終わったら、町のその展示の前へもどる */
 function useEarthReturn() {
   useEffect(() => {
     const back = () => {
       const from = earthTrip.from
       if (!from) return
+      const ok = earthTrip.ok
       earthTrip.from = null
+      earthTrip.ok = false
       void import('../components/earth/EarthActors').then((m) => {
         m.sessionVisits.count++
+        m.sessionVisits.last = from
         openEarthTown(from)
+        // やりとげていたら手帳にスタンプ。まだなら「あと少し」のお知らせ
+        if (ok) awardStamp(from)
+        else if (!useEarthTown.getState().stamps[from]) useEarthTown.setState({ notYet: from })
       })
     }
-    const watch = <S,>(store: { subscribe: (fn: (s: S, p: S) => void) => () => void; getState: () => S }, name: 'apollo17' | 'shuttle' | 'iss', phase: (s: S) => string) =>
+    // done：スタンプがもらえる所までやりとげたか（月へ向かう軌道に乗った・シャトルが軌道に着いた・ISS で何か 1 つやった）
+    const watch = <S,>(store: { subscribe: (fn: (s: S, p: S) => void) => () => void; getState: () => S }, name: 'apollo17' | 'shuttle' | 'iss', phase: (s: S) => string, done: (s: S, p: S) => boolean) =>
       store.subscribe((s, p) => {
+        if (earthTrip.from === name && phase(s) !== 'none' && done(s, p)) earthTrip.ok = true
         if (earthTrip.from !== name || phase(p) === 'none' || phase(s) !== 'none') return
         // 「もう一度、発射台から」のように一瞬だけ none を通ることがあるので、少し待って、まだ終わったままなら帰る
         window.setTimeout(() => {
@@ -104,9 +115,9 @@ function useEarthReturn() {
         }, 1200)
       })
     const offs = [
-      watch(useMoonMission, 'apollo17', (s) => s.phase),
-      watch(useShuttle, 'shuttle', (s) => s.phase),
-      watch(useIss, 'iss', (s) => s.phase),
+      watch(useMoonMission, 'apollo17', (s) => s.phase, (s) => APOLLO_DONE.has(s.phase)),
+      watch(useShuttle, 'shuttle', (s) => s.phase, (s) => s.scene === 'orbit' && s.phase === 'cabin'),
+      watch(useIss, 'iss', (s) => s.phase, (s, p) => p.phase !== 'none' && (s.today.length > p.today.length || s.done.length > p.done.length)),
     ]
     return () => offs.forEach((f) => f())
   }, [])
