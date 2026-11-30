@@ -17,17 +17,21 @@ export const EXHIBITS: ExhibitId[] = ['apollo17', 'shuttle', 'iss']
 /** ロケットの庭の実物大のロケット */
 export type RocketId = 'early' | 'shuttle' | 'saturn' | 'reuse'
 /** 話せる人：博物館の学芸員、はじめに声をかけてくる近所の子 */
-export type TalkWho = 'guide' | 'kid'
+export type TalkWho = 'guide' | 'kid' | 'astro'
+/** 天文台の望遠鏡でさがす天体（宇宙の自由探検の行き先と同じ名前） */
+export type SkyId = 'moon' | 'jupiter' | 'saturn'
+export const SKY_IDS: SkyId[] = ['moon', 'jupiter', 'saturn']
+export type SkyFound = Partial<Record<SkyId, true>>
 /** 近くで話せる・見られるもの */
-export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | null
+export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | 'scope' | null
 /** 手帳のスタンプ：やりとげた展示 → 押した時刻（ms） */
 export type Stamps = Partial<Record<ExhibitId, number>>
 /** 主人公（子ども 4 人から選ぶ）。素材は components/earth/EarthActors.tsx の HEROES */
 export const HERO_COUNT = 4
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0 }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -35,11 +39,21 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const stamps: Stamps = {}
   if (o.stamps && typeof o.stamps === 'object') for (const id of EXHIBITS) if (typeof o.stamps[id] === 'number') stamps[id] = o.stamps[id]
   const n = Object.keys(stamps).length
-  return { hero, garden: o.garden === true, passport: o.passport === true || n > 0, stamps, caseSeen: typeof o.caseSeen === 'number' ? Math.max(0, Math.min(n, Math.floor(o.caseSeen))) : 0 }
+  const sky: SkyFound = {}
+  if (o.sky && typeof o.sky === 'object') for (const id of SKY_IDS) if (o.sky[id] === true) sky[id] = true
+  return {
+    hero,
+    garden: o.garden === true,
+    passport: o.passport === true || n > 0,
+    stamps,
+    caseSeen: typeof o.caseSeen === 'number' ? Math.max(0, Math.min(n, Math.floor(o.caseSeen))) : 0,
+    sky,
+    astro: o.astro === true || Object.keys(sky).length > 0,
+  }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -97,6 +111,19 @@ type EarthState = {
   notYet: ExhibitId | null
   /** 展示をさわった回数（段を切りはなす・とびらを開ける・部屋を光らせる） */
   touch: Record<ExhibitId, number>
+  /** 天文台：望遠鏡で見つけた天体、天文学者に会ったことがある */
+  sky: SkyFound
+  astro: boolean
+  /** 夜（望遠鏡をのぞくと夜になる。「朝にする」でもどる） */
+  night: boolean
+  /** 望遠鏡をのぞいている */
+  scope: boolean
+  /** 望遠鏡のまん中にとらえて、大きく見ている天体 */
+  found: SkyId | null
+  /** いま見つけたのが、はじめてだった（「見つけた！」を出す） */
+  foundNew: boolean
+  /** 昼と夜を切りかえる暗転を始めた時刻（0 は暗転していない） */
+  dusk: number
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -127,6 +154,13 @@ export const useEarthTown = create<EarthState>(() => ({
   celebrate: null,
   notYet: null,
   touch: { apollo17: 0, shuttle: 0, iss: 0 },
+  sky: slot.load().sky,
+  astro: slot.load().astro,
+  night: false,
+  scope: false,
+  found: null,
+  foundNew: false,
+  dusk: 0,
 }))
 
 /** 主人公を選ぶ（記録する） */
@@ -168,14 +202,65 @@ export const stampCount = (stamps: Stamps = useEarthTown.getState().stamps) => E
 /** 展示をさわる（回数を進める） */
 export const touchExhibit = (id: ExhibitId) => useEarthTown.setState((s) => ({ touch: { ...s.touch, [id]: s.touch[id] + 1 } }))
 
-/** いまの行き先：庭 → 学芸員（手帳）→ 展示ケース（新しい品）→ まだスタンプのない展示。なければ null */
-export type EarthGoal = 'garden' | 'guide' | 'case' | ExhibitId
-export function earthGoal(s: Pick<EarthState, 'goal' | 'passport' | 'stamps' | 'caseSeen' | 'garden' | 'inside'> = useEarthTown.getState()): EarthGoal | null {
+export const skyCount = (sky: SkyFound = useEarthTown.getState().sky) => SKY_IDS.filter((id) => sky[id]).length
+
+// ---- 天文台：夜にする・望遠鏡をのぞく・天体を見つける ----
+/** 昼と夜を切りかえる暗転の長さ（秒。半分で暗くなりきり、そこで切りかえる） */
+export const DUSK_FADE = 1.2
+/** 昼と夜を切りかえる（暗転のまん中で切りかわる）。then は切りかわったときに呼ぶ */
+export function setEarthNight(night: boolean, then?: () => void) {
+  const s = useEarthTown.getState()
+  if (s.night === night) return then?.()
+  if (s.dusk) return
+  useEarthTown.setState({ dusk: earthNow() })
+  window.setTimeout(() => {
+    useEarthTown.setState({ night })
+    then?.()
+  }, (DUSK_FADE / 2) * 1000)
+  window.setTimeout(() => useEarthTown.setState({ dusk: 0 }), DUSK_FADE * 1000)
+}
+/** 望遠鏡をのぞく（昼なら、夜になるのを待つ） */
+export function openScope() {
+  const s = useEarthTown.getState()
+  if (s.scope || s.phase !== 'town') return
+  if (document.pointerLockElement) document.exitPointerLock()
+  setEarthNight(true, () => useEarthTown.setState({ scope: true, found: null, foundNew: false, talk: null, card: null, book: false, riding: false }))
+}
+export const closeScope = () => useEarthTown.setState({ scope: false, found: null, foundNew: false })
+/** 天体をまん中にとらえた（はじめてなら記録する） */
+export function findSky(id: SkyId) {
+  const s = useEarthTown.getState()
+  const first = !s.sky[id]
+  useEarthTown.setState({ found: id, foundNew: first, ...(first ? { sky: { ...s.sky, [id]: true as const }, astro: true } : {}) })
+  if (first) persist()
+  if (document.pointerLockElement) document.exitPointerLock()
+}
+/** 大きく見るのをやめて、さがすのにもどる */
+export const releaseSky = () => useEarthTown.setState({ found: null, foundNew: false })
+/** 天文学者に会った（記録する） */
+export function meetAstro() {
+  if (useEarthTown.getState().astro) return
+  useEarthTown.setState({ astro: true })
+  persist()
+}
+/** 見つけた天体へ、宇宙船で行く（町を出て、自由探検でその天体を行き先にする） */
+export function goToSky(id: SkyId) {
+  const s = useStore.getState()
+  if (s.mode === 'map') s.setMode('flight')
+  useEarthTown.setState({ scope: false, found: null, book: false })
+  leaveEarthTown(() => useStore.getState().setTarget(id))
+}
+
+/** いまの行き先：庭 → 学芸員（手帳）→ 展示ケース（新しい品）→ 外では天文台（星さがしが残っていれば）→ まだスタンプのない展示。なければ null */
+export type EarthGoal = 'garden' | 'guide' | 'case' | 'observatory' | ExhibitId
+export function earthGoal(s: Pick<EarthState, 'goal' | 'passport' | 'stamps' | 'caseSeen' | 'garden' | 'inside' | 'sky'> = useEarthTown.getState()): EarthGoal | null {
   if (s.goal === 'garden') return 'garden'
   // 庭をまだ見ていなくても、博物館に入ったら中の案内をする
   if (!s.garden && !s.inside && !s.passport) return null
   if (!s.passport) return 'guide'
   if (stampCount(s.stamps) > s.caseSeen) return 'case'
+  // 手帳をもらったあと、外に出たら天文台へ（中にいるあいだは展示へ）
+  if (!s.inside && skyCount(s.sky) < SKY_IDS.length) return 'observatory'
   return EXHIBITS.find((id) => !s.stamps[id]) ?? null
 }
 export const toggleRide = () => {
@@ -199,7 +284,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 } })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0 })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -213,7 +298,7 @@ export function leaveEarthTown(then?: () => void) {
   setPhase('leave')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase !== 'leave') return
-    useEarthTown.setState({ phase: 'none', near: null, talk: null, card: null })
+    useEarthTown.setState({ phase: 'none', near: null, talk: null, card: null, scope: false, found: null, night: false })
     then?.()
   }, EARTH_FADE * 1000)
 }
@@ -240,6 +325,7 @@ export const nextTalk = (lines: number) => {
   useEarthTown.setState({ talk: end ? null : t + 1 })
   // 学芸員の話を最後まで聞いたら、手帳をもらう
   if (end && t !== null && s.who === 'guide') givePassport()
+  if (end && t !== null && s.who === 'astro') meetAstro()
 }
 export const closeCards = () => useEarthTown.setState({ talk: null, card: null, book: false })
 export const openCard = (card: ExhibitId) => useEarthTown.setState({ card, talk: null })
@@ -311,6 +397,7 @@ export function bindEarthKeys() {
     }
     if (e.code === 'Escape' && !document.pointerLockElement) {
       e.stopPropagation()
+      if (useEarthTown.getState().scope) closeScope()
       closeCards()
       return
     }

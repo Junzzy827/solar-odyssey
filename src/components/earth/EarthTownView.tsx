@@ -5,11 +5,12 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openTalk, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
+import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
 import { launch } from './earthLaunch'
-import { ROCKETS, goalAt, inGarden } from './townLayout'
+import { ROCKETS, atObservatory, goalAt, inGarden } from './townLayout'
+import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
 import { touchStep } from './EarthMuseumPlay'
 import { fanfare } from './earthSound'
 import '../walk/WalkView.css'
@@ -93,7 +94,7 @@ function TalkCard() {
   const last = talk + 1 >= lines.length
   return (
     <div className="earth-talk" onPointerDown={(e) => e.stopPropagation()}>
-      <b>{who === 'kid' ? ui().earthTown.kid.name : ui().earthTown.guide.name}</b>
+      <b>{who === 'kid' ? ui().earthTown.kid.name : who === 'astro' ? ui().earthTown.astro.name : ui().earthTown.guide.name}</b>
       <p>{lines[talk]}</p>
       <button onClick={() => nextTalk(lines.length)}>
         {last ? ui().earthTown.guide.done : ui().earthTown.guide.next}
@@ -230,6 +231,7 @@ function PassportCard() {
           <Stamp key={id} id={id} at={stamps[id]} />
         ))}
       </div>
+      <SkySearch />
       <button onClick={closeCards}>{t.close}</button>
     </div>
   )
@@ -337,6 +339,9 @@ function EarthPanel() {
   const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null)
   const notYet = useEarthTown((s) => s.notYet)
   const since = useEarthTown((s) => s.since)
+  const night = useEarthTown((s) => s.night)
+  const scope = useEarthTown((s) => s.scope)
+  const dusk = useEarthTown((s) => s.dusk)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
   // 庭に着いたときのお知らせ（この町にいるあいだに着いたときだけ）
@@ -346,27 +351,40 @@ function EarthPanel() {
     if (garden && !hadGarden.current) setGardenAt(earthNow())
     hadGarden.current = garden
   }, [garden])
-  // 庭にいるか（場所の名前）
+  // 庭・天文台にいるか（場所の名前）
   const [inG, setInG] = useState(false)
+  const [inO, setInO] = useState(false)
   useEffect(() => {
-    const id = window.setInterval(() => setInG(inGarden(earthWalker.x, earthWalker.z)), 400)
+    const id = window.setInterval(() => {
+      setInG(inGarden(earthWalker.x, earthWalker.z))
+      setInO(atObservatory(earthWalker.x))
+    }, 400)
     return () => window.clearInterval(id)
   }, [])
   const stop = (e: RPointerEvent) => e.stopPropagation()
   const touch = isTouchDevice()
   const choosing = hero === null || picking
-  const busy = talk !== null || card !== null || choosing || overlay
-  const talkTo = near === 'guide' || near === 'kid' ? near : null
+  const busy = talk !== null || card !== null || choosing || overlay || dusk > 0
+  const talkTo = near === 'guide' || near === 'kid' || near === 'astro' ? near : null
   // 'shuttle' は展示（中）とロケット（庭）の両方にあるので、中か外かで分ける
   const rocketNear = !inside && ROCKETS.some((r) => r.id === near)
   const exhibit = inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss') ? near : null
+  // 望遠鏡をのぞいているあいだは、望遠鏡の画面だけ
+  if (scope)
+    return (
+      <div className="walk-ui earth-ui">
+        <ScopePanel />
+        <Dusk />
+      </div>
+    )
   return (
     <div className="walk-ui earth-ui">
       <div className="walk-badge">
         <b>{ui().earthTown.town}</b>
-        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : ui().earthTown.area.street}
+        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : inO ? ui().earthTown.area.observatory : ui().earthTown.area.street}
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
+        {night && <button onClick={() => setEarthNight(false)}>{ui().earthTown.scope.morning}</button>}
         {passport && <button onClick={() => useEarthTown.setState({ book: true, talk: null, card: null })}>{ui().earthTown.passport.open}</button>}
         <button onClick={() => useEarthTown.setState({ picking: true })}>{ui().earthTown.hero.change}</button>
         <button title={ui().earthTown.backTip} onClick={() => leaveEarthTown()}>
@@ -375,7 +393,13 @@ function EarthPanel() {
       </div>
       {!busy && talkTo && (
         <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openTalk(talkTo)}>
-          {talkTo === 'guide' ? ui().earthTown.talk : ui().earthTown.talkKid}
+          {talkTo === 'guide' ? ui().earthTown.talk : talkTo === 'astro' ? ui().earthTown.talkAstro : ui().earthTown.talkKid}
+          <kbd>E</kbd>
+        </button>
+      )}
+      {!busy && near === 'scope' && (
+        <button className="walk-sit earth-use scope" onPointerDown={stop} onClick={openScope}>
+          {night ? ui().earthTown.scope.use : ui().earthTown.scope.useDay}
           <kbd>E</kbd>
         </button>
       )}
@@ -399,6 +423,7 @@ function EarthPanel() {
       <TalkCard />
       <ExhibitCard />
       <HeroPicker />
+      <Dusk />
       {!busy && rocketNear && <RocketBanner />}
       {!busy && !inside && <Countdown />}
       {!busy && <GoalChip />}

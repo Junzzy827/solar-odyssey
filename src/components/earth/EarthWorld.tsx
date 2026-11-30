@@ -11,6 +11,7 @@ import { signTexture } from './earthSigns'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
+import { NightSky, Observatory } from './EarthObservatory'
 
 // 地球の町の動かない物：空・地面・通り・家・木・宇宙の博物館（中の展示）と、遠くの発射台のロケット。
 
@@ -493,15 +494,17 @@ export function EarthWorld() {
   const small = lowMemory()
   const sun = useRef<THREE.DirectionalLight>(null)
   const target = useMemo(() => new THREE.Object3D(), [])
+  // 夜（天文台の望遠鏡をのぞくと夜になる）：空を暗く、光を月明かりに
+  const night = useEarthTown((s) => s.night)
   useEffect(() => {
     const was = scene.fog
-    scene.fog = new THREE.Fog('#cfdbe6', 260, 3200)
-    scene.background = new THREE.Color('#a9c6e2')
+    scene.fog = new THREE.Fog(night ? '#0b1226' : '#cfdbe6', 260, 3200)
+    scene.background = new THREE.Color(night ? '#070c1c' : '#a9c6e2')
     return () => {
       scene.fog = was
       scene.background = null
     }
-  }, [scene])
+  }, [scene, night])
   // 影は自分のまわりだけ（影のカメラを自分について動かす）
   useFrame(({ camera }) => {
     const s = sun.current
@@ -514,12 +517,12 @@ export function EarthWorld() {
   })
   return (
     <>
-      <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={4} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />
-      <hemisphereLight args={['#dfeaf6', '#7d7462', 1.1]} />
+      {night ? <NightSky /> : <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={4} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />}
+      <hemisphereLight args={night ? ['#7f93c8', '#232a3a', 0.55] : ['#dfeaf6', '#7d7462', 1.1]} />
       <directionalLight
         ref={sun}
-        intensity={2.4}
-        color="#fff3e0"
+        intensity={night ? 0.55 : 2.4}
+        color={night ? '#a9bcff' : '#fff3e0'}
         castShadow
         shadow-mapSize={small ? [1024, 1024] : [2048, 2048]}
         shadow-camera-left={-60}
@@ -534,6 +537,7 @@ export function EarthWorld() {
       <primitive object={target} />
       <Ground />
       <EarthDecor />
+      <Observatory />
       <Houses />
       <Trees />
       <Benches />

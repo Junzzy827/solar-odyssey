@@ -1,5 +1,5 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
-import { awardStamp, chooseHero, earthInput, earthTrip, givePassport, leaveEarthTown, openEarthTown, startExhibit, touchExhibit, useEarthTown } from './state/earthTown'
+import { awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -166,6 +166,18 @@ const sv = {
         if (inSeconds !== undefined) m.scheduleLaunch(inSeconds, opening)
         return { ...m.launch }
       }),
+    /** 第 3 段（天文台）：night(true)、scope()（のぞく）、scope(false)、aim('jupiter')（望遠鏡を向ける）、aim(az, alt)（度）、found('moon')、go('moon') */
+    night: setEarthNight,
+    scope: (open = true) => (open ? openScope() : closeScope()),
+    aim: (a: number | 'moon' | 'jupiter' | 'saturn', alt = 30) =>
+      import('./components/earth/earthSky').then((m) => {
+        if (typeof a === 'string') Object.assign(m.earthScope, { az: m.SKY[a].az + 0.004, alt: m.SKY[a].alt })
+        else Object.assign(m.earthScope, { az: (a * Math.PI) / 180, alt: (alt * Math.PI) / 180 })
+        return { ...m.earthScope }
+      }),
+    found: findSky,
+    sky: () => import('./components/earth/earthSky').then((m) => ({ ...m.earthScope })),
+    go: goToSky,
     input: earthInput,
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),

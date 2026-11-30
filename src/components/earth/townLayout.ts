@@ -12,7 +12,7 @@ export type Circle = { x: number; z: number; r: number }
 export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
 export const WALK_W = 4
 /** 歩ける範囲 */
-export const BOUNDS = { x0: -150, x1: 150, z0: -150, z1: 52 }
+export const BOUNDS = { x0: -150, x1: 216, z0: -150, z1: 52 }
 
 /** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
 export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
@@ -31,8 +31,9 @@ export const EXHIBIT_AT: Record<ExhibitId, { x: number; z: number; r: number; ya
 export const CASE = { x: 14.5, z: -46.6, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
-export function goalAt(goal: 'garden' | 'guide' | 'case' | ExhibitId): { x: number; z: number; y: number } {
+export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | ExhibitId): { x: number; z: number; y: number } {
   if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
+  if (goal === 'observatory') return { x: SCOPE.x, z: SCOPE.z, y: 6.5 }
   if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }
   if (goal === 'case') return { x: CASE.x, z: CASE.z + 1.2, y: 3.4 }
   const e = EXHIBIT_AT[goal]
@@ -74,6 +75,17 @@ export const LANE = { x0: 26, x1: 34, z0: -58, z1: -8 }
 export const inGarden = (x: number, z: number) => x > GARDEN.x0 && x < GARDEN.x1 && z > GARDEN.z0 && z < GARDEN.z1
 /** はじめに声をかけてくる近所の子（広場、はじめの場所の右前） */
 export const KID = { x: 3.2, z: 29.5, yaw: 2.6 }
+
+// ---- 天文台（通りの東のはし） ------------------------------------------------------------------
+
+/** ドームの建物（中には入れない）。通りの東のはしの正面に見える */
+export const OBS = { x: 202, z: 10, r: 9, h: 7 }
+/** 外の見晴らし台と、そこに立つ望遠鏡（南の空が開けている）。eye：のぞく高さ */
+export const TERRACE = { x: 187, z: 32, r: 8.5 }
+export const SCOPE = { x: 188, z: 33, r: 0.9, eye: 2.6 }
+/** 天文学者のハル（望遠鏡のそば、町から来る人のほうを向く） */
+export const ASTRO = { x: 183.2, z: 27.6, yaw: Math.PI / 2 + 0.3 }
+export const atObservatory = (x: number) => x > 168
 
 // ---- 家 -----------------------------------------------------------------------------------
 
@@ -180,6 +192,8 @@ export function walls(): Box[] {
     // 入口の上（カメラが抜けないように）
     { x0: -m.door / 2, x1: m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h, y0: 5.2 },
   ]
+  // 天文台のドームの建物
+  out.push({ x0: OBS.x - OBS.r * 0.8, x1: OBS.x + OBS.r * 0.8, z0: OBS.z - OBS.r * 0.8, z1: OBS.z + OBS.r * 0.8, h: OBS.h + OBS.r })
   for (const h of houses()) out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0: h.z - h.d / 2, z1: h.z + h.d / 2, h: h.h + 3 })
   return (boxes = out)
 }
@@ -197,6 +211,10 @@ export function posts(): Circle[] {
   for (const k of ROCKETS) out.push({ x: k.x, z: k.z, r: k.r * 0.62 })
   out.push({ x: KID.x, z: KID.z, r: 0.3 })
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
+  out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
+  out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
+  out.push({ x: ASTRO.x, z: ASTRO.z, r: 0.35 })
+  out.push({ x: TERRACE.x - 7.4, z: TERRACE.z + 3.4, r: 0.2 })
   return (circles = out)
 }
 

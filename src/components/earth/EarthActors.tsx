@@ -3,11 +3,12 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, earthInput, earthNow, nextTalk, openCard, openTalk, reachGarden, seeCase, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
+import { EXHIBITS, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { KICK_DECK, KickScooter } from './kickScooter'
 import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
@@ -26,6 +27,8 @@ export const HEROES = [
 
 /** 案内役の素材（public/walk/mobs/rocketbox/<file>.glb）と身長 */
 export const GUIDE_MODEL = { file: 'Business_Female_02', height: 1.66 }
+/** 天文学者のハル（天文台の望遠鏡のそば） */
+export const ASTRO_MODEL = { file: 'Male_Adult_14', height: 1.74 }
 
 const WALK = 1.7
 const RUN = 4.8
@@ -65,6 +68,8 @@ export function EarthActors() {
       me: new Mannequin({ height: 1.36, skin: 0xd9b59a, hair: 0x3a2a20, top: 0x4a7aa8, bottom: 0x39404a, shoes: 0x2a2a2a }) as Person,
       height: 1.36,
       guide: null as VrmPerson | null,
+      astro: null as VrmPerson | null,
+      wasScope: false,
       kid: null as VrmPerson | null,
       kidYaw: KID.yaw,
       kidWave: 0,
@@ -158,11 +163,14 @@ export function EarthActors() {
         }
         // 案内役
         motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
-        const [g] = await (await import('../walk/trialPeople')).loadRocketboxPeople(base, motions, [GUIDE_MODEL])
+        const [g, a] = await (await import('../walk/trialPeople')).loadRocketboxPeople(base, motions, [GUIDE_MODEL, ASTRO_MODEL])
         if (dead) return
         st.guide = new VrmPerson(g, seeded(9))
         st.guide.group.position.set(GUIDE.x, 0, GUIDE.z)
         st.guide.group.rotation.y = GUIDE.yaw
+        st.astro = new VrmPerson(a, seeded(21))
+        st.astro.group.position.set(ASTRO.x, 0, ASTRO.z)
+        st.astro.group.rotation.y = ASTRO.yaw
         const hero = useEarthTown.getState().hero
         if (hero !== null) await loadHero(hero)
       } catch (e) {
@@ -178,11 +186,13 @@ export function EarthActors() {
       scheduleLaunch(Infinity)
       st.me.dispose()
       st.guide?.dispose()
+      st.astro?.dispose()
       st.kid?.dispose()
       st.scooter?.dispose()
       for (const s of st.people) s.p.dispose()
       st.people = []
-      st.guide = st.kid = null
+      st.guide = st.kid = st.astro = null
+      earthScope.fov = WALK_FOV
       st.scooter = null
     }
   }, [st])
@@ -207,7 +217,7 @@ export function EarthActors() {
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
-    for (const g of [st.me.group, st.guide?.group, st.kid?.group, st.scooter?.group, ...st.people.map((s) => s.p.group)]) if (g && !g.parent) scene.add(g)
+    for (const g of [st.me.group, st.guide?.group, st.astro?.group, st.kid?.group, st.scooter?.group, ...st.people.map((s) => s.p.group)]) if (g && !g.parent) scene.add(g)
     earthCtl.scene = scene
     const w = useEarthTown.getState()
     const now = earthNow()
@@ -223,8 +233,56 @@ export function EarthActors() {
       st.vx = st.vz = 0
       earthCtl.tp = null
     }
-    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking
+    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0
     const inside = insideMuseum(earthWalker.x, earthWalker.z)
+
+    // ---- 望遠鏡：なぞって向きを変え、天体をまん中に入れて少し待つと「見つけた」 ----
+    if (w.scope !== st.wasScope) {
+      st.wasScope = w.scope
+      earthScope.fov = w.scope ? SCOPE_FOV : WALK_FOV
+      earthScope.aim = earthScope.skip = null
+      earthScope.held = earthScope.idle = 0
+      st.camInit = false
+    }
+    if (w.scope) {
+      const ease = Math.min(1, dt * 2.6)
+      if (w.found) {
+        // 見つけた：まん中に合わせて、大きく寄る
+        const t = SKY[w.found]
+        earthScope.az += Math.atan2(Math.sin(t.az - earthScope.az), Math.cos(t.az - earthScope.az)) * ease
+        earthScope.alt += (t.alt - earthScope.alt) * ease
+        earthScope.fov += (t.zoom - earthScope.fov) * ease
+        earthScope.aim = null
+        earthScope.held = earthScope.idle = 0
+        earthScope.skip = w.found
+      } else {
+        moveScope(earthInput.lookX, earthInput.lookY)
+        const kx = earthInput.right + earthInput.stickX
+        const ky = earthInput.fwd - earthInput.stickY
+        if (kx || ky) moveScope(kx * dt * 1.6, -ky * dt * 1.6)
+        earthScope.fov += (SCOPE_FOV - earthScope.fov) * ease
+        earthScope.idle += dt
+        const n = nearestSky(earthScope.az, earthScope.alt, SKY_IDS)
+        const range = AIM_PART * SCOPE_FOV * (Math.PI / 180)
+        if (n && earthScope.skip && (n.id !== earthScope.skip || n.angle > range * 2)) earthScope.skip = null
+        if (n && n.angle < range && n.id !== earthScope.skip) {
+          const t = SKY[n.id]
+          earthScope.aim = n.id
+          earthScope.held += dt
+          // まん中へ、そっと引きよせる
+          earthScope.az += Math.atan2(Math.sin(t.az - earthScope.az), Math.cos(t.az - earthScope.az)) * Math.min(1, dt * 1.5)
+          earthScope.alt += (t.alt - earthScope.alt) * Math.min(1, dt * 1.5)
+          if (earthScope.held >= AIM_HOLD) {
+            findSky(n.id)
+            chime()
+          }
+        } else {
+          earthScope.aim = null
+          earthScope.held = 0
+        }
+      }
+      earthInput.lookX = earthInput.lookY = 0
+    }
 
     // ---- 向き ----
     if (earthInput.lookX || earthInput.lookY) st.looked = true
@@ -384,6 +442,17 @@ export function EarthActors() {
       near = 'kid'
       best = dk - 1
     }
+    // 天文台：天文学者と望遠鏡
+    const da = Math.hypot(earthWalker.x - ASTRO.x, earthWalker.z - ASTRO.z)
+    if (da < 2.8) {
+      near = 'astro'
+      best = da - 1
+    }
+    const ds = Math.hypot(earthWalker.x - SCOPE.x, earthWalker.z - SCOPE.z) - SCOPE.r
+    if (ds < 2.6 && ds < best) {
+      near = 'scope'
+      best = ds
+    }
     if (inside) {
       for (const id of EXHIBITS) {
         const e = EXHIBIT_AT[id]
@@ -420,10 +489,13 @@ export function EarthActors() {
     if (earthInput.use) {
       earthInput.use = false
       if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
-      else
-      if (w.talk !== null) nextTalk(talkLines().length)
+      else if (w.scope) {
+        if (w.found) releaseSky()
+        else closeScope()
+      } else if (w.talk !== null) nextTalk(talkLines().length)
       else if (w.card) useEarthTown.setState({ card: null })
-      else if (near === 'guide' || near === 'kid') openTalk(near)
+      else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
+      else if (near === 'scope') openScope()
       else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
     }
 
@@ -435,6 +507,15 @@ export function EarthActors() {
       const want = dg < 3.5 ? Math.atan2(-(earthWalker.x - GUIDE.x), -(earthWalker.z - GUIDE.z)) : GUIDE.yaw
       g.group.rotation.y = turnTo(g.group.rotation.y, want, dt * 2)
       g.pose(w.talk !== null && w.who === 'guide' && w.talk === 0 ? 'wave' : 'idle', 0, dt)
+    }
+
+    // ---- 天文学者：近くの人を見る。話しているときは体もこちらへ ----
+    if (st.astro) {
+      const g = st.astro
+      g.look(da < 7 && !w.scope ? tmp.head : null)
+      const want = da < 4.5 && !w.scope ? Math.atan2(-(earthWalker.x - ASTRO.x), -(earthWalker.z - ASTRO.z)) : ASTRO.yaw
+      g.group.rotation.y = turnTo(g.group.rotation.y, want, dt * 2)
+      g.pose(w.talk === 0 && w.who === 'astro' ? 'wave' : 'idle', 0, dt)
     }
 
     // ---- 近所の子：打ち上げを見上げ、そのあと手をふって庭のことを教える ----
@@ -523,6 +604,21 @@ export function EarthActors() {
       tmp.look.set(st.cam.x - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z - Math.cos(st.yaw) * ce * 10)
       camera.lookAt(tmp.look)
     }
+    // 望遠鏡をのぞいているあいだ：カメラは望遠鏡の所から、せまい画角で空を見る
+    const cam = camera as THREE.PerspectiveCamera
+    if (w.scope) {
+      const d = skyDir(earthScope.az, earthScope.alt)
+      cam.position.set(SCOPE.x, SCOPE.eye, SCOPE.z)
+      cam.lookAt(SCOPE.x + d[0] * 100, SCOPE.eye + d[1] * 100, SCOPE.z + d[2] * 100)
+    }
+    // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : WALK_FOV
+    const nearZ = w.scope ? 20 : 0.1
+    if (Math.abs(cam.fov - fov) > 1e-4 || cam.near !== nearZ) {
+      cam.fov = fov
+      cam.near = nearZ
+      cam.updateProjectionMatrix()
+    }
     setEarthSound({ rumble: launch.rumble, inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
   })
   return null
@@ -533,10 +629,19 @@ export function talkLines() {
   const t = ui().earthTown
   const s = useEarthTown.getState()
   if (s.who === 'kid') return stampCount(s.stamps) > 0 ? t.kid.proud : s.garden ? t.kid.after : t.kid.lines
+  if (s.who === 'astro') {
+    const n = skyCount(s.sky)
+    if (n >= SKY_IDS.length) return t.astro.all
+    if (!s.astro) return t.astro.lines
+    const next = SKY_IDS.find((id) => !s.sky[id])!
+    return [n ? t.astro.some.replace('{n}', String(n)) : t.astro.again, t.astro.hint[next]]
+  }
   // はじめて：あいさつの終わりに手帳をくれる
   if (!s.passport) return [...t.guide.lines, t.guide.gift]
   const next = EXHIBITS.find((id) => !s.stamps[id])
-  const more = next ? [t.guide.more.replace('{next}', t.exhibit[next].title)] : t.guide.all
+  // 星さがしが残っていれば、天文台のことも教える
+  const obs = skyCount(s.sky) < SKY_IDS.length ? [t.guide.obs] : []
+  const more = [...(next ? [t.guide.more.replace('{next}', t.exhibit[next].title)] : t.guide.all), ...obs]
   // 旅から帰ってきた：その旅の話と、次のおすすめ
   const last = sessionVisits.last
   if (last && s.stamps[last]) return [...t.guide.back[last], ...more]

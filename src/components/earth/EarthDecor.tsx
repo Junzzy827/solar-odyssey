@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
 import { LAMPS, MUSEUM, ROAD } from './townLayout'
 
@@ -240,6 +241,7 @@ function MuseumFront() {
 
 /** 遠くの丘（2 重）と、丘の上の天文台（あとで行ける場所）、町はずれの工場 */
 function Far() {
+  const night = useEarthTown((s) => s.night)
   const hills = useMemo(() => {
     const ring = (R: number, lo: number, hi: number, f1: number, f2: number, ph: number) => {
       const g = new THREE.CylinderGeometry(R, R, 1, 120, 1, true)
@@ -268,28 +270,16 @@ function Far() {
   return (
     <group>
       <mesh geometry={hills.far}>
-        <meshBasicMaterial color="#a9bfd0" side={THREE.BackSide} fog={false} />
+        <meshBasicMaterial color={night ? '#0e1528' : '#a9bfd0'} side={THREE.BackSide} fog={false} />
       </mesh>
       <mesh geometry={hills.near}>
         <meshStandardMaterial color="#7f9a70" side={THREE.BackSide} roughness={1} />
       </mesh>
-      {/* 丘の上の天文台（北東） */}
+      {/* 北東の丘（天文台は、通りの東のはしにある：EarthObservatory） */}
       <group position={[430, 0, -330]}>
         <mesh position={[0, 14, 0]} scale={[1, 0.34, 1]} receiveShadow>
           <sphereGeometry args={[150, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
           <meshStandardMaterial color="#86a372" roughness={1} />
-        </mesh>
-        <mesh position={[0, 68, 0]}>
-          <cylinderGeometry args={[11, 11, 9, 24]} />
-          <meshStandardMaterial color="#efe9dc" roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 72.5, 0]}>
-          <sphereGeometry args={[11, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#f8f8f4" roughness={0.35} metalness={0.2} />
-        </mesh>
-        <mesh position={[0, 78, 6]} rotation-x={0.6}>
-          <boxGeometry args={[3, 9, 0.6]} />
-          <meshStandardMaterial color="#39424d" />
         </mesh>
       </group>
       {/* 発射台のそばの組み立て工場（大きな箱の建物） */}
@@ -345,6 +335,8 @@ function Clouds() {
     }
     return out
   }, [])
+  const night = useEarthTown((s) => s.night)
+  if (night) return null
   return (
     <group>
       {puffs.map((c, i) => (
