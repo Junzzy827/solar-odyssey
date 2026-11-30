@@ -5,7 +5,7 @@ import { Sky, useGLTF } from '@react-three/drei'
 import { ui } from '../../i18n'
 import { lowMemory } from '../../state/quality'
 import { EXHIBITS, earthNow, useEarthTown, type ExhibitId } from '../../state/earthTown'
-import { BENCHES, COLUMNS, EXHIBIT_AT, MUSEUM, MUSEUM_IN, ROAD, WALK_W, houses, trees, walls } from './townLayout'
+import { BENCHES, COLUMNS, EXHIBIT_AT, MUSEUM, MUSEUM_IN, ROAD, WALK_W, walls } from './townLayout'
 import { DisplayCase, GoalMarker, IssPlay, SaturnPlay, ShuttlePlay, StampFlags } from './EarthMuseumPlay'
 import { signTexture } from './earthSigns'
 import { RocketGarden } from './RocketGarden'
@@ -15,6 +15,7 @@ import { NightSky, Observatory } from './EarthObservatory'
 import { PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky } from './EarthPhotoSky'
 import { Coast, Palms, WelcomeSign } from './EarthCoast'
 import { FloridaBeach } from './EarthDunes'
+import { OakTrees, OldHouses, Shops, WaterTower } from './EarthOldTown'
 
 // 地球の町の動かない物：空・地面・通り・家・木・宇宙の博物館（中の展示）と、遠くの発射台のロケット。
 
@@ -37,98 +38,6 @@ function parkTex(name: string, repeat: number) {
     texCache.set(key, t)
   }
   return t
-}
-
-/**
- * 家の壁の画像。左半分が正面（まん中にドア、両側と 2 階に窓）、右半分が横と裏（窓 4 つ）。
- * 白い壁に描いて、家ごとの色を掛ける（窓わく・ドアは色が変わりにくい濃さにしてある）
- */
-function houseTexture() {
-  const c = document.createElement('canvas')
-  c.width = 1024
-  c.height = 512
-  const g = c.getContext('2d')!
-  g.fillStyle = '#ffffff'
-  g.fillRect(0, 0, 1024, 512)
-  // 壁のかすかなむら（のっぺりしないように）
-  for (let i = 0; i < 1400; i++) {
-    g.fillStyle = `rgba(${i % 2 ? 0 : 255},${i % 2 ? 0 : 255},${i % 2 ? 0 : 255},0.035)`
-    g.fillRect(Math.random() * 1024, Math.random() * 512, 6 + Math.random() * 40, 2)
-  }
-  // 土台の石
-  g.fillStyle = '#b9b2a6'
-  g.fillRect(0, 474, 1024, 38)
-  const win = (x: number, y: number, w = 78, h = 96, box = true) => {
-    g.fillStyle = '#fbf8f1'
-    g.fillRect(x - 8, y - 8, w + 16, h + 16)
-    const sky = g.createLinearGradient(0, y, 0, y + h)
-    sky.addColorStop(0, '#6f8ea6')
-    sky.addColorStop(1, '#34495a')
-    g.fillStyle = sky
-    g.fillRect(x, y, w, h)
-    // カーテン
-    g.fillStyle = 'rgba(255,250,235,0.55)'
-    g.fillRect(x, y, w * 0.2, h)
-    g.fillRect(x + w * 0.8, y, w * 0.2, h)
-    g.fillStyle = '#fbf8f1'
-    g.fillRect(x + w / 2 - 3, y, 6, h)
-    g.fillRect(x, y + h * 0.45, w, 6)
-    // 窓の下の台と、花の箱
-    g.fillStyle = '#d9d2c4'
-    g.fillRect(x - 12, y + h + 8, w + 24, 8)
-    if (box) {
-      g.fillStyle = '#7a5a40'
-      g.fillRect(x - 4, y + h - 6, w + 8, 14)
-      for (let i = 0; i < 7; i++) {
-        g.fillStyle = ['#e2543a', '#f2c14e', '#e88bb0', '#ffffff'][i % 4]
-        g.beginPath()
-        g.arc(x + 4 + i * (w / 7), y + h - 8, 6, 0, Math.PI * 2)
-        g.fill()
-      }
-      g.fillStyle = '#4f7d3a'
-      g.fillRect(x - 2, y + h - 3, w + 4, 4)
-    }
-  }
-  // 正面（左半分）：2 階に窓 3 つ、1 階はドアの両側に窓
-  for (const x of [70, 217, 364]) win(x, 60)
-  win(60, 280, 96, 110)
-  win(356, 280, 96, 110)
-  g.fillStyle = '#fbf8f1'
-  g.fillRect(206, 262, 100, 212)
-  g.fillStyle = '#5b3a2a'
-  g.fillRect(216, 272, 80, 202)
-  g.fillStyle = '#6f4a36'
-  g.fillRect(226, 284, 60, 70)
-  g.fillRect(226, 366, 60, 96)
-  g.fillStyle = '#e8c15a'
-  g.beginPath()
-  g.arc(284, 376, 5, 0, Math.PI * 2)
-  g.fill()
-  // 横・裏（右半分）：窓 4 つ
-  for (const x of [512 + 110, 512 + 320]) {
-    win(x, 60, 78, 96, false)
-    win(x, 290, 78, 96, false)
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
-  return t
-}
-
-/** 家の箱（1×1×1、底が y = 0）。正面（+z）は画像の左半分、横と裏は右半分、上と下は壁の白い所 */
-function houseBox() {
-  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)
-  const uv = g.attributes.uv
-  // BoxGeometry の面の順：+x, -x, +y, -y, +z, -z（4 頂点ずつ）
-  for (let f = 0; f < 6; f++)
-    for (let i = 0; i < 4; i++) {
-      const k = f * 4 + i
-      const u = uv.getX(k)
-      if (f === 4) uv.setX(k, u * 0.5)
-      else if (f === 2 || f === 3) uv.setXY(k, 0.52, 0.02)
-      else uv.setX(k, 0.5 + u * 0.5)
-    }
-  return g
 }
 
 function Ground() {
@@ -196,118 +105,6 @@ function Ground() {
         <meshStandardMaterial map={pathTex} color="#d8ccb4" roughness={0.9} />
       </mesh>
     </group>
-  )
-}
-
-function Houses() {
-  const list = useMemo(() => houses(), [])
-  const { body, roof, extra } = useMemo(() => {
-    const wallMat = new THREE.MeshStandardMaterial({ map: houseTexture(), roughness: 0.9 })
-    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.8 })
-    const bodyG = houseBox()
-    // 切妻の屋根：x 方向に長い三角の柱（幅 1・高さ 1・奥行き 1、少しはみ出す）
-    const s = new THREE.Shape()
-    s.moveTo(-0.56, 0)
-    s.lineTo(0.56, 0)
-    s.lineTo(0, 1)
-    s.closePath()
-    const roofG = new THREE.ExtrudeGeometry(s, { depth: 1.08, bevelEnabled: false }).translate(0, 0, -0.54)
-    roofG.rotateY(Math.PI / 2)
-    const body = new THREE.InstancedMesh(bodyG, wallMat, list.length)
-    const roof = new THREE.InstancedMesh(roofG, roofMat, list.length)
-    // 小物（箱）：煙突、玄関の段とひさし、前の生け垣 2 つ
-    const PER = 5
-    const extra = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.9 }), list.length * PER)
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const c = new THREE.Color()
-    const v = new THREE.Vector3()
-    const up = new THREE.Vector3(0, 1, 0)
-    list.forEach((h, i) => {
-      // 屋根はゆるい勾配
-      const roofH = 1.4 + h.seed * 0.8
-      const qy = new THREE.Quaternion().setFromAxisAngle(up, h.yaw)
-      const put = (k: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number | string) => {
-        v.set(x, 0, z).applyQuaternion(qy)
-        m.compose(new THREE.Vector3(h.x + v.x, y, h.z + v.z), qy, new THREE.Vector3(sx, sy, sz))
-        extra.setMatrixAt(i * PER + k, m)
-        extra.setColorAt(i * PER + k, c.set(color))
-      }
-      // フロリダの家に煙突はない：かわりに屋根の上の小さな換気口
-      put(0, h.w * 0.27, h.h + roofH * 0.25, -h.d * 0.1, 0.35, roofH * 0.5, 0.35, '#e8e4da')
-      put(1, 0, 0, h.d / 2 + 0.45, 1.8, 0.2, 0.9, '#c9c2b6')
-      put(2, 0, h.h * 0.5, h.d / 2 + 0.5, 2.3, 0.14, 1.0, h.roof)
-      put(3, -h.w * 0.3, 0, h.d / 2 + 2.6, h.w * 0.36, 0.85, 0.7, i % 3 ? '#4f7a3c' : '#5d8a47')
-      put(4, h.w * 0.3, 0, h.d / 2 + 2.6, h.w * 0.36, 0.85, 0.7, i % 3 ? '#4f7a3c' : '#5d8a47')
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw)
-      m.compose(new THREE.Vector3(h.x, 0, h.z), q, new THREE.Vector3(h.w, h.h, h.d))
-      body.setMatrixAt(i, m)
-      body.setColorAt(i, c.setHex(h.wall))
-      // 屋根の棟は通りに平行（家の幅の向き）
-      m.compose(new THREE.Vector3(h.x, h.h, h.z), q.multiply(new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2)), new THREE.Vector3(h.d, roofH, h.w))
-      roof.setMatrixAt(i, m)
-      roof.setColorAt(i, c.setHex(h.roof))
-    })
-    for (const im of [body, roof, extra]) {
-      im.castShadow = true
-      im.receiveShadow = true
-      im.computeBoundingSphere()
-    }
-    return { body, roof, extra }
-  }, [list])
-  useEffect(
-    () => () => {
-      for (const im of [body, roof, extra]) {
-        im.geometry.dispose()
-        ;(im.material as THREE.MeshStandardMaterial).map?.dispose()
-        ;(im.material as THREE.Material).dispose()
-      }
-    },
-    [body, roof, extra],
-  )
-  return (
-    <>
-      <primitive object={body} />
-      <primitive object={roof} />
-      <primitive object={extra} />
-    </>
-  )
-}
-
-function Trees() {
-  // 広場の大きな木（歩道と海辺はヤシ：EarthCoast）
-  const list = useMemo(() => trees().filter((t) => !t.palm), [])
-  const { trunk, crown } = useMemo(() => {
-    const trunkG = new THREE.CylinderGeometry(0.16, 0.24, 3, 7).translate(0, 1.5, 0)
-    const crownG = new THREE.IcosahedronGeometry(1.9, 1).translate(0, 4.2, 0)
-    const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ map: parkTex('bark', 1), color: '#8a7a68', roughness: 1 }), list.length)
-    const crown = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: '#5f8a45', roughness: 0.95, flatShading: true }), list.length * 2)
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const c = new THREE.Color()
-    list.forEach((t, i) => {
-      m.compose(new THREE.Vector3(t.x, 0, t.z), q.identity(), new THREE.Vector3(t.s, t.s, t.s))
-      trunk.setMatrixAt(i, m)
-      for (let k = 0; k < 2; k++) {
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 1.7 + k)
-        const s = t.s * (k ? 0.72 : 1)
-        m.compose(new THREE.Vector3(t.x + (k ? 0.5 : 0), k ? 1.1 * t.s : 0, t.z + (k ? -0.3 : 0)), q, new THREE.Vector3(s, s * 0.9, s))
-        crown.setMatrixAt(i * 2 + k, m)
-        crown.setColorAt(i * 2 + k, c.setHSL(0.26 + ((i * 7 + k) % 5) * 0.012, 0.42, 0.36 + ((i * 3 + k) % 4) * 0.03))
-      }
-    })
-    for (const im of [trunk, crown]) {
-      im.castShadow = true
-      im.receiveShadow = true
-      im.computeBoundingSphere()
-    }
-    return { trunk, crown }
-  }, [list])
-  return (
-    <>
-      <primitive object={trunk} />
-      <primitive object={crown} />
-    </>
   )
 }
 
@@ -551,8 +348,10 @@ export function EarthWorld() {
       <FloridaBeach />
       <Palms />
       <WelcomeSign />
-      <Houses />
-      <Trees />
+      <OldHouses />
+      <Shops />
+      <WaterTower />
+      <OakTrees />
       <Benches />
       <Museum />
       <RocketGarden paving={parkTex('paving', 1)} />
