@@ -1,8 +1,9 @@
-import type { ExhibitId } from '../../state/earthTown'
+import type { ExhibitId, RocketId } from '../../state/earthTown'
 
 // 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
 // 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
-// 遠くの北東に発射台（LAUNCH_PAD）。
+// 博物館の裏（北）に「ロケットの庭」：実物大のロケットが 4 本立つ。博物館の東の小道から入る。
+// 北西の町はずれ（約 600 m）に発射台（LAUNCH_PAD）。
 
 /** y0：下の端（入口の上の壁など。ないときは地面から） */
 export type Box = { x0: number; x1: number; z0: number; z1: number; h: number; y0?: number }
@@ -11,7 +12,7 @@ export type Circle = { x: number; z: number; r: number }
 export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
 export const WALK_W = 4
 /** 歩ける範囲 */
-export const BOUNDS = { x0: -150, x1: 150, z0: -62, z1: 52 }
+export const BOUNDS = { x0: -150, x1: 150, z0: -150, z1: 52 }
 
 /** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
 export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
@@ -43,8 +44,25 @@ export function startAt(ex: ExhibitId) {
   return { x, z, yaw: e.yaw }
 }
 
-/** 遠くの発射台（北東、約 1.6 km） */
-export const LAUNCH_PAD = { x: 950, z: -1300 }
+/** 町はずれの発射台（北西、通りから約 600 m） */
+export const LAUNCH_PAD = { x: -330, z: -480 }
+
+// ---- ロケットの庭（博物館の裏） -----------------------------------------------------------------
+
+/** 庭のロケット。h：本物の高さ（m）、r：台の半径（当たり） */
+export const ROCKETS: { id: RocketId; x: number; z: number; h: number; r: number }[] = [
+  { id: 'early', x: -56, z: -86, h: 30, r: 7 },
+  { id: 'shuttle', x: -20, z: -100, h: 56, r: 9 },
+  { id: 'saturn', x: 28, z: -108, h: 110, r: 11 },
+  { id: 'reuse', x: 68, z: -88, h: 70, r: 7 },
+]
+/** 庭の石だたみの広さと、入口（博物館の東の小道の先） */
+export const GARDEN = { x0: -84, x1: 92, z0: -136, z1: -58, gate: { x: 30, z: -58 } }
+/** 博物館の東の小道（広場から庭の入口へ） */
+export const LANE = { x0: 26, x1: 34, z0: -58, z1: -8 }
+export const inGarden = (x: number, z: number) => x > GARDEN.x0 && x < GARDEN.x1 && z > GARDEN.z0 && z < GARDEN.z1
+/** はじめに声をかけてくる近所の子（広場、はじめの場所の右前） */
+export const KID = { x: 3.2, z: 29.5, yaw: 2.6 }
 
 // ---- 家 -----------------------------------------------------------------------------------
 
@@ -68,7 +86,8 @@ export function houses(): House[] {
   const r = rand(4242)
   const out: House[] = []
   for (const side of [-1, 1] as const) {
-    let x = 32
+    // 北側の東は、博物館の横の小道（庭への道）をあける
+    let x = side < 0 ? 40 : 32
     while (x < 150) {
       for (const sx of [-1, 1] as const) {
         const w = 8 + r() * 3.5
@@ -114,6 +133,17 @@ export function trees(): (Circle & { s: number })[] {
   return out
 }
 
+/** 街灯（歩道のふち、24 m おき） */
+export const LAMPS: { x: number; z: number }[] = (() => {
+  const out: { x: number; z: number }[] = []
+  for (let x = -144; x <= 144; x += 24) {
+    // 博物館の入口と、広場の小道の前には立てない
+    if (Math.abs(x) > 8) out.push({ x, z: ROAD.z - ROAD.half - 0.5 })
+    if (Math.abs(x + 12) > 8) out.push({ x: x + 12, z: ROAD.z + ROAD.half + 0.5 })
+  }
+  return out
+})()
+
 /** ベンチ（広場） */
 export const BENCHES = [
   { x: -8, z: 30, yaw: Math.PI },
@@ -150,6 +180,11 @@ export function posts(): Circle[] {
   for (const e of Object.values(EXHIBIT_AT)) out.push({ x: e.x, z: e.z, r: e.r })
   out.push({ x: GUIDE.x, z: GUIDE.z, r: 0.35 })
   for (const b of BENCHES) out.push({ x: b.x, z: b.z, r: 0.9 })
+  for (const l of LAMPS) out.push({ x: l.x, z: l.z, r: 0.14 })
+  // 花だん（博物館の前）
+  for (const bx of [-17, -9, 9, 17]) for (const dx of [-1.6, 0, 1.6]) out.push({ x: bx + dx, z: 4, r: 1.25 })
+  for (const k of ROCKETS) out.push({ x: k.x, z: k.z, r: k.r * 0.62 })
+  out.push({ x: KID.x, z: KID.z, r: 0.3 })
   return (circles = out)
 }
 

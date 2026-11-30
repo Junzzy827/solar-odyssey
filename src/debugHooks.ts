@@ -1,5 +1,5 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
-import { earthInput, earthTrip, leaveEarthTown, openEarthTown, startExhibit, useEarthTown } from './state/earthTown'
+import { chooseHero, earthInput, earthTrip, leaveEarthTown, openEarthTown, startExhibit, useEarthTown } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -155,6 +155,13 @@ const sv = {
     leave: leaveEarthTown,
     exhibit: startExhibit,
     trip: earthTrip,
+    hero: chooseHero,
+    /** 打ち上げ：launch()（今の値）、launch(5)（5 秒後に点火。opening で、はじめの打ち上げとして） */
+    launch: (inSeconds?: number, opening = false) =>
+      import('./components/earth/earthLaunch').then((m) => {
+        if (inSeconds !== undefined) m.scheduleLaunch(inSeconds, opening)
+        return { ...m.launch }
+      }),
     input: earthInput,
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),

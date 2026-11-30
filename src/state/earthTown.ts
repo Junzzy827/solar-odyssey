@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from './store'
+import { registerSave, saveSlot } from './save'
+import { ui } from '../i18n'
 
 // 地球の町（cratercamper さんの案、junji 2026-11-30「地球の町を優先」）。試しの URL（?earth=sample）だけ。
 // 今の地球の小さな通りを歩き、宇宙の博物館に入る。歴史の人（案内役）と話し、展示に近づくと、
@@ -12,8 +14,24 @@ export type EarthPhase = 'none' | 'fadeIn' | 'town' | 'leave'
 /** 博物館の展示（追体験できる出来事） */
 export type ExhibitId = 'apollo17' | 'shuttle' | 'iss'
 export const EXHIBITS: ExhibitId[] = ['apollo17', 'shuttle', 'iss']
+/** ロケットの庭の実物大のロケット */
+export type RocketId = 'early' | 'shuttle' | 'saturn' | 'reuse'
+/** 話せる人：博物館の学芸員、はじめに声をかけてくる近所の子 */
+export type TalkWho = 'guide' | 'kid'
 /** 近くで話せる・見られるもの */
-export type EarthNear = 'guide' | ExhibitId | null
+export type EarthNear = TalkWho | ExhibitId | RocketId | null
+/** 主人公（子ども 4 人から選ぶ）。素材は components/earth/EarthActors.tsx の HEROES */
+export const HERO_COUNT = 4
+
+// ---- 記録（主人公、ロケットの庭に着いたか） ----
+type EarthSave = { hero: number | null; garden: boolean }
+const slot = saveSlot<EarthSave>('earth-town', { hero: null, garden: false }, (v) => {
+  const o = v as Partial<EarthSave> | null
+  if (!o || typeof o !== 'object') return null
+  const hero = typeof o.hero === 'number' && o.hero >= 0 && o.hero < HERO_COUNT ? Math.floor(o.hero) : null
+  return { hero, garden: o.garden === true }
+})
+registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
 export const EARTH_FADE = 0.7
 
@@ -30,8 +48,9 @@ type EarthState = {
   start: 'street' | 'museum' | ExhibitId
   /** 近くにあるもの（ボタンを出す） */
   near: EarthNear
-  /** 開いているカード：案内役との話（何行目か）、展示の説明 */
+  /** 開いているカード：話（何行目か）と相手、展示の説明 */
   talk: number | null
+  who: TalkWho
   card: ExhibitId | null
   /** 博物館の中にいる */
   inside: boolean
@@ -41,6 +60,18 @@ type EarthState = {
   met: boolean
   /** 遠くのロケットが上がっている（お知らせを出す時刻。0 は出さない） */
   launchNote: number
+  /** 主人公（まだ選んでいないときは null：選ぶ画面を出す） */
+  hero: number | null
+  /** 主人公を選ぶ画面を開いている（あとから変えるとき） */
+  picking: boolean
+  /** ロケットの庭に着いたことがある */
+  garden: boolean
+  /** 行き先の印（まだ行っていない所へ案内する） */
+  goal: 'garden' | null
+  /** キックボードに乗っている */
+  riding: boolean
+  /** 近所の子が声をかけた時刻（お知らせを出す。0 は出さない） */
+  kidNote: number
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -56,7 +87,30 @@ export const useEarthTown = create<EarthState>(() => ({
   peopleReady: false,
   met: false,
   launchNote: 0,
+  who: 'guide',
+  hero: slot.load().hero,
+  picking: false,
+  garden: slot.load().garden,
+  goal: null,
+  riding: false,
+  kidNote: 0,
 }))
+
+/** 主人公を選ぶ（記録する） */
+export function chooseHero(hero: number) {
+  useEarthTown.setState({ hero, picking: false })
+  slot.save({ hero, garden: useEarthTown.getState().garden })
+}
+/** ロケットの庭に着いた（行き先の印を消して、記録する） */
+export function reachGarden() {
+  const s = useEarthTown.getState()
+  if (s.garden && s.goal !== 'garden') return
+  useEarthTown.setState({ garden: true, goal: null })
+  slot.save({ hero: s.hero, garden: true })
+}
+export const toggleRide = () => {
+  earthInput.ride = true
+}
 
 /** 町の場面を出している（宇宙の場面は止める） */
 export const earthScene = (phase = useEarthTown.getState().phase) => phase === 'town' || phase === 'leave'
@@ -75,7 +129,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0 })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0 })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -107,7 +161,7 @@ export function startExhibit(id: ExhibitId) {
 }
 
 // 話・カード
-export const openTalk = () => useEarthTown.setState({ talk: 0, card: null, met: true })
+export const openTalk = (who: TalkWho = 'guide') => useEarthTown.setState({ talk: 0, who, card: null, ...(who === 'guide' ? { met: true } : {}) })
 export const nextTalk = (lines: number) => {
   const t = useEarthTown.getState().talk
   useEarthTown.setState({ talk: t === null || t + 1 >= lines ? null : t + 1 })
@@ -131,6 +185,8 @@ export const earthInput = {
   shift: false,
   /** スマホの「走る」 */
   run: false,
+  /** キックボードに乗る・降りる（R。読んだら false にもどす） */
+  ride: false,
 }
 
 const keys = new Set<string>()
@@ -144,7 +200,7 @@ function fromKeys() {
 }
 
 export function resetEarthInput() {
-  Object.assign(earthInput, { fwd: 0, right: 0, lookX: 0, lookY: 0, jump: false, use: false, zoom: 0, stickX: 0, stickY: 0, shift: false, run: false })
+  Object.assign(earthInput, { fwd: 0, right: 0, lookX: 0, lookY: 0, jump: false, use: false, zoom: 0, stickX: 0, stickY: 0, shift: false, run: false, ride: false })
   keys.clear()
 }
 
@@ -164,6 +220,11 @@ export function bindEarthKeys() {
     if (e.code === 'KeyE' || e.code === 'Enter') {
       e.stopPropagation()
       if (!e.repeat) earthInput.use = true
+      return
+    }
+    if (e.code === 'KeyR') {
+      e.stopPropagation()
+      if (!e.repeat) earthInput.ride = true
       return
     }
     if (e.code === 'Escape' && !document.pointerLockElement) {
