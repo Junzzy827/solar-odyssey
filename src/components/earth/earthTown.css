@@ -251,3 +251,209 @@ body.touch .earth-card p {
     top: 21%;
   }
 }
+
+/* ---- 第 2 段：手帳・スタンプ・帰ったときの演出・さわる ---- */
+.earth-use-two {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+.earth-use-two .touch {
+  background: #ffcf7a;
+  color: #2a1c08;
+  font-weight: 700;
+}
+.earth-touch {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  width: min(520px, 90vw);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(14, 20, 32, 0.86);
+  border: 1px solid rgba(255, 207, 122, 0.5);
+  color: #fff3d8;
+  font-size: 16px;
+  text-align: center;
+  animation: earth-rise 0.35s ease-out both;
+  pointer-events: none;
+}
+@keyframes earth-rise {
+  0% {
+    transform: translate(-50%, 10px);
+    opacity: 0;
+  }
+}
+.earth-stamps {
+  display: flex;
+  gap: clamp(8px, 2.4vw, 18px);
+  justify-content: center;
+  margin: 12px 0 6px;
+}
+.earth-stamp {
+  width: clamp(88px, 26vw, 128px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px dashed rgba(120, 100, 70, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px;
+  box-sizing: border-box;
+  color: rgba(90, 74, 50, 0.6);
+  text-align: center;
+}
+.earth-stamp em {
+  font-style: normal;
+  font-size: clamp(20px, 6vw, 30px);
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.earth-stamp b {
+  font-size: clamp(10px, 2.8vw, 13px);
+  line-height: 1.15;
+  color: inherit;
+}
+.earth-stamp small {
+  font-size: clamp(8px, 2.3vw, 10.5px);
+  line-height: 1.2;
+  margin: 0;
+  color: inherit;
+}
+.earth-stamp.on {
+  border: 4px double currentColor;
+  transform: rotate(-9deg);
+  color: #c0392b;
+  background: rgba(192, 57, 43, 0.07);
+}
+.earth-stamp.on.shuttle {
+  color: #1f6fb5;
+  background: rgba(31, 111, 181, 0.07);
+  transform: rotate(6deg);
+}
+.earth-stamp.on.iss {
+  color: #1d8a5a;
+  background: rgba(29, 138, 90, 0.07);
+  transform: rotate(-4deg);
+}
+.earth-stamp.on em {
+  filter: none;
+  opacity: 1;
+}
+.earth-stamp.pop {
+  animation: earth-stamp-in 0.7s 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes earth-stamp-in {
+  0% {
+    transform: scale(3.2) rotate(-30deg);
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.earth-book,
+.earth-party-card {
+  width: min(480px, 92vw);
+  padding: 16px 18px 14px;
+  border-radius: 18px;
+  background: #f6ecd6;
+  color: #3a2d1c;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  border: 3px solid #b8935a;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.earth-book {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+}
+.earth-book header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.earth-book header img {
+  width: 54px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid #b8935a;
+  background: linear-gradient(#bfe0f5, #f3e7c9);
+}
+.earth-book header div {
+  flex: 1;
+}
+.earth-book header b,
+.earth-party-card > b {
+  display: block;
+  font-size: 20px;
+  color: #6a4a1c;
+}
+.earth-book header small,
+.earth-party-card > small {
+  display: block;
+  color: #7a6748;
+}
+.earth-book header strong {
+  font-size: 14px;
+  color: #6a4a1c;
+  white-space: nowrap;
+}
+.earth-book > button,
+.earth-party-card > button {
+  display: block;
+  margin: 8px auto 0;
+  background: #6a4a1c;
+  color: #fff3d8;
+  border: none;
+  border-radius: 12px;
+  padding: 8px 22px;
+  font-weight: 700;
+}
+.earth-party {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 14, 26, 0.45);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.earth-party-card {
+  text-align: center;
+  animation: earth-pop 0.45s ease-out both;
+}
+.earth-party-card > b {
+  font-size: clamp(24px, 6vw, 34px);
+}
+.earth-party-card p {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.earth-party > i {
+  position: absolute;
+  top: -20px;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  animation: earth-confetti 3.2s linear infinite;
+}
+@keyframes earth-confetti {
+  to {
+    transform: translateY(110vh) rotate(var(--turn));
+  }
+}
+body.touch .earth-touch {
+  font-size: 14px;
+  top: 112px;
+}

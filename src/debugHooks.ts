@@ -1,5 +1,5 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
-import { chooseHero, earthInput, earthTrip, leaveEarthTown, openEarthTown, startExhibit, useEarthTown } from './state/earthTown'
+import { awardStamp, chooseHero, earthInput, earthTrip, givePassport, leaveEarthTown, openEarthTown, startExhibit, touchExhibit, useEarthTown } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -156,6 +156,10 @@ const sv = {
     exhibit: startExhibit,
     trip: earthTrip,
     hero: chooseHero,
+    /** 第 2 段：passport()（手帳をもらう）、stamp('apollo17')（スタンプを押す）、touch('iss')（展示をさわる） */
+    passport: givePassport,
+    stamp: awardStamp,
+    touch: touchExhibit,
     /** 打ち上げ：launch()（今の値）、launch(5)（5 秒後に点火。opening で、はじめの打ち上げとして） */
     launch: (inSeconds?: number, opening = false) =>
       import('./components/earth/earthLaunch').then((m) => {

@@ -19,18 +19,28 @@ export type RocketId = 'early' | 'shuttle' | 'saturn' | 'reuse'
 /** 話せる人：博物館の学芸員、はじめに声をかけてくる近所の子 */
 export type TalkWho = 'guide' | 'kid'
 /** 近くで話せる・見られるもの */
-export type EarthNear = TalkWho | ExhibitId | RocketId | null
+export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | null
+/** 手帳のスタンプ：やりとげた展示 → 押した時刻（ms） */
+export type Stamps = Partial<Record<ExhibitId, number>>
 /** 主人公（子ども 4 人から選ぶ）。素材は components/earth/EarthActors.tsx の HEROES */
 export const HERO_COUNT = 4
 
-// ---- 記録（主人公、ロケットの庭に着いたか） ----
-type EarthSave = { hero: number | null; garden: boolean }
-const slot = saveSlot<EarthSave>('earth-town', { hero: null, garden: false }, (v) => {
+// ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0 }
+const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
   const hero = typeof o.hero === 'number' && o.hero >= 0 && o.hero < HERO_COUNT ? Math.floor(o.hero) : null
-  return { hero, garden: o.garden === true }
+  const stamps: Stamps = {}
+  if (o.stamps && typeof o.stamps === 'object') for (const id of EXHIBITS) if (typeof o.stamps[id] === 'number') stamps[id] = o.stamps[id]
+  const n = Object.keys(stamps).length
+  return { hero, garden: o.garden === true, passport: o.passport === true || n > 0, stamps, caseSeen: typeof o.caseSeen === 'number' ? Math.max(0, Math.min(n, Math.floor(o.caseSeen))) : 0 }
 })
+const persist = () => {
+  const s = useEarthTown.getState()
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen })
+}
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
 export const EARTH_FADE = 0.7
@@ -72,6 +82,21 @@ type EarthState = {
   riding: boolean
   /** 近所の子が声をかけた時刻（お知らせを出す。0 は出さない） */
   kidNote: number
+  /** 宇宙飛行士手帳をもらった */
+  passport: boolean
+  stamps: Stamps
+  /** 展示ケースで見た持ち帰り品の数（スタンプより少なければ、新しい品がある） */
+  caseSeen: number
+  /** 手帳を開いている */
+  book: boolean
+  /** 手帳をもらった演出を出している */
+  gift: boolean
+  /** 帰ってきた演出：スタンプが押された展示 */
+  celebrate: ExhibitId | null
+  /** 帰ってきたが、スタンプにはまだ足りなかった展示（お知らせを出す） */
+  notYet: ExhibitId | null
+  /** 展示をさわった回数（段を切りはなす・とびらを開ける・部屋を光らせる） */
+  touch: Record<ExhibitId, number>
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -94,19 +119,64 @@ export const useEarthTown = create<EarthState>(() => ({
   goal: null,
   riding: false,
   kidNote: 0,
+  passport: slot.load().passport,
+  stamps: slot.load().stamps,
+  caseSeen: slot.load().caseSeen,
+  book: false,
+  gift: false,
+  celebrate: null,
+  notYet: null,
+  touch: { apollo17: 0, shuttle: 0, iss: 0 },
 }))
 
 /** 主人公を選ぶ（記録する） */
 export function chooseHero(hero: number) {
   useEarthTown.setState({ hero, picking: false })
-  slot.save({ hero, garden: useEarthTown.getState().garden })
+  persist()
 }
 /** ロケットの庭に着いた（行き先の印を消して、記録する） */
 export function reachGarden() {
   const s = useEarthTown.getState()
   if (s.garden && s.goal !== 'garden') return
   useEarthTown.setState({ garden: true, goal: null })
-  slot.save({ hero: s.hero, garden: true })
+  persist()
+}
+
+/** 手帳をもらう（学芸員の話の終わり。まだ持っていないときだけ演出を出す） */
+export function givePassport() {
+  if (useEarthTown.getState().passport) return
+  useEarthTown.setState({ passport: true, gift: true })
+  persist()
+}
+/** スタンプを押す（冒険から帰ってきたとき）。はじめてのときだけ演出を出す */
+export function awardStamp(id: ExhibitId) {
+  const s = useEarthTown.getState()
+  if (s.stamps[id]) return false
+  useEarthTown.setState({ passport: true, stamps: { ...s.stamps, [id]: Date.now() }, celebrate: id, gift: false })
+  persist()
+  return true
+}
+/** 展示ケースを見た（新しい品の印を消す） */
+export function seeCase() {
+  const s = useEarthTown.getState()
+  const n = stampCount(s.stamps)
+  if (s.caseSeen === n) return
+  useEarthTown.setState({ caseSeen: n })
+  persist()
+}
+export const stampCount = (stamps: Stamps = useEarthTown.getState().stamps) => EXHIBITS.filter((id) => stamps[id]).length
+/** 展示をさわる（回数を進める） */
+export const touchExhibit = (id: ExhibitId) => useEarthTown.setState((s) => ({ touch: { ...s.touch, [id]: s.touch[id] + 1 } }))
+
+/** いまの行き先：庭 → 学芸員（手帳）→ 展示ケース（新しい品）→ まだスタンプのない展示。なければ null */
+export type EarthGoal = 'garden' | 'guide' | 'case' | ExhibitId
+export function earthGoal(s: Pick<EarthState, 'goal' | 'passport' | 'stamps' | 'caseSeen' | 'garden' | 'inside'> = useEarthTown.getState()): EarthGoal | null {
+  if (s.goal === 'garden') return 'garden'
+  // 庭をまだ見ていなくても、博物館に入ったら中の案内をする
+  if (!s.garden && !s.inside && !s.passport) return null
+  if (!s.passport) return 'guide'
+  if (stampCount(s.stamps) > s.caseSeen) return 'case'
+  return EXHIBITS.find((id) => !s.stamps[id]) ?? null
 }
 export const toggleRide = () => {
   earthInput.ride = true
@@ -119,7 +189,7 @@ export const earthActive = () => useEarthTown.getState().phase !== 'none'
 const setPhase = (phase: EarthPhase) => useEarthTown.setState({ phase, since: earthNow() })
 
 /** 展示から出かけた出来事。終わったら町（その展示の前）へもどる（LazyScenes の useEarthReturn が見る） */
-export const earthTrip = { from: null as ExhibitId | null }
+export const earthTrip = { from: null as ExhibitId | null, ok: false }
 
 export function openEarthTown(start: EarthState['start'] = EARTH_START) {
   if (useEarthTown.getState().phase !== 'none') return
@@ -129,7 +199,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0 })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 } })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -154,6 +224,7 @@ export function startExhibit(id: ExhibitId) {
   if (s.mode === 'map') s.setMode('flight')
   leaveEarthTown(async () => {
     earthTrip.from = id
+    earthTrip.ok = false
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
     else if (id === 'shuttle') (await import('./shuttle')).openShuttle('pad')
     else (await import('./iss')).openIss()
@@ -163,10 +234,14 @@ export function startExhibit(id: ExhibitId) {
 // 話・カード
 export const openTalk = (who: TalkWho = 'guide') => useEarthTown.setState({ talk: 0, who, card: null, ...(who === 'guide' ? { met: true } : {}) })
 export const nextTalk = (lines: number) => {
-  const t = useEarthTown.getState().talk
-  useEarthTown.setState({ talk: t === null || t + 1 >= lines ? null : t + 1 })
+  const s = useEarthTown.getState()
+  const t = s.talk
+  const end = t === null || t + 1 >= lines
+  useEarthTown.setState({ talk: end ? null : t + 1 })
+  // 学芸員の話を最後まで聞いたら、手帳をもらう
+  if (end && t !== null && s.who === 'guide') givePassport()
 }
-export const closeCards = () => useEarthTown.setState({ talk: null, card: null })
+export const closeCards = () => useEarthTown.setState({ talk: null, card: null, book: false })
 export const openCard = (card: ExhibitId) => useEarthTown.setState({ card, talk: null })
 
 // ---- 入力（キーボードと画面のボタンの両方から書き込む） ------------------------------------
@@ -187,6 +262,8 @@ export const earthInput = {
   run: false,
   /** キックボードに乗る・降りる（R。読んだら false にもどす） */
   ride: false,
+  /** 展示をさわる（F。読んだら false にもどす） */
+  touch: false,
 }
 
 const keys = new Set<string>()
@@ -200,7 +277,7 @@ function fromKeys() {
 }
 
 export function resetEarthInput() {
-  Object.assign(earthInput, { fwd: 0, right: 0, lookX: 0, lookY: 0, jump: false, use: false, zoom: 0, stickX: 0, stickY: 0, shift: false, run: false, ride: false })
+  Object.assign(earthInput, { fwd: 0, right: 0, lookX: 0, lookY: 0, jump: false, use: false, zoom: 0, stickX: 0, stickY: 0, shift: false, run: false, ride: false, touch: false })
   keys.clear()
 }
 
@@ -220,6 +297,11 @@ export function bindEarthKeys() {
     if (e.code === 'KeyE' || e.code === 'Enter') {
       e.stopPropagation()
       if (!e.repeat) earthInput.use = true
+      return
+    }
+    if (e.code === 'KeyF') {
+      e.stopPropagation()
+      if (!e.repeat) earthInput.touch = true
       return
     }
     if (e.code === 'KeyR') {

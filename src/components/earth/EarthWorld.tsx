@@ -6,6 +6,7 @@ import { ui } from '../../i18n'
 import { lowMemory } from '../../state/quality'
 import { EXHIBITS, earthNow, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { BENCHES, COLUMNS, EXHIBIT_AT, MUSEUM, MUSEUM_IN, ROAD, WALK_W, houses, trees, walls } from './townLayout'
+import { DisplayCase, GoalMarker, IssPlay, SaturnPlay, ShuttlePlay, StampFlags } from './EarthMuseumPlay'
 import { signTexture } from './earthSigns'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
@@ -15,7 +16,6 @@ import { EarthDecor } from './EarthDecor'
 
 const base = import.meta.env.BASE_URL
 const SATURN_URL = `${base}models/saturn.glb`
-const STACK_URL = `${base}models/shuttle-stack.glb`
 
 /** 太陽の向き（朝、南東の低め：博物館の正面に日が当たり、影が長くのびる） */
 export const SUN_DIR = new THREE.Vector3(0.36, 0.56, 0.75).normalize()
@@ -433,6 +433,7 @@ function Museum() {
       {EXHIBITS.map((id) => (
         <Exhibit key={id} id={id} />
       ))}
+      <DisplayCase />
     </group>
   )
 }
@@ -479,100 +480,13 @@ function Exhibit({ id }: { id: ExhibitId }) {
           <meshBasicMaterial map={plate} toneMapped={false} />
         </mesh>
       </group>
-      {id === 'apollo17' && <SaturnModel />}
-      {id === 'shuttle' && <StackModel />}
-      {id === 'iss' && <IssModel />}
+      {id === 'apollo17' && <SaturnPlay />}
+      {id === 'shuttle' && <ShuttlePlay />}
+      {id === 'iss' && <IssPlay />}
     </group>
   )
 }
 
-function SaturnModel() {
-  const g = useGLTF(SATURN_URL)
-  const obj = useMemo(() => g.scene.clone(true), [g])
-  useMemo(() => shadowAll(obj), [obj])
-  // 本物 110.6 m → 約 10.5 m
-  return <primitive object={obj} position={[0, 0.6, 0]} scale={0.095} />
-}
-
-function StackModel() {
-  const g = useGLTF(STACK_URL)
-  const obj = useMemo(() => {
-    const o = g.scene.clone(true)
-    // 発射のときの形（立てた形）で、まん中を台の上に
-    const box = new THREE.Box3().setFromObject(o)
-    const c = box.getCenter(new THREE.Vector3())
-    o.position.set(-c.x, -box.min.y, -c.z)
-    const w = new THREE.Group()
-    w.add(o)
-    return w
-  }, [g])
-  useMemo(() => shadowAll(obj), [obj])
-  // 本物 約 56 m → 約 8 m
-  return <primitive object={obj} position={[0, 0.6, 0]} scale={0.14} />
-}
-
-/** ISS の模型（展示用の簡単な形：トラス・太陽電池の翼・つながったモジュール）。天井からつるす */
-function IssModel() {
-  const g = useRef<THREE.Group>(null)
-  useFrame((_, dt) => {
-    if (g.current) g.current.rotation.y += dt * 0.08
-  })
-  const panel = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2a3f6a', metalness: 0.4, roughness: 0.35, emissive: '#0a1528' }), [])
-  const metal = useMemo(() => new THREE.MeshStandardMaterial({ color: '#d8d6d0', metalness: 0.3, roughness: 0.5 }), [])
-  const gold = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c9a45a', metalness: 0.6, roughness: 0.4 }), [])
-  return (
-    <group position={[0, 5.2, 0]}>
-      {/* つり下げのワイヤ */}
-      {[-2.5, 2.5].map((x) => (
-        <mesh key={x} position={[x, 3.4, 0]}>
-          <cylinderGeometry args={[0.015, 0.015, 6.8, 4]} />
-          <meshBasicMaterial color="#555" />
-        </mesh>
-      ))}
-      <group ref={g} scale={0.9}>
-        {/* トラス */}
-        <mesh material={metal} castShadow>
-          <boxGeometry args={[9, 0.32, 0.32]} />
-        </mesh>
-        {/* 太陽電池の翼（左右 4 枚ずつ） */}
-        {[-4, -3.1, 3.1, 4].map((x) =>
-          [-1, 1].map((s) => (
-            <mesh key={`${x}${s}`} position={[x, 0, s * 1.75]} material={panel} castShadow>
-              <boxGeometry args={[0.7, 0.03, 3.2]} />
-            </mesh>
-          )),
-        )}
-        {/* モジュール（前後に並ぶ筒） */}
-        {[
-          [0, 0.0, -0.9, 1.6],
-          [0, 0.0, 0.7, 1.4],
-          [0, 0.0, 2.0, 1.2],
-          [0, 0.0, -2.3, 1.2],
-        ].map(([x, y, z, l], i) => (
-          <mesh key={i} position={[x, y - 0.55, z]} rotation-x={Math.PI / 2} material={i === 1 ? gold : metal} castShadow>
-            <cylinderGeometry args={[0.32, 0.32, l, 18]} />
-          </mesh>
-        ))}
-        {/* ラジエータ（白い板） */}
-        {[-1.4, 1.4].map((x) => (
-          <mesh key={x} position={[x, -0.4, 0]} material={metal}>
-            <boxGeometry args={[0.9, 0.02, 1.6]} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  )
-}
-
-function shadowAll(o: THREE.Object3D) {
-  o.traverse((c) => {
-    const m = c as THREE.Mesh
-    if (m.isMesh) {
-      m.castShadow = true
-      m.receiveShadow = true
-    }
-  })
-}
 
 export function EarthWorld() {
   const { scene } = useThree()
@@ -626,6 +540,8 @@ export function EarthWorld() {
       <Museum />
       <RocketGarden paving={parkTex('paving', 1)} />
       <EarthLaunch />
+      <GoalMarker />
+      <StampFlags />
     </>
   )
 }

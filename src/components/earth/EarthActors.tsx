@@ -3,11 +3,11 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, earthInput, earthNow, nextTalk, openCard, openTalk, reachGarden, useEarthTown, type EarthNear } from '../../state/earthTown'
+import { EXHIBITS, earthInput, earthNow, nextTalk, openCard, openTalk, reachGarden, seeCase, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { EXHIBIT_AT, GUIDE, KID, ROCKETS, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { KICK_DECK, KickScooter } from './kickScooter'
 import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
@@ -384,7 +384,7 @@ export function EarthActors() {
       near = 'kid'
       best = dk - 1
     }
-    if (inside)
+    if (inside) {
       for (const id of EXHIBITS) {
         const e = EXHIBIT_AT[id]
         const d = Math.hypot(earthWalker.x - e.x, earthWalker.z - e.z) - e.r
@@ -393,7 +393,15 @@ export function EarthActors() {
           best = d
         }
       }
-    else
+      // きみの展示ケース（前に立つと、新しい品の印が消える）
+      if (Math.abs(earthWalker.x - CASE.x) < CASE.gap + 2 && earthWalker.z < CASE.z + 4.2 && best > 0.5) {
+        near = 'case'
+        if (w.caseSeen !== stampCount(w.stamps)) {
+          seeCase()
+          chime()
+        }
+      }
+    } else
       for (const k of ROCKETS) {
         const d = Math.hypot(earthWalker.x - k.x, earthWalker.z - k.z) - k.r
         if (d < 9 && d < best) {
@@ -402,12 +410,21 @@ export function EarthActors() {
         }
       }
     if (near !== w.near) useEarthTown.setState({ near })
+    if (earthInput.touch) {
+      earthInput.touch = false
+      if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) {
+        touchExhibit(near)
+        tick(false)
+      }
+    }
     if (earthInput.use) {
       earthInput.use = false
+      if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
+      else
       if (w.talk !== null) nextTalk(talkLines().length)
       else if (w.card) useEarthTown.setState({ card: null })
       else if (near === 'guide' || near === 'kid') openTalk(near)
-      else if (near === 'apollo17' || near === 'shuttle' || near === 'iss') openCard(near)
+      else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
     }
 
     // ---- 案内役：近くの人を見る。話しているときは体もこちらへ ----
@@ -514,11 +531,19 @@ export function EarthActors() {
 /** 案内役の話（はじめて・もう一度） */
 export function talkLines() {
   const t = ui().earthTown
-  if (useEarthTown.getState().who === 'kid') return useEarthTown.getState().garden ? t.kid.after : t.kid.lines
-  return sessionVisits.count > 0 ? t.guide.again : t.guide.lines
+  const s = useEarthTown.getState()
+  if (s.who === 'kid') return stampCount(s.stamps) > 0 ? t.kid.proud : s.garden ? t.kid.after : t.kid.lines
+  // はじめて：あいさつの終わりに手帳をくれる
+  if (!s.passport) return [...t.guide.lines, t.guide.gift]
+  const next = EXHIBITS.find((id) => !s.stamps[id])
+  const more = next ? [t.guide.more.replace('{next}', t.exhibit[next].title)] : t.guide.all
+  // 旅から帰ってきた：その旅の話と、次のおすすめ
+  const last = sessionVisits.last
+  if (last && s.stamps[last]) return [...t.guide.back[last], ...more]
+  return next ? [t.guide.again[0], ...more] : t.guide.all
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
-export const sessionVisits = { count: 0 }
+export const sessionVisits = { count: 0, last: null as ExhibitId | null }
 
 /** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離 */
 export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number }, scene: null as THREE.Scene | null }

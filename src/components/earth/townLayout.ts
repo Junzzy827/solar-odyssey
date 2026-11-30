@@ -27,6 +27,17 @@ export const EXHIBIT_AT: Record<ExhibitId, { x: number; z: number; r: number; ya
   shuttle: { x: -14, z: -28, r: 3.4, yaw: Math.PI / 2 },
   iss: { x: 14, z: -28, r: 3.4, yaw: -Math.PI / 2 },
 }
+/** きみの展示ケース（奥の壁の右。持ち帰った物が、展示の順に 3 つならぶ） */
+export const CASE = { x: 14.5, z: -46.6, gap: 2.8 }
+export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
+/** 行き先の印を立てる所 */
+export function goalAt(goal: 'garden' | 'guide' | 'case' | ExhibitId): { x: number; z: number; y: number } {
+  if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
+  if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }
+  if (goal === 'case') return { x: CASE.x, z: CASE.z + 1.2, y: 3.4 }
+  const e = EXHIBIT_AT[goal]
+  return { x: e.x + Math.sin(e.yaw) * (e.r + 0.9), z: e.z + Math.cos(e.yaw) * (e.r + 0.9), y: 2.4 }
+}
 /** 案内役（入口のすぐ中、入ってくる人のほうを向く） */
 export const GUIDE = { x: -4.5, z: -15, yaw: 0.35 }
 
@@ -185,6 +196,7 @@ export function posts(): Circle[] {
   for (const bx of [-17, -9, 9, 17]) for (const dx of [-1.6, 0, 1.6]) out.push({ x: bx + dx, z: 4, r: 1.25 })
   for (const k of ROCKETS) out.push({ x: k.x, z: k.z, r: k.r * 0.62 })
   out.push({ x: KID.x, z: KID.z, r: 0.3 })
+  for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
   return (circles = out)
 }
 
