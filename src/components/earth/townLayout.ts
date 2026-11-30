@@ -12,7 +12,7 @@ export type Circle = { x: number; z: number; r: number }
 export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
 export const WALK_W = 4
 /** 歩ける範囲 */
-export const BOUNDS = { x0: -150, x1: 150, z0: -150, z1: 52 }
+export const BOUNDS = { x0: -150, x1: 216, z0: -150, z1: 93 }
 
 /** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
 export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
@@ -31,8 +31,9 @@ export const EXHIBIT_AT: Record<ExhibitId, { x: number; z: number; r: number; ya
 export const CASE = { x: 14.5, z: -46.6, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
-export function goalAt(goal: 'garden' | 'guide' | 'case' | ExhibitId): { x: number; z: number; y: number } {
+export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | ExhibitId): { x: number; z: number; y: number } {
   if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
+  if (goal === 'observatory') return { x: SCOPE.x, z: SCOPE.z, y: 6.5 }
   if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }
   if (goal === 'case') return { x: CASE.x, z: CASE.z + 1.2, y: 3.4 }
   const e = EXHIBIT_AT[goal]
@@ -55,6 +56,11 @@ export function startAt(ex: ExhibitId) {
   return { x, z, yaw: e.yaw }
 }
 
+/** 南の海辺（フロリダの海岸）：砂浜の始まり、波打ちぎわ。広場の南から歩いて行ける */
+export const BEACH = { sand: 56, water: 96 }
+/** 町の入口の看板（はじめの場所から右前に見える） */
+export const WELCOME = { x: 8.5, z: 25.5, yaw: -0.35 }
+
 /** 町はずれの発射台（北西、通りから約 600 m） */
 export const LAUNCH_PAD = { x: -330, z: -480 }
 
@@ -75,12 +81,24 @@ export const inGarden = (x: number, z: number) => x > GARDEN.x0 && x < GARDEN.x1
 /** はじめに声をかけてくる近所の子（広場、はじめの場所の右前） */
 export const KID = { x: 3.2, z: 29.5, yaw: 2.6 }
 
+// ---- 天文台（通りの東のはし） ------------------------------------------------------------------
+
+/** ドームの建物（中には入れない）。通りの東のはしの正面に見える */
+export const OBS = { x: 202, z: 10, r: 9, h: 7 }
+/** 外の見晴らし台と、そこに立つ望遠鏡（南の空が開けている）。eye：のぞく高さ */
+export const TERRACE = { x: 187, z: 32, r: 8.5 }
+export const SCOPE = { x: 188, z: 33, r: 0.9, eye: 2.6 }
+/** 天文学者のハル（望遠鏡のそば、町から来る人のほうを向く） */
+export const ASTRO = { x: 183.2, z: 27.6, yaw: Math.PI / 2 + 0.3 }
+export const atObservatory = (x: number) => x > 168
+
 // ---- 家 -----------------------------------------------------------------------------------
 
 export type House = { x: number; z: number; w: number; d: number; h: number; yaw: number; wall: number; roof: number; seed: number }
 
-const WALLS = [0xf3e6cf, 0xe8d3b9, 0xdfe6e9, 0xf2d7c9, 0xd8e2cc, 0xf6efe2, 0xe3d6e8, 0xcfdde6]
-const ROOFS = [0x8a4b3a, 0x5d6a78, 0x6f4e37, 0x9a5f45, 0x4e5a52, 0x7a3e36]
+// フロリダの家：明るいパステルのしっくいの壁、素焼きの赤い瓦や白い屋根
+const WALLS = [0xfbe3c8, 0xcdeee3, 0xfff1b8, 0xcfe6f7, 0xf8d2cc, 0xffffff, 0xe6dcf5, 0xd9f0c8]
+const ROOFS = [0xc0674a, 0xb5573c, 0xeeeeea, 0x8fa6b8, 0xd07a55, 0xdedcd2]
 
 function rand(seed: number) {
   let s = seed
@@ -122,15 +140,17 @@ export function houses(): House[] {
   return (cached = out)
 }
 
-/** 木（歩道のそば・広場）。r は幹の当たりの半径 */
-export function trees(): (Circle & { s: number })[] {
+/** 木（歩道のそば・広場・海辺）。r は幹の当たりの半径、palm はヤシ（歩道と海辺）。ほかは広場の大きな木 */
+export function trees(): (Circle & { s: number; palm?: boolean })[] {
   const r = rand(99)
-  const out: (Circle & { s: number })[] = []
+  const out: (Circle & { s: number; palm?: boolean })[] = []
   for (let x = -146; x <= 146; x += 12) {
     if (Math.abs(x) < 28) continue
-    out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
-    out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
+    out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
+    out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
   }
+  // 海辺のヤシ（砂浜のはじに、むれて）
+  for (let x = -140; x <= 150; x += 9 + r() * 10) out.push({ x, z: BEACH.sand + 2 + r() * 9, r: 0.3, s: 0.9 + r() * 0.5, palm: true })
   // 博物館の向かいの広場
   for (const [x, z] of [
     [-20, 30],
@@ -180,6 +200,8 @@ export function walls(): Box[] {
     // 入口の上（カメラが抜けないように）
     { x0: -m.door / 2, x1: m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h, y0: 5.2 },
   ]
+  // 天文台のドームの建物
+  out.push({ x0: OBS.x - OBS.r * 0.8, x1: OBS.x + OBS.r * 0.8, z0: OBS.z - OBS.r * 0.8, z1: OBS.z + OBS.r * 0.8, h: OBS.h + OBS.r })
   for (const h of houses()) out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0: h.z - h.d / 2, z1: h.z + h.d / 2, h: h.h + 3 })
   return (boxes = out)
 }
@@ -197,7 +219,33 @@ export function posts(): Circle[] {
   for (const k of ROCKETS) out.push({ x: k.x, z: k.z, r: k.r * 0.62 })
   out.push({ x: KID.x, z: KID.z, r: 0.3 })
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
+  out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
+  out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })
+  out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
+  out.push({ x: ASTRO.x, z: ASTRO.z, r: 0.35 })
+  out.push({ x: TERRACE.x - 7.4, z: TERRACE.z + 3.4, r: 0.2 })
   return (circles = out)
+}
+
+/**
+ * その場所の床の高さ（m）。人はここに立つ（junji 2026-11-30：足が地面にめりこむ）。
+ * 床の板は地面より少し上に描いてある（重なりのちらつきを防ぐため）ので、その上面に合わせる。少し余分に上げて、歩くときのかかとが沈まないように
+ */
+export function groundAt(x: number, z: number) {
+  const SOLE = 0.012
+  if (insideMuseum(x, z)) return 0.1 + SOLE
+  // 柱廊の床（入口の前の段）
+  if (x > MUSEUM.x0 - 0.6 && x < MUSEUM.x1 + 0.6 && z > MUSEUM.z1 && z < MUSEUM.z1 + MUSEUM.porch) return 0.12 + SOLE
+  if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r) return 0.12 + SOLE
+  // 歩道・広場・庭の石だたみ・小道・板の道（どれも 3〜6 cm）
+  const walk = Math.abs(z - ROAD.z) > ROAD.half && Math.abs(z - ROAD.z) < ROAD.half + WALK_W
+  if (walk || inGarden(x, z) || (x > LANE.x0 && x < LANE.x1 && z > LANE.z0 && z < LANE.z1)) return 0.045 + SOLE
+  if (Math.abs(x) < 26 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
+  if (x > ROAD.x1 - 6 && Math.abs(z - ROAD.z) < 4.5) return 0.045 + SOLE
+  if (Math.abs(z - ROAD.z) <= ROAD.half) return 0.03 + SOLE
+  if (z > BEACH.sand) return 0.03 + SOLE
+  // 芝生
+  return SOLE
 }
 
 /** 人（半径 rad）を、箱・柱・範囲の外へ押し出す */

@@ -358,6 +358,20 @@ async function earthScene(page, name) {
   await page.evaluate(() => (window.__sv.earth.input.ride = true))
   await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 })
   await sleep(1500)
+  // 天文台：望遠鏡のそばでボタンをおすと夜になり、木星へ向けると「見つけた」になって、手帳に残る
+  await page.evaluate(() => window.__sv.earth.tp(186.2, 31.4, -2.2, 0.1, 4))
+  await page.waitForSelector('.earth-use.scope', { timeout: 30000 })
+  await visibleButton(page, '.earth-use.scope')
+  await page.click('.earth-use.scope')
+  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 30000 })
+  await page.waitForSelector('.earth-scope-hint', { timeout: 10000 })
+  await page.evaluate(() => window.__sv.earth.aim('jupiter'))
+  await page.waitForSelector('.earth-scope-card', { timeout: 60000 }).catch(() => {
+    throw new Error(`${name}: jupiter not found in the telescope`)
+  })
+  const sky = await page.evaluate(() => window.__sv.earth.state.getState().sky)
+  if (!sky.jupiter) throw new Error(`${name}: sky find not saved ${JSON.stringify(sky)}`)
+  await sleep(2500)
 }
 
 const SCENARIOS = {

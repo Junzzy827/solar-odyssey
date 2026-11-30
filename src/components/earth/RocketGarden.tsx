@@ -70,7 +70,7 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
   const near = useEarthTown((s) => s.near === id)
   const ring = useRef<THREE.MeshBasicMaterial>(null)
   const plate = useMemo(() => {
-    const t = ui().earthTown.rocket[id]
+    const t = ui().earthTown.world.rocket[id]
     return signTexture(
       [
         { text: t.name, size: 92, bold: true },
@@ -126,7 +126,7 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
 
 /** 庭の入口の門（上に名前） */
 function Gate() {
-  const sign = useMemo(() => signTexture([{ text: ui().earthTown.gardenName, size: 120, bold: true, color: '#f7f1e4' }], 1024, 200, '#2d4a6e'), [])
+  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.garden, size: 120, bold: true, color: '#f7f1e4' }], 1024, 200, '#2d4a6e'), [])
   useEffect(() => () => sign.dispose(), [sign])
   const g = GARDEN.gate
   return (

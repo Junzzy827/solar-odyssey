@@ -11,6 +11,8 @@ import { signTexture } from './earthSigns'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
+import { NightSky, Observatory } from './EarthObservatory'
+import { Coast, Palms, WelcomeSign } from './EarthCoast'
 
 // 地球の町の動かない物：空・地面・通り・家・木・宇宙の博物館（中の展示）と、遠くの発射台のロケット。
 
@@ -162,7 +164,7 @@ function Ground() {
         {/* 大きな三角 2 枚だと、近くで深さの計算があらく、床の下の芝が透ける。細かく分ける */}
         <planeGeometry args={[5200, 5200, 96, 96]} />
         {/* 通り・歩道・博物館の床より奥に描く（重なった所がちらつかないように） */}
-        <meshStandardMaterial map={grass} color="#b7c89a" roughness={1} polygonOffset polygonOffsetFactor={4} polygonOffsetUnits={4} />
+        <meshStandardMaterial map={grass} color="#c4cc8e" roughness={1} polygonOffset polygonOffsetFactor={4} polygonOffsetUnits={4} />
       </mesh>
       {/* 通り */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, ROAD.z]} receiveShadow>
@@ -220,7 +222,8 @@ function Houses() {
     const v = new THREE.Vector3()
     const up = new THREE.Vector3(0, 1, 0)
     list.forEach((h, i) => {
-      const roofH = 2.2 + h.seed * 1.2
+      // 屋根はゆるい勾配
+      const roofH = 1.4 + h.seed * 0.8
       const qy = new THREE.Quaternion().setFromAxisAngle(up, h.yaw)
       const put = (k: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number | string) => {
         v.set(x, 0, z).applyQuaternion(qy)
@@ -228,7 +231,8 @@ function Houses() {
         extra.setMatrixAt(i * PER + k, m)
         extra.setColorAt(i * PER + k, c.set(color))
       }
-      put(0, h.w * 0.27, h.h + roofH * 0.3, -h.d * 0.1, 0.75, roofH * 0.75 + 0.5, 0.75, '#9a5a48')
+      // フロリダの家に煙突はない：かわりに屋根の上の小さな換気口
+      put(0, h.w * 0.27, h.h + roofH * 0.25, -h.d * 0.1, 0.35, roofH * 0.5, 0.35, '#e8e4da')
       put(1, 0, 0, h.d / 2 + 0.45, 1.8, 0.2, 0.9, '#c9c2b6')
       put(2, 0, h.h * 0.5, h.d / 2 + 0.5, 2.3, 0.14, 1.0, h.roof)
       put(3, -h.w * 0.3, 0, h.d / 2 + 2.6, h.w * 0.36, 0.85, 0.7, i % 3 ? '#4f7a3c' : '#5d8a47')
@@ -269,7 +273,8 @@ function Houses() {
 }
 
 function Trees() {
-  const list = useMemo(() => trees(), [])
+  // 広場の大きな木（歩道と海辺はヤシ：EarthCoast）
+  const list = useMemo(() => trees().filter((t) => !t.palm), [])
   const { trunk, crown } = useMemo(() => {
     const trunkG = new THREE.CylinderGeometry(0.16, 0.24, 3, 7).translate(0, 1.5, 0)
     const crownG = new THREE.IcosahedronGeometry(1.9, 1).translate(0, 4.2, 0)
@@ -341,13 +346,13 @@ function Museum() {
     return new THREE.MeshStandardMaterial({ color: '#d9d3c7', roughness: 0.32, metalness: 0.05 })
   }, [m])
   const sign = useMemo(
-    () => signTexture([{ text: ui().earthTown.museumName, size: 190, bold: true, color: '#4a3f30' }, { text: ui().earthTown.museumSub, size: 70, color: '#8a7a62' }], 2048, 360, '#f3ede2'),
+    () => signTexture([{ text: ui().earthTown.world.museumName, size: 170, bold: true, color: '#4a3f30' }, { text: ui().earthTown.world.museumSub, size: 70, color: '#8a7a62' }], 2048, 360, '#f3ede2'),
     [],
   )
   const timeline = useMemo(
     () =>
       signTexture(
-        [{ text: ui().earthTown.timelineTitle, size: 64, bold: true }, ...ui().earthTown.timeline.map((t) => ({ text: t, size: 40 }))],
+        [{ text: ui().earthTown.world.timelineTitle, size: 64, bold: true }, ...ui().earthTown.world.timeline.map((t) => ({ text: t, size: 40 }))],
         1024,
         720,
         '#203048',
@@ -453,7 +458,7 @@ function Exhibit({ id }: { id: ExhibitId }) {
   const near = useEarthTown((s) => s.near === id)
   const ring = useRef<THREE.MeshBasicMaterial>(null)
   const plate = useMemo(() => {
-    const x = ui().earthTown.exhibit[id]
+    const x = ui().earthTown.world.exhibit[id]
     return signTexture([{ text: x.title, size: 84, bold: true }, { text: x.year, size: 44, color: '#5b5040' }], 1024, 256, '#f7f1e4')
   }, [id])
   useFrame(() => {
@@ -493,15 +498,17 @@ export function EarthWorld() {
   const small = lowMemory()
   const sun = useRef<THREE.DirectionalLight>(null)
   const target = useMemo(() => new THREE.Object3D(), [])
+  // 夜（天文台の望遠鏡をのぞくと夜になる）：空を暗く、光を月明かりに
+  const night = useEarthTown((s) => s.night)
   useEffect(() => {
     const was = scene.fog
-    scene.fog = new THREE.Fog('#cfdbe6', 260, 3200)
-    scene.background = new THREE.Color('#a9c6e2')
+    scene.fog = new THREE.Fog(night ? '#0b1226' : '#cfe1ee', 260, 3200)
+    scene.background = new THREE.Color(night ? '#070c1c' : '#a9c6e2')
     return () => {
       scene.fog = was
       scene.background = null
     }
-  }, [scene])
+  }, [scene, night])
   // 影は自分のまわりだけ（影のカメラを自分について動かす）
   useFrame(({ camera }) => {
     const s = sun.current
@@ -514,12 +521,12 @@ export function EarthWorld() {
   })
   return (
     <>
-      <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={4} rayleigh={1.2} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />
-      <hemisphereLight args={['#dfeaf6', '#7d7462', 1.1]} />
+      {night ? <NightSky /> : <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={2.6} rayleigh={1.6} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />}
+      <hemisphereLight args={night ? ['#7f93c8', '#232a3a', 0.55] : ['#dfeaf6', '#7d7462', 1.1]} />
       <directionalLight
         ref={sun}
-        intensity={2.4}
-        color="#fff3e0"
+        intensity={night ? 0.55 : 2.4}
+        color={night ? '#a9bcff' : '#fff3e0'}
         castShadow
         shadow-mapSize={small ? [1024, 1024] : [2048, 2048]}
         shadow-camera-left={-60}
@@ -534,6 +541,10 @@ export function EarthWorld() {
       <primitive object={target} />
       <Ground />
       <EarthDecor />
+      <Observatory />
+      <Coast />
+      <Palms />
+      <WelcomeSign />
       <Houses />
       <Trees />
       <Benches />
