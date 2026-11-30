@@ -325,26 +325,7 @@ async function loadQuaternius(base: string, info: TrialModel) {
 export async function loadTrialModels(base: string, motions: MotionData): Promise<VrmModel[]> {
   const set = MOB_SET === 'quaternius' ? 'quaternius' : 'rocketbox'
   const list = LIST[set].filter((m) => m.phone || set === 'quaternius' || !lowMemory())
-  const loaded = await Promise.all(
-    list.map(async (info) => {
-      const { scene, raw } = set === 'rocketbox' ? await loadRocketbox(base, info) : await loadQuaternius(base, info)
-      const tp = tPose(scene, raw)
-      const { clips, hipsHeight } = bakeClips(scene, raw, motions, tp)
-      const nm = (n: string) => raw(n)?.name ?? ''
-      const model: VrmModel = {
-        info,
-        scene,
-        clips,
-        hipsHeight,
-        headName: nm('head'),
-        neckName: nm('neck'),
-        arms: (['left', 'right'] as const).map((sd) => [nm(`${sd}UpperArm`), nm(`${sd}LowerArm`), nm(`${sd}Hand`)] as [string, string, string]),
-        legs: (['left', 'right'] as const).map((sd) => [nm(`${sd}UpperLeg`), nm(`${sd}LowerLeg`), nm(`${sd}Foot`), nm(`${sd}Toes`)] as [string, string, string, string]),
-        hipsName: nm('hips'),
-      }
-      return model
-    }),
-  )
+  const loaded = await Promise.all(list.map((info) => buildModel(base, motions, info, set)))
   // 公園の人は年齢で配る。この素材にない年齢は、大人で埋める
   const out = [...loaded]
   for (const age of ['child', 'elder'] as Age[]) {
@@ -352,4 +333,28 @@ export async function loadTrialModels(base: string, motions: MotionData): Promis
     for (const m of loaded.filter((x) => x.info.age === 'adult')) out.push({ ...m, info: { ...m.info, age } })
   }
   return out
+}
+
+/** 名前を決めた Rocketbox の人（地球の町の博物館の人など）を読み込む。public/walk/mobs/rocketbox/<file>.glb */
+export function loadRocketboxPeople(base: string, motions: MotionData, people: { file: string; height: number; age?: Age }[]) {
+  return Promise.all(people.map((p) => buildModel(base, motions, { file: p.file, src: RB, age: p.age ?? 'adult', height: p.height }, 'rocketbox')))
+}
+
+async function buildModel(base: string, motions: MotionData, info: TrialModel, set: 'rocketbox' | 'quaternius'): Promise<VrmModel> {
+  const { scene, raw } = set === 'rocketbox' ? await loadRocketbox(base, info) : await loadQuaternius(base, info)
+  const tp = tPose(scene, raw)
+  const { clips, hipsHeight } = bakeClips(scene, raw, motions, tp)
+  const nm = (n: string) => raw(n)?.name ?? ''
+  const model: VrmModel = {
+    info,
+    scene,
+    clips,
+    hipsHeight,
+    headName: nm('head'),
+    neckName: nm('neck'),
+    arms: (['left', 'right'] as const).map((sd) => [nm(`${sd}UpperArm`), nm(`${sd}LowerArm`), nm(`${sd}Hand`)] as [string, string, string]),
+    legs: (['left', 'right'] as const).map((sd) => [nm(`${sd}UpperLeg`), nm(`${sd}LowerLeg`), nm(`${sd}Foot`), nm(`${sd}Toes`)] as [string, string, string, string]),
+    hipsName: nm('hips'),
+  }
+  return model
 }

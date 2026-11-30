@@ -10,6 +10,9 @@ import { useStore } from '../state/store'
 import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
 import { useShuttle } from '../state/shuttle'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
+import { EARTH_SAMPLE, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
+import { ui } from '../i18n'
+import { useLang } from '../i18n/lang'
 
 // 地表・船外活動・コロニーの中を歩く場面は、それぞれ別のファイルに分けて、使うときに読み込む。
 // 起動のときに読むプログラムが減り、スマホのメモリにも優しい。
@@ -22,6 +25,8 @@ const loadMoonMission = () => import('../components/moonMission/MoonMissionView'
 // ISS は試しの URL（?iss=sample）のときだけ読む（先読みもしない）
 const loadIss = () => import('../components/iss/IssView')
 const loadShuttle = () => import('../components/shuttle/ShuttleView')
+// 地球の町も試しの URL（?earth=sample）のときだけ
+const loadEarth = () => import('../components/earth/EarthTownView')
 
 const SurfaceView = lazy(() => loadSurface().then((m) => ({ default: m.SurfaceView })))
 const EvaView = lazy(() => loadEva().then((m) => ({ default: m.EvaView })))
@@ -29,6 +34,7 @@ const WalkView = lazy(() => loadWalk().then((m) => ({ default: m.WalkView })))
 const MoonMissionView = lazy(() => loadMoonMission().then((m) => ({ default: m.MoonMissionView })))
 const IssView = lazy(() => loadIss().then((m) => ({ default: m.IssView })))
 const ShuttleView = lazy(() => loadShuttle().then((m) => ({ default: m.ShuttleView })))
+const EarthTownView = lazy(() => loadEarth().then((m) => ({ default: m.EarthTownView })))
 
 /** 起動してからこの秒数たったら、場面のプログラムを先読みする（起動の読み込みと重ならないように） */
 const PREFETCH_AFTER = 12
@@ -69,9 +75,70 @@ function useIssSample() {
   }, [lang])
 }
 
+/** ?earth=sample：言葉を選んだら、地球の町に入る（起動の画面が消えるまでは openEarthTown が待つ） */
+function useEarthSample() {
+  const lang = useStore((s) => s.settings.lang)
+  useEffect(() => {
+    if (EARTH_SAMPLE && lang !== null) openEarthTown()
+  }, [lang])
+}
+
+/** 博物館の展示から出かけた出来事（アポロ17号・シャトル・ISS）が終わったら、町のその展示の前へもどる */
+function useEarthReturn() {
+  useEffect(() => {
+    const back = () => {
+      const from = earthTrip.from
+      if (!from) return
+      earthTrip.from = null
+      void import('../components/earth/EarthActors').then((m) => {
+        m.sessionVisits.count++
+        openEarthTown(from)
+      })
+    }
+    const watch = <S,>(store: { subscribe: (fn: (s: S, p: S) => void) => () => void; getState: () => S }, name: 'apollo17' | 'shuttle' | 'iss', phase: (s: S) => string) =>
+      store.subscribe((s, p) => {
+        if (earthTrip.from !== name || phase(p) === 'none' || phase(s) !== 'none') return
+        // 「もう一度、発射台から」のように一瞬だけ none を通ることがあるので、少し待って、まだ終わったままなら帰る
+        window.setTimeout(() => {
+          if (earthTrip.from === name && phase(store.getState()) === 'none') back()
+        }, 1200)
+      })
+    const offs = [
+      watch(useMoonMission, 'apollo17', (s) => s.phase),
+      watch(useShuttle, 'shuttle', (s) => s.phase),
+      watch(useIss, 'iss', (s) => s.phase),
+    ]
+    return () => offs.forEach((f) => f())
+  }, [])
+}
+
+/** 試しの URL のときだけ出す、地球の町へ入るボタン（町を出たあとに、もう一度入れるように） */
+function EarthEntry() {
+  useLang()
+  const none = useEarthTown((s) => s.phase === 'none')
+  const moon = useMoonMission((m) => m.phase !== 'none')
+  const shuttle = useShuttle((s) => s.phase !== 'none')
+  const iss = useIss((s) => s.phase !== 'none')
+  const busy = moon || shuttle || iss
+  if (!EARTH_SAMPLE || !none || busy) return null
+  return (
+    <button
+      className="earth-entry"
+      style={{ position: 'fixed', left: 12, bottom: 196, zIndex: 40, padding: '8px 14px', borderRadius: 16, border: '1px solid rgba(255,214,150,0.6)', background: 'rgba(30,24,14,0.85)', color: '#f6ead2', cursor: 'pointer' }}
+      title={ui().earthTown.enterTip}
+      onClick={() => openEarthTown('street')}
+    >
+      {ui().earthTown.enter}
+    </button>
+  )
+}
+
 export function LazyScenes() {
   usePrefetch()
   useIssSample()
+  useEarthSample()
+  useEarthReturn()
+  const earth = useEarthTown((s) => s.phase !== 'none')
   const landing = useLanding((l) => l.phase !== 'idle') || labEnabled()
   const eva = useEva((e) => e.phase !== 'none')
   const walk = useWalk((w) => w.phase !== 'none')
@@ -101,6 +168,11 @@ export function LazyScenes() {
         <Suspense fallback={null}>{shuttle && <ShuttleView />}</Suspense>
       </SceneBoundary>
       <ShuttleEntry />
+      {/* 地球の町（試しの URL ?earth=sample のときだけ） */}
+      <SceneBoundary name="earth" onBack={() => useEarthTown.setState({ phase: 'none' })}>
+        <Suspense fallback={null}>{earth && <EarthTownView />}</Suspense>
+      </SceneBoundary>
+      <EarthEntry />
     </>
   )
 }
