@@ -313,6 +313,22 @@ async function shuttlePadScene(page, name) {
   await page.waitForFunction(() => window.__sv.shuttle.state.getState().phase === 'cabin', null, { timeout: 240000 })
 }
 
+/** 地球の町：着いて人が読み込まれ、アポロ17号の展示の前で説明のカードが開く */
+async function earthScene(page, name) {
+  await page.evaluate(() => window.__sv.store.getState().updateSettings({ quality: 'low' }))
+  await page.waitForFunction(() => window.__sv.earth.state.getState().phase === 'town', null, { timeout: 120000 })
+  await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
+  await sleep(3000)
+  await page.evaluate(() => window.__sv.earth.tp(0, -33.5, 0))
+  await page.waitForFunction(() => window.__sv.earth.state.getState().near === 'apollo17', null, { timeout: 30000 })
+  await visibleButton(page, '.earth-use')
+  await page.click('.earth-use')
+  await page.waitForSelector('.earth-card', { timeout: 10000 })
+  await sleep(1500)
+  await page.click('.earth-card-buttons button:not(.go)')
+  void name
+}
+
 const SCENARIOS = {
   // 起動して、操縦席から見る
   flight: { ctx: desktop, hash: '#debug' },
@@ -911,6 +927,9 @@ const SCENARIOS = {
   // シャトルの発射台と打ち上げ
   'shuttle-pad': { ctx: desktop, hash: '#debug', run: (page) => shuttlePadScene(page, 'shuttle-pad') },
   'shuttle-pad-phone': { ctx: phone, hash: '#debug', run: (page) => shuttlePadScene(page, 'shuttle-pad-phone') },
+  // 地球の町（?earth=sample の見本）：通りに立ち、博物館の中の展示の前で「見る」が出る
+  earth: { ctx: desktop, hash: '#debug&earth=sample', run: (page) => earthScene(page, 'earth') },
+  'earth-phone': { ctx: phone, hash: '#debug&earth=sample', run: (page) => earthScene(page, 'earth-phone') },
   walk: {
     ctx: desktop,
     hash: '#debug&sf',

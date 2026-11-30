@@ -1,4 +1,5 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
+import { earthInput, earthTrip, leaveEarthTown, openEarthTown, startExhibit, useEarthTown } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -146,6 +147,18 @@ const sv = {
     },
     end: endWalk,
     inside: () => colonyWalk.inside?.id ?? null,
+  },
+  // 地球の町（?earth=sample）。open('museum')、tp(x, z, yaw, pitch, dist) でその場所へ、exhibit('iss') で展示の出来事へ
+  earth: {
+    state: useEarthTown,
+    open: openEarthTown,
+    leave: leaveEarthTown,
+    exhibit: startExhibit,
+    trip: earthTrip,
+    input: earthInput,
+    tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist)),
+    where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),
+    scene: () => import('./components/earth/EarthActors').then((m) => m.earthCtl.scene),
   },
   // 宇宙ステーション（ISS）の見本（?iss=sample）。open() で実験棟に入る
   iss: { state: useIss, open: openIss, close: closeIss, play: playSpot, input: issInput, debug: issDebug, tex: issTexList, texMemory: issTexMemory, goto: issGoto, loaded: issLoaded, film: issFilm,

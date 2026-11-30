@@ -1,0 +1,218 @@
+import type { ExhibitId } from '../../state/earthTown'
+
+// 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
+// 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
+// 遠くの北東に発射台（LAUNCH_PAD）。
+
+/** y0：下の端（入口の上の壁など。ないときは地面から） */
+export type Box = { x0: number; x1: number; z0: number; z1: number; h: number; y0?: number }
+export type Circle = { x: number; z: number; r: number }
+
+export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
+export const WALK_W = 4
+/** 歩ける範囲 */
+export const BOUNDS = { x0: -150, x1: 150, z0: -62, z1: 52 }
+
+/** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
+export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
+export const MUSEUM_IN = { x0: MUSEUM.x0 + MUSEUM.wall, x1: MUSEUM.x1 - MUSEUM.wall, z0: MUSEUM.z0 + MUSEUM.wall, z1: MUSEUM.z1 - MUSEUM.wall }
+export const insideMuseum = (x: number, z: number) => x > MUSEUM_IN.x0 && x < MUSEUM_IN.x1 && z > MUSEUM_IN.z0 && z < MUSEUM_IN.z1
+/** 柱廊の柱（入口の前） */
+export const COLUMNS: Circle[] = [-15, -9, -3.6, 3.6, 9, 15].map((x) => ({ x, z: MUSEUM.z1 + MUSEUM.porch - 0.6, r: 0.55 }))
+
+/** 展示：台の中心・半径・向き（見る人の側を向く角度）。近づく範囲は台のふちから約 2 m */
+export const EXHIBIT_AT: Record<ExhibitId, { x: number; z: number; r: number; yaw: number }> = {
+  apollo17: { x: 0, z: -40, r: 3.2, yaw: 0 },
+  shuttle: { x: -14, z: -28, r: 3.4, yaw: Math.PI / 2 },
+  iss: { x: 14, z: -28, r: 3.4, yaw: -Math.PI / 2 },
+}
+/** 案内役（入口のすぐ中、入ってくる人のほうを向く） */
+export const GUIDE = { x: -4.5, z: -15, yaw: 0.35 }
+
+/** はじめの場所と向き（yaw 0 = 北を向く） */
+export const START = {
+  street: { x: 0, z: 34, yaw: 0 },
+  museum: { x: 0, z: -12, yaw: 0 },
+}
+/** 展示から帰ってきたとき立つ所：展示の前（入口の側）で、展示のほうを向く */
+export function startAt(ex: ExhibitId) {
+  const e = EXHIBIT_AT[ex]
+  const d = e.r + 2.2
+  const x = e.x + Math.sin(e.yaw) * d
+  const z = e.z + Math.cos(e.yaw) * d
+  return { x, z, yaw: e.yaw }
+}
+
+/** 遠くの発射台（北東、約 1.6 km） */
+export const LAUNCH_PAD = { x: 950, z: -1300 }
+
+// ---- 家 -----------------------------------------------------------------------------------
+
+export type House = { x: number; z: number; w: number; d: number; h: number; yaw: number; wall: number; roof: number; seed: number }
+
+const WALLS = [0xf3e6cf, 0xe8d3b9, 0xdfe6e9, 0xf2d7c9, 0xd8e2cc, 0xf6efe2, 0xe3d6e8, 0xcfdde6]
+const ROOFS = [0x8a4b3a, 0x5d6a78, 0x6f4e37, 0x9a5f45, 0x4e5a52, 0x7a3e36]
+
+function rand(seed: number) {
+  let s = seed
+  return () => {
+    s = (s * 16807) % 2147483647
+    return (s - 1) / 2147483646
+  }
+}
+
+let cached: House[] | null = null
+/** 通りの両側の家（博物館と広場のところはあけ、間に小道） */
+export function houses(): House[] {
+  if (cached) return cached
+  const r = rand(4242)
+  const out: House[] = []
+  for (const side of [-1, 1] as const) {
+    let x = 32
+    while (x < 150) {
+      for (const sx of [-1, 1] as const) {
+        const w = 8 + r() * 3.5
+        const d = 8 + r() * 3
+        const front = side < 0 ? ROAD.z - ROAD.half - WALK_W - 5 : ROAD.z + ROAD.half + WALK_W + 5
+        out.push({
+          x: sx * (x + w / 2),
+          z: front + (side * d) / 2,
+          w,
+          d,
+          h: 5.2 + r() * 2.6,
+          yaw: side < 0 ? 0 : Math.PI,
+          wall: WALLS[Math.floor(r() * WALLS.length)],
+          roof: ROOFS[Math.floor(r() * ROOFS.length)],
+          seed: r(),
+        })
+      }
+      x += 14 + r() * 3
+    }
+  }
+  return (cached = out)
+}
+
+/** 木（歩道のそば・広場）。r は幹の当たりの半径 */
+export function trees(): (Circle & { s: number })[] {
+  const r = rand(99)
+  const out: (Circle & { s: number })[] = []
+  for (let x = -146; x <= 146; x += 12) {
+    if (Math.abs(x) < 28) continue
+    out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
+    out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.35, s: 0.85 + r() * 0.4 })
+  }
+  // 博物館の向かいの広場
+  for (const [x, z] of [
+    [-20, 30],
+    [-12, 40],
+    [16, 31],
+    [21, 42],
+    [-22, 46],
+    [8, 46],
+  ])
+    out.push({ x, z, r: 0.4, s: 1.1 + r() * 0.4 })
+  return out
+}
+
+/** ベンチ（広場） */
+export const BENCHES = [
+  { x: -8, z: 30, yaw: Math.PI },
+  { x: 8, z: 30, yaw: Math.PI },
+]
+
+// ---- 当たり ---------------------------------------------------------------------------------
+
+let boxes: Box[] | null = null
+/** 当たる箱（家・博物館の壁） */
+export function walls(): Box[] {
+  if (boxes) return boxes
+  const m = MUSEUM
+  const t = m.wall
+  const out: Box[] = [
+    // 前の壁（入口をあける）
+    { x0: m.x0, x1: -m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h },
+    { x0: m.door / 2, x1: m.x1, z0: m.z1 - t, z1: m.z1, h: m.h },
+    // 横・後ろ
+    { x0: m.x0, x1: m.x0 + t, z0: m.z0, z1: m.z1, h: m.h },
+    { x0: m.x1 - t, x1: m.x1, z0: m.z0, z1: m.z1, h: m.h },
+    { x0: m.x0, x1: m.x1, z0: m.z0, z1: m.z0 + t, h: m.h },
+    // 入口の上（カメラが抜けないように）
+    { x0: -m.door / 2, x1: m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h, y0: 5.2 },
+  ]
+  for (const h of houses()) out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0: h.z - h.d / 2, z1: h.z + h.d / 2, h: h.h + 3 })
+  return (boxes = out)
+}
+
+let circles: Circle[] | null = null
+export function posts(): Circle[] {
+  if (circles) return circles
+  const out: Circle[] = [...COLUMNS, ...trees()]
+  for (const e of Object.values(EXHIBIT_AT)) out.push({ x: e.x, z: e.z, r: e.r })
+  out.push({ x: GUIDE.x, z: GUIDE.z, r: 0.35 })
+  for (const b of BENCHES) out.push({ x: b.x, z: b.z, r: 0.9 })
+  return (circles = out)
+}
+
+/** 人（半径 rad）を、箱・柱・範囲の外へ押し出す */
+export function pushOut(p: { x: number; z: number }, rad: number) {
+  for (const b of walls()) {
+    if (b.y0 !== undefined) continue
+    if (p.x < b.x0 - rad || p.x > b.x1 + rad || p.z < b.z0 - rad || p.z > b.z1 + rad) continue
+    const cx = Math.max(b.x0, Math.min(b.x1, p.x))
+    const cz = Math.max(b.z0, Math.min(b.z1, p.z))
+    let dx = p.x - cx
+    let dz = p.z - cz
+    let d = Math.hypot(dx, dz)
+    if (d < 1e-6) {
+      // 箱の中：いちばん近い辺から外へ
+      const opts = [
+        [p.x - b.x0, -1, 0],
+        [b.x1 - p.x, 1, 0],
+        [p.z - b.z0, 0, -1],
+        [b.z1 - p.z, 0, 1],
+      ].sort((a, c) => a[0] - c[0])[0]
+      dx = opts[1]
+      dz = opts[2]
+      d = 0
+      p.x += dx * (opts[0] + rad)
+      p.z += dz * (opts[0] + rad)
+      continue
+    }
+    if (d < rad) {
+      p.x = cx + (dx / d) * rad
+      p.z = cz + (dz / d) * rad
+    }
+  }
+  for (const c of posts()) {
+    const dx = p.x - c.x
+    const dz = p.z - c.z
+    const d = Math.hypot(dx, dz)
+    const R = c.r + rad
+    if (d < R && d > 1e-6) {
+      p.x = c.x + (dx / d) * R
+      p.z = c.z + (dz / d) * R
+    }
+  }
+  p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x))
+  p.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, p.z))
+}
+
+/** カメラの点が壁の中か（高さも見る） */
+export function solidAt(x: number, y: number, z: number) {
+  for (const b of walls()) {
+    const y0 = b.y0 ?? 0
+    if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > y0 && y < b.h) return true
+  }
+  // 博物館の屋根
+  if (x > MUSEUM.x0 && x < MUSEUM.x1 && z > MUSEUM.z0 && z < MUSEUM.z1 && y > MUSEUM.h - 0.3 && y < MUSEUM.h + 3) return true
+  return false
+}
+
+/** 町の人が歩く道（歩道を行ったり来たり） */
+export const STROLLS = [
+  { z: ROAD.z - ROAD.half - 1.6, x0: -120, x1: -30 },
+  { z: ROAD.z + ROAD.half + 1.6, x0: 30, x1: 130 },
+  { z: ROAD.z - ROAD.half - 2.6, x0: 34, x1: 110 },
+  { z: ROAD.z + ROAD.half + 2.4, x0: -110, x1: -32 },
+  { z: ROAD.z - ROAD.half - 1.4, x0: -26, x1: 26 },
+]

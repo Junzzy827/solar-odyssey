@@ -51,6 +51,7 @@ import { jumpJa } from './jump.ja'
 import { suitWalkJa } from './suitWalk.ja'
 import { waterCupJa } from './waterCup.ja'
 import { shuttleJa } from './shuttle.ja'
+import { earthTownJa } from './earthTown.ja'
 import { sunriseJa } from './sunrise.ja'
 import { crewRoverJa } from './crewRover.ja'
 import { apolloEvaJa } from './apolloEva.ja'
@@ -228,6 +229,7 @@ export const ja = {
   suitWalk: suitWalkJa,
   waterCup: waterCupJa,
   shuttle: shuttleJa,
+  earthTown: earthTownJa,
   sunrise: sunriseJa,
   crewRover: crewRoverJa,
   apolloEva: apolloEvaJa,

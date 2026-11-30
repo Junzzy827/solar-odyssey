@@ -1,0 +1,66 @@
+/* 地球の町：案内役との話・展示のカード（下のまん中）。ほかは歩く場面（walk.css）と同じ */
+.earth-talk,
+.earth-card {
+  position: absolute;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  width: min(560px, 92vw);
+  padding: 14px 18px 12px;
+  border-radius: 16px;
+  background: rgba(14, 20, 32, 0.86);
+  border: 1px solid rgba(255, 214, 150, 0.45);
+  color: #f1ead8;
+  line-height: 1.6;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+.earth-talk b,
+.earth-card b {
+  display: block;
+  color: #ffd896;
+  font-size: 15px;
+}
+
+.earth-card b {
+  font-size: 19px;
+}
+
+.earth-card small {
+  display: block;
+  margin-bottom: 6px;
+  color: #c6b89c;
+}
+
+.earth-talk p,
+.earth-card p {
+  margin: 4px 0;
+  font-size: 15px;
+}
+
+.earth-talk button {
+  float: right;
+  margin-top: 4px;
+}
+
+.earth-card-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.earth-card-buttons .go {
+  background: #ffcf7a;
+  color: #2a1c08;
+  font-weight: 700;
+}
+
+body.touch .earth-talk,
+body.touch .earth-card {
+  bottom: calc(env(safe-area-inset-bottom) + 104px);
+}
+
+body.touch .earth-talk p,
+body.touch .earth-card p {
+  font-size: 14px;
+}
