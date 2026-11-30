@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { PHOTO_LOOK } from './EarthPhotoSky'
 import * as THREE from 'three'
 import { useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
@@ -319,7 +320,8 @@ function Clouds() {
     return out
   }, [])
   const night = useEarthTown((s) => s.night)
-  if (night) return null
+  // 写真の空には本物の雲が写っているので、板の雲は出さない
+  if (night || PHOTO_LOOK) return null
   return (
     <group>
       {puffs.map((c, i) => (

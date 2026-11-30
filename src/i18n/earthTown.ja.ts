@@ -160,6 +160,7 @@ export const earthTownJa = {
     town: 'CORAL POINT',
     townSub: 'FLORIDA · SPACE COAST',
     street: 'OCEAN AVE',
+    lifeguard: 'LIFEGUARD',
     beach: 'BEACH →',
   },
   guide: {

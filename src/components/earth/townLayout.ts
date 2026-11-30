@@ -58,6 +58,43 @@ export function startAt(ex: ExhibitId) {
 
 /** 南の海辺（フロリダの海岸）：砂浜の始まり、波打ちぎわ。広場の南から歩いて行ける */
 export const BEACH = { sand: 56, water: 96 }
+/**
+ * 砂丘（フロリダの浜の、町と砂浜のあいだの低い砂の丘。シーオーツなどの草が生える）。
+ * z0〜z1 の帯で、高さ h。海側は急、陸側はゆるやか
+ */
+export const DUNE = { z0: 59, z1: 73, h: 1.3 }
+/** 砂丘を越える木道（ビーチへの入口）の x。木道は砂丘の上を高さ deck でわたる */
+export const WALKOVERS = [0, -74, 82]
+export const WALKOVER = { half: 0.9, deck: 1.75, ramp: 3 }
+/** ライフガードの小屋（砂浜の上） */
+export const LIFEGUARDS = [
+  { x: 14, z: 80, yaw: 0.15, color: '#5fc6c0' },
+  { x: -58, z: 81, yaw: -0.1, color: '#f2a65a' },
+  { x: 96, z: 80, yaw: 0.05, color: '#f07c8a' },
+]
+
+/** 砂丘の高さ（その場所の砂の上面、m） */
+export function duneH(x: number, z: number) {
+  const t = (z - DUNE.z0) / (DUNE.z1 - DUNE.z0)
+  if (t <= 0 || t >= 1) return 0
+  const k = t < 0.62 ? t / 0.62 : (1 - t) / 0.38
+  const p = k * k * (3 - 2 * k)
+  const wave = 0.72 + 0.2 * Math.sin(x * 0.071) + 0.12 * Math.sin(x * 0.23 + 1.3) + 0.06 * Math.sin(x * 0.61 + 0.4)
+  return DUNE.h * p * wave
+}
+
+/** 木道の床の高さ（木道の上でなければ null） */
+export function walkoverH(x: number, z: number) {
+  const a = DUNE.z0 - WALKOVER.ramp
+  const b = DUNE.z1 + WALKOVER.ramp
+  if (z < a || z > b) return null
+  for (const wx of WALKOVERS) {
+    if (Math.abs(x - wx) > WALKOVER.half) continue
+    const up = Math.min(1, (z - a) / WALKOVER.ramp, (b - z) / WALKOVER.ramp)
+    return 0.08 + (WALKOVER.deck - 0.08) * up
+  }
+  return null
+}
 /** 町の入口の看板（はじめの場所から右前に見える） */
 export const WELCOME = { x: 8.5, z: 25.5, yaw: -0.35 }
 
@@ -150,7 +187,13 @@ export function trees(): (Circle & { s: number; palm?: boolean })[] {
     out.push({ x: x + 6 + (r() - 0.5) * 2, z: ROAD.z + ROAD.half + WALK_W - 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
   }
   // 海辺のヤシ（砂浜のはじに、むれて）
-  for (let x = -140; x <= 150; x += 9 + r() * 10) out.push({ x, z: BEACH.sand + 2 + r() * 9, r: 0.3, s: 0.9 + r() * 0.5, palm: true })
+  // （砂丘の陸側のふもと。木道の入口はあける）
+  for (let x = -140; x <= 150; x += 9 + r() * 10) {
+    const z = BEACH.sand - 1 + r() * 3
+    const s = 0.9 + r() * 0.5
+    if (WALKOVERS.some((w) => Math.abs(w - x) < 3.5)) continue
+    out.push({ x, z, r: 0.3, s, palm: true })
+  }
   // 博物館の向かいの広場
   for (const [x, z] of [
     [-20, 30],
@@ -223,6 +266,7 @@ export function posts(): Circle[] {
   out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })
   out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
   out.push({ x: ASTRO.x, z: ASTRO.z, r: 0.35 })
+  for (const g of LIFEGUARDS) out.push({ x: g.x, z: g.z, r: 1.7 })
   out.push({ x: TERRACE.x - 7.4, z: TERRACE.z + 3.4, r: 0.2 })
   return (circles = out)
 }
@@ -243,7 +287,11 @@ export function groundAt(x: number, z: number) {
   if (Math.abs(x) < 26 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
   if (x > ROAD.x1 - 6 && Math.abs(z - ROAD.z) < 4.5) return 0.045 + SOLE
   if (Math.abs(z - ROAD.z) <= ROAD.half) return 0.03 + SOLE
-  if (z > BEACH.sand) return 0.03 + SOLE
+  if (z > BEACH.sand) {
+    const w = walkoverH(x, z)
+    if (w !== null) return w + SOLE
+    return 0.03 + duneH(x, z) + SOLE
+  }
   // 芝生
   return SOLE
 }

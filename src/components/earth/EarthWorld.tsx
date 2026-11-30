@@ -12,7 +12,9 @@ import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
 import { NightSky, Observatory } from './EarthObservatory'
+import { PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky } from './EarthPhotoSky'
 import { Coast, Palms, WelcomeSign } from './EarthCoast'
+import { FloridaBeach } from './EarthDunes'
 
 // 地球の町の動かない物：空・地面・通り・家・木・宇宙の博物館（中の展示）と、遠くの発射台のロケット。
 
@@ -502,7 +504,9 @@ export function EarthWorld() {
   const night = useEarthTown((s) => s.night)
   useEffect(() => {
     const was = scene.fog
-    scene.fog = new THREE.Fog(night ? '#0b1226' : '#cfe1ee', 260, 3200)
+    // 写真の空：かすみは地平線の空の色に合わせる（遠くの物が空に溶けるように）
+    const photo = PHOTO_LOOK && !night
+    scene.fog = photo ? new THREE.Fog(PHOTO_FOG, 320, 4200) : new THREE.Fog(night ? '#0b1226' : '#cfe1ee', 260, 3200)
     scene.background = new THREE.Color(night ? '#070c1c' : '#a9c6e2')
     return () => {
       scene.fog = was
@@ -515,17 +519,18 @@ export function EarthWorld() {
     if (!s) return
     const c = camera.position
     target.position.set(c.x, 0, c.z)
-    s.position.copy(SUN_DIR).multiplyScalar(120).add(target.position)
+    s.position.copy(PHOTO_LOOK ? PHOTO_SUN : SUN_DIR).multiplyScalar(120).add(target.position)
     s.target = target
     target.updateMatrixWorld()
   })
   return (
     <>
-      {night ? <NightSky /> : <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={2.6} rayleigh={1.6} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />}
-      <hemisphereLight args={night ? ['#7f93c8', '#232a3a', 0.55] : ['#dfeaf6', '#7d7462', 1.1]} />
+      {night ? <NightSky /> : PHOTO_LOOK ? <PhotoSky /> : <Sky sunPosition={SUN_DIR.clone().multiplyScalar(1000).toArray()} turbidity={2.6} rayleigh={1.6} mieCoefficient={0.004} mieDirectionalG={0.8} distance={4000} />}
+      {/* 写真の空のときは、空の光は環境マップから来るので半球ライトは使わない */}
+      {(night || !PHOTO_LOOK) && <hemisphereLight args={night ? ['#7f93c8', '#232a3a', 0.55] : ['#dfeaf6', '#7d7462', 1.1]} />}
       <directionalLight
         ref={sun}
-        intensity={night ? 0.55 : 2.4}
+        intensity={night ? 0.55 : PHOTO_LOOK ? PHOTO_SUN_INTENSITY : 2.4}
         color={night ? '#a9bcff' : '#fff3e0'}
         castShadow
         shadow-mapSize={small ? [1024, 1024] : [2048, 2048]}
@@ -543,6 +548,7 @@ export function EarthWorld() {
       <EarthDecor />
       <Observatory />
       <Coast />
+      <FloridaBeach />
       <Palms />
       <WelcomeSign />
       <Houses />
