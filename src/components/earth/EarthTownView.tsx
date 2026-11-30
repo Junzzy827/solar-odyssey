@@ -290,7 +290,7 @@ function CaseBanner() {
   const t = ui().earthTown.case
   const n = stampCount(stamps)
   return (
-    <div className="earth-rocket">
+    <div className="earth-rocket case">
       <b>{t.title}</b>
       <strong>{n ? t.have.replace('{n}', String(n)) : t.none}</strong>
       <small>{EXHIBITS.map((id) => `${stamps[id] ? '✓' : '・'} ${t.item[id]}`).join('　')}</small>

@@ -349,8 +349,11 @@ async function earthScene(page, name) {
   await page.waitForFunction(() => window.__sv.earth.state.getState().caseSeen === 1, null, { timeout: 30000 })
   // ロケットの庭：サターンV の足もとで、大きさくらべが出る
   await page.evaluate(() => window.__sv.earth.tp(28, -92, 0, -0.9, 4))
-  await page.waitForSelector('.earth-rocket', { timeout: 30000 })
-  if (!(await page.evaluate(() => window.__sv.earth.state.getState().garden))) throw new Error(`${name}: garden not reached`)
+  // （展示ケースの札も同じ形なので、庭に着いたことと、ロケットの札の両方を待つ）
+  await page.waitForFunction(() => window.__sv.earth.state.getState().garden, null, { timeout: 30000 }).catch(() => {
+    throw new Error(`${name}: garden not reached`)
+  })
+  await page.waitForSelector('.earth-rocket:not(.case)', { timeout: 30000 })
   // キックボードに乗る
   await page.evaluate(() => (window.__sv.earth.input.ride = true))
   await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 })
