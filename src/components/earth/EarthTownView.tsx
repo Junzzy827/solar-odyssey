@@ -5,9 +5,11 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, bindEarthKeys, closeCards, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openTalk, startExhibit, useEarthTown } from '../../state/earthTown'
+import { EARTH_FADE, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openTalk, startExhibit, toggleRide, useEarthTown } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
-import { EarthActors, talkLines } from './EarthActors'
+import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
+import { launch } from './earthLaunch'
+import { GARDEN, ROCKETS, inGarden } from './townLayout'
 import '../walk/WalkView.css'
 import './earthTown.css'
 
@@ -83,12 +85,13 @@ function TimedNote({ at, secs, text }: { at: number; secs: number; text: string 
 /** 案内役との話（下のカード。押すと次へ） */
 function TalkCard() {
   const talk = useEarthTown((s) => s.talk)
+  const who = useEarthTown((s) => s.who)
   if (talk === null) return null
   const lines = talkLines()
   const last = talk + 1 >= lines.length
   return (
     <div className="earth-talk" onPointerDown={(e) => e.stopPropagation()}>
-      <b>{ui().earthTown.guide.name}</b>
+      <b>{who === 'kid' ? ui().earthTown.kid.name : ui().earthTown.guide.name}</b>
       <p>{lines[talk]}</p>
       <button onClick={() => nextTalk(lines.length)}>
         {last ? ui().earthTown.guide.done : ui().earthTown.guide.next}
@@ -120,6 +123,97 @@ function ExhibitCard() {
   )
 }
 
+/** 主人公を選ぶ（子ども 4 人）。はじめて町に入ったときと、「主人公」ボタンから */
+function HeroPicker() {
+  const hero = useEarthTown((s) => s.hero)
+  const picking = useEarthTown((s) => s.picking)
+  if (hero !== null && !picking) return null
+  const base = import.meta.env.BASE_URL
+  return (
+    <div className="earth-hero" onPointerDown={(e) => e.stopPropagation()}>
+      <b>{ui().earthTown.hero.title}</b>
+      <div className="earth-hero-list">
+        {Array.from({ length: HERO_COUNT }, (_, i) => (
+          <button key={i} className={hero === i ? 'on' : ''} onClick={() => chooseHero(i)}>
+            <img src={`${base}earth/hero-${i}.webp`} alt="" draggable={false} />
+          </button>
+        ))}
+      </div>
+      <small>{ui().earthTown.hero.sub}</small>
+    </div>
+  )
+}
+
+/** 打ち上げの秒読み（5 から）と「点火！」「リフトオフ！」 */
+function Countdown() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 100)
+    return () => window.clearInterval(id)
+  }, [])
+  const left = launch.next - earthNow()
+  const c = ui().earthTown.count
+  if (launch.ignite < 0 && left > 0 && left <= 5)
+    return (
+      <div className="earth-count">
+        <small>{c.soon}</small>
+        <b key={Math.ceil(left)}>{Math.ceil(left)}</b>
+      </div>
+    )
+  if (launch.t >= 0 && launch.t < 6.5)
+    return (
+      <div className="earth-count">
+        <b key={launch.t < 3 ? 'i' : 'l'} className="word">
+          {launch.t < 3 ? c.ignite : c.liftoff}
+        </b>
+      </div>
+    )
+  return null
+}
+
+/** 行き先の印：ロケットの庭までの距離（着いたら消える） */
+function GoalChip() {
+  const goal = useEarthTown((s) => s.goal)
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!goal) return
+    const id = window.setInterval(() => setTick((n) => n + 1), 300)
+    return () => window.clearInterval(id)
+  }, [goal])
+  if (!goal) return null
+  const d = Math.hypot(GARDEN.gate.x - earthWalker.x, GARDEN.gate.z - earthWalker.z)
+  return (
+    <div className="earth-goal">
+      <i />
+      {ui().earthTown.goal.garden}
+      <b>{Math.round(d)} m</b>
+    </div>
+  )
+}
+
+/** ロケットの足もと：名前・高さ・自分の何倍か */
+function RocketBanner() {
+  const near = useEarthTown((s) => s.near)
+  const hero = useEarthTown((s) => s.hero)
+  const k = ROCKETS.find((r) => r.id === near)
+  if (!k) return null
+  const t = ui().earthTown.rocket[k.id]
+  const mine = HEROES[hero ?? 0].height
+  return (
+    <div className="earth-rocket">
+      <b>
+        {t.name} <em>{k.h} m</em>
+      </b>
+      <strong>{ui().earthTown.times.replace('{n}', String(Math.round(k.h / mine)))}</strong>
+      <small>
+        {t.year}
+        <br />
+        {t.fact}
+      </small>
+    </div>
+  )
+}
+
 function EarthPanel() {
   useLang()
   const inside = useEarthTown((s) => s.inside)
@@ -127,43 +221,74 @@ function EarthPanel() {
   const talk = useEarthTown((s) => s.talk)
   const card = useEarthTown((s) => s.card)
   const peopleReady = useEarthTown((s) => s.peopleReady)
-  const launchNote = useEarthTown((s) => s.launchNote)
+  const kidNote = useEarthTown((s) => s.kidNote)
+  const garden = useEarthTown((s) => s.garden)
+  const riding = useEarthTown((s) => s.riding)
+  const hero = useEarthTown((s) => s.hero)
+  const picking = useEarthTown((s) => s.picking)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
-  // 着いたときのお知らせは、通りから入ったときだけ（展示から帰ってきたときは出さない）
-  const [note, setNote] = useState(() => useEarthTown.getState().start === 'street')
+  // 庭に着いたときのお知らせ（この町にいるあいだに着いたときだけ）
+  const [gardenAt, setGardenAt] = useState(0)
+  const hadGarden = useRef(garden)
   useEffect(() => {
-    const t = window.setTimeout(() => setNote(false), 9000)
-    return () => window.clearTimeout(t)
+    if (garden && !hadGarden.current) setGardenAt(earthNow())
+    hadGarden.current = garden
+  }, [garden])
+  // 庭にいるか（場所の名前）
+  const [inG, setInG] = useState(false)
+  useEffect(() => {
+    const id = window.setInterval(() => setInG(inGarden(earthWalker.x, earthWalker.z)), 400)
+    return () => window.clearInterval(id)
   }, [])
   const stop = (e: RPointerEvent) => e.stopPropagation()
   const touch = isTouchDevice()
-  const busy = talk !== null || card !== null
+  const choosing = hero === null || picking
+  const busy = talk !== null || card !== null || choosing
+  const talkTo = near === 'guide' || near === 'kid' ? near : null
+  const rocketNear = ROCKETS.some((r) => r.id === near)
+  const exhibit = near === 'apollo17' || near === 'shuttle' || near === 'iss' ? near : null
   return (
     <div className="walk-ui earth-ui">
       <div className="walk-badge">
         <b>{ui().earthTown.town}</b>
-        {inside ? ui().earthTown.area.museum : ui().earthTown.area.street}
+        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : ui().earthTown.area.street}
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
+        <button onClick={() => useEarthTown.setState({ picking: true })}>{ui().earthTown.hero.change}</button>
         <button title={ui().earthTown.backTip} onClick={() => leaveEarthTown()}>
           {ui().earthTown.back}
         </button>
       </div>
-      {!busy && near && (
-        <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => (near === 'guide' ? openTalk() : openCard(near))}>
-          {near === 'guide' ? ui().earthTown.talk : `${ui().earthTown.look}：${ui().earthTown.exhibit[near].title}`}
+      {!busy && talkTo && (
+        <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openTalk(talkTo)}>
+          {talkTo === 'guide' ? ui().earthTown.talk : ui().earthTown.talkKid}
+          <kbd>E</kbd>
+        </button>
+      )}
+      {!busy && exhibit && (
+        <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openCard(exhibit)}>
+          {`${ui().earthTown.look}：${ui().earthTown.exhibit[exhibit].title}`}
           <kbd>E</kbd>
         </button>
       )}
       <TalkCard />
       <ExhibitCard />
-      {!peopleReady && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
-      {note && !busy && <div className="walk-note">{ui().earthTown.arrived}</div>}
-      {launchNote > 0 && !note && !busy && <TimedNote at={launchNote} secs={6} text={ui().earthTown.launchNote} />}
+      <HeroPicker />
+      {!busy && <RocketBanner />}
+      {!choosing && <Countdown />}
+      {!busy && <GoalChip />}
+      {!peopleReady && !choosing && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
+      {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
+      {gardenAt > 0 && !busy && !rocketNear && <TimedNote at={gardenAt} secs={7} text={ui().earthTown.gardenArrived} />}
       <div className="walk-hint">{touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc}</div>
       <Stick />
       <div className="walk-pad" onPointerDown={stop}>
+        {!inside && (
+          <button className={riding ? 'on' : ''} onPointerDown={() => toggleRide()}>
+            {riding ? ui().earthTown.rideOff : ui().earthTown.ride}
+          </button>
+        )}
         <button
           className={run ? 'on' : ''}
           onPointerDown={() => {

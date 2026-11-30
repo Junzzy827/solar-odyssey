@@ -21,13 +21,15 @@ const url = process.env.URL ?? 'http://127.0.0.1:5173/'
 const first = list[0]?.at ?? 'street'
 await p.goto(`${url}?earth=sample${first === "museum" ? "&at=museum" : ""}#debug`)
 await p.waitForFunction(() => window.__sv?.earth?.state.getState().phase === 'town', null, { timeout: 120000 })
+// 主人公（HERO=0〜3。HERO=pick なら選ぶ画面のまま）
+if (process.env.HERO !== 'pick') await p.evaluate((h) => window.__sv.earth.hero(h), Number(process.env.HERO ?? 0))
 await p.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
-await p.waitForTimeout(3000)
+await p.waitForTimeout(Number(process.env.SETTLE ?? 3) * 1000)
 for (const s of list) {
   if (s.tp) await p.evaluate((t) => window.__sv.earth.tp(...t), s.tp)
   if (s.js) await p.evaluate(s.js)
   await p.waitForTimeout((s.wait ?? 2.5) * 1000)
   await p.screenshot({ path: `${out}/${s.name}.png` })
-  console.log('shot', s.name, JSON.stringify(await p.evaluate(() => { const st = window.__sv.earth.state.getState(); return { near: st.near, inside: st.inside, talk: st.talk, card: st.card } })))
+  console.log('shot', s.name, JSON.stringify(await p.evaluate(() => { const st = window.__sv.earth.state.getState(); return { near: st.near, inside: st.inside, talk: st.talk, card: st.card, goal: st.goal, riding: st.riding } })))
 }
 await b.close()

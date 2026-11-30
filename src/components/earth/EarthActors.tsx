@@ -3,21 +3,40 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, earthInput, nextTalk, openCard, openTalk, useEarthTown, type EarthNear } from '../../state/earthTown'
+import { EXHIBITS, earthInput, earthNow, nextTalk, openCard, openTalk, reachGarden, useEarthTown, type EarthNear } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { EXHIBIT_AT, GUIDE, START, STROLLS, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { EXHIBIT_AT, GUIDE, KID, ROCKETS, START, STROLLS, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { launch, scheduleLaunch } from './earthLaunch'
+import { KICK_DECK, KickScooter } from './kickScooter'
+import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
 
-// 地球の町の人：自分（後ろから見るカメラ）、博物館の案内役（学芸員のリナ）、歩道を歩く町の人。
-// 自分と町の人は公園と同じ Rocketbox の人。案内役は Business_Female_02（junji さんに見せた候補 A。仮）
+// 地球の町の人：自分（後ろから見るカメラ）、近所の子、博物館の案内役（学芸員のリナ）、歩道を歩く町の人。
+// 自分は子ども 4 人から選ぶ（Rocketbox の子ども）。町の人は公園と同じ人。案内役は Business_Female_02（junji さんに見せた候補 A。仮）
+// 町に入ってすぐ、町はずれの発射台からロケットが上がる：カメラが空を追い、みんなが見上げ、近所の子が「庭に、もっと大きいのがあるよ」と教える。
+
+/** 主人公にできる子ども（public/walk/mobs/rocketbox/<file>.glb）。絵は public/earth/hero-<n>.webp */
+export const HEROES = [
+  { file: 'Female_Child_01', height: 1.36 },
+  { file: 'Male_Child_01', height: 1.38 },
+  { file: 'Female_Child_02', height: 1.3 },
+  { file: 'Male_Child_02', height: 1.3 },
+]
 
 /** 案内役の素材（public/walk/mobs/rocketbox/<file>.glb）と身長 */
 export const GUIDE_MODEL = { file: 'Business_Female_02', height: 1.66 }
 
-const WALK = 1.6
-const RUN = 4.6
+const WALK = 1.7
+const RUN = 4.8
 const JUMP = 3.6
+/** キックボードの速さ（ふつう・こぐ） */
+const KICK = 7.5
+const KICK_FAST = 11
+/** 町に入ってから、はじめの打ち上げの点火まで（秒）。5 から数える */
+const OPEN_IGNITE = 7.5
+/** 展示から帰ってきたとき、次の打ち上げまで（秒） */
+const LATER_LAUNCH = 75
 const G = 9.8
 const RAD = 0.32
 
@@ -32,63 +51,120 @@ function seeded(n: number) {
   }
 }
 
-type Stroller = { p: Person; line: (typeof STROLLS)[number]; x: number; dir: 1 | -1; speed: number; pause: number }
+type Stroller = { p: VrmPerson; line: (typeof STROLLS)[number]; x: number; dir: 1 | -1; speed: number; pause: number; yaw: number }
+
+const turnTo = (from: number, to: number, k: number) => {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from))
+  return from + d * Math.min(1, k)
+}
 
 export function EarthActors() {
   const { camera, scene } = useThree()
   const st = useMemo(
     () => ({
-      me: new Mannequin({ height: 1.72, skin: 0xd9b59a, hair: 0x3a2a20, top: 0x4a7aa8, bottom: 0x39404a, shoes: 0x2a2a2a }) as Person,
+      me: new Mannequin({ height: 1.36, skin: 0xd9b59a, hair: 0x3a2a20, top: 0x4a7aa8, bottom: 0x39404a, shoes: 0x2a2a2a }) as Person,
+      height: 1.36,
       guide: null as VrmPerson | null,
+      kid: null as VrmPerson | null,
+      kidYaw: KID.yaw,
+      kidWave: 0,
       people: [] as Stroller[],
+      scooter: null as KickScooter | null,
+      vx: 0,
+      vz: 0,
+      roll: 0,
       yaw: 0,
       body: 0,
       pitch: 0.18,
       dist: 4.4,
       vy: 0,
       air: false,
-      jumpT: 0,
       phase: 0,
+      stride: 0,
       cam: new THREE.Vector3(),
       camInit: false,
+      /** はじめの打ち上げ：自分で見回したら、カメラを空へ向けるのをやめる */
+      looked: false,
+      kidCalled: false,
+      lastCount: 99,
     }),
     [],
   )
 
-  // はじめの場所
+  // はじめの場所・人の読み込み
   useEffect(() => {
-    const s = useEarthTown.getState().start
+    const s0 = useEarthTown.getState()
+    const s = s0.start
     const at = s === 'street' ? START.street : s === 'museum' ? START.museum : startAt(s)
     earthWalker.x = at.x
     earthWalker.z = at.z
     earthWalker.h = 0
     st.yaw = st.body = at.yaw
     st.camInit = false
+    st.looked = false
+    st.kidCalled = s !== 'street'
+    startEarthSound()
+    // 通りから入ったときは、すぐ打ち上げ（主人公を選ぶ画面が出ているあいだは待つ）
+    if (s !== 'street') scheduleLaunch(LATER_LAUNCH)
+    else if (s0.hero !== null) scheduleLaunch(OPEN_IGNITE, true)
+    else scheduleLaunch(Infinity, true)
     let dead = false
+    const base = import.meta.env.BASE_URL
+    let motions: MotionData | null = null
+    let loadedHero = -1
+    const loadHero = async (hero: number) => {
+      if (hero === loadedHero) return
+      loadedHero = hero
+      await prepareVrmPeople()
+      motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
+      const { loadRocketboxPeople } = await import('../walk/trialPeople')
+      const pick = [HEROES[hero], HEROES[(hero + 2) % HEROES.length]]
+      const [me, kid] = await loadRocketboxPeople(
+        base,
+        motions,
+        pick.map((h) => ({ ...h, age: 'child' as const })),
+      )
+      if (dead || loadedHero !== hero) return
+      const old = st.me
+      st.me = new VrmPerson(me, seeded(77), 1, true)
+      st.height = pick[0].height
+      old.group.removeFromParent()
+      old.dispose()
+      st.scooter?.dispose()
+      st.scooter = null
+      st.kid?.dispose()
+      st.kid = new VrmPerson(kid, seeded(31))
+      st.kid.group.position.set(KID.x, 0, KID.z)
+      st.kid.group.rotation.y = st.kidYaw
+    }
+    const offHero = useEarthTown.subscribe((n, p) => {
+      if (n.hero === null || n.hero === p.hero) return
+      void loadHero(n.hero).catch((e) => console.error('[earth] hero', e))
+      // はじめて選んだ：ここから打ち上げの秒読み
+      if (p.hero === null && launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
+    })
     ;(async () => {
       try {
         const models = await prepareVrmPeople()
         if (dead || !models.length) return
-        const old = st.me
-        st.me = new VrmPerson(models[0], seeded(77), 1, true)
-        old.group.removeFromParent()
-        old.dispose()
         // 町の人：歩道を行ったり来たり（スマホは少なめ）
-        const n = Math.min(lowMemory() ? 3 : STROLLS.length, models.length - 1)
+        const n = lowMemory() ? 3 : STROLLS.length
         const r = seeded(5)
         for (let i = 0; i < n; i++) {
-          const model = models[1 + ((i * 3) % (models.length - 1))] as VrmModel
+          const model = models[(i * 3 + 1) % models.length] as VrmModel
           const line = STROLLS[i]
-          st.people.push({ p: new VrmPerson(model, seeded(100 + i)), line, x: line.x0 + r() * (line.x1 - line.x0), dir: r() < 0.5 ? 1 : -1, speed: 1.1 + r() * 0.4, pause: 0 })
+          const dir = r() < 0.5 ? 1 : -1
+          st.people.push({ p: new VrmPerson(model, seeded(100 + i)), line, x: line.x0 + r() * (line.x1 - line.x0), dir, speed: 1.1 + r() * 0.4, pause: 0, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2 })
         }
         // 案内役
-        const base = import.meta.env.BASE_URL
-        const motions = (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
+        motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
         const [g] = await (await import('../walk/trialPeople')).loadRocketboxPeople(base, motions, [GUIDE_MODEL])
         if (dead) return
         st.guide = new VrmPerson(g, seeded(9))
         st.guide.group.position.set(GUIDE.x, 0, GUIDE.z)
         st.guide.group.rotation.y = GUIDE.yaw
+        const hero = useEarthTown.getState().hero
+        if (hero !== null) await loadHero(hero)
       } catch (e) {
         console.error('[earth] people', e)
       } finally {
@@ -97,21 +173,44 @@ export function EarthActors() {
     })()
     return () => {
       dead = true
+      offHero()
+      stopEarthSound()
+      scheduleLaunch(Infinity)
       st.me.dispose()
       st.guide?.dispose()
+      st.kid?.dispose()
+      st.scooter?.dispose()
       for (const s of st.people) s.p.dispose()
       st.people = []
-      st.guide = null
+      st.guide = st.kid = null
+      st.scooter = null
     }
   }, [st])
 
-  const tmp = useMemo(() => ({ head: new THREE.Vector3(), want: new THREE.Vector3(), dir: new THREE.Vector3(), p: { x: 0, z: 0 } }), [])
+  const tmp = useMemo(
+    () => ({
+      head: new THREE.Vector3(),
+      want: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      look: new THREE.Vector3(),
+      p: { x: 0, z: 0 },
+      gripL: new THREE.Vector3(),
+      gripR: new THREE.Vector3(),
+      footL: new THREE.Vector3(),
+      footR: new THREE.Vector3(),
+      toeL: new THREE.Vector3(),
+      toeR: new THREE.Vector3(),
+      q: new THREE.Quaternion(),
+    }),
+    [],
+  )
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
-    for (const g of [st.me.group, st.guide?.group, ...st.people.map((s) => s.p.group)]) if (g && !g.parent) scene.add(g)
+    for (const g of [st.me.group, st.guide?.group, st.kid?.group, st.scooter?.group, ...st.people.map((s) => s.p.group)]) if (g && !g.parent) scene.add(g)
     earthCtl.scene = scene
     const w = useEarthTown.getState()
+    const now = earthNow()
     if (earthCtl.tp) {
       const t = earthCtl.tp
       earthWalker.x = t.x
@@ -120,20 +219,58 @@ export function EarthActors() {
       if (t.pitch !== undefined) st.pitch = t.pitch
       if (t.dist !== undefined) st.dist = t.dist
       st.camInit = false
+      st.looked = true
+      st.vx = st.vz = 0
       earthCtl.tp = null
     }
-    const talking = w.talk !== null || w.card !== null
+    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking
+    const inside = insideMuseum(earthWalker.x, earthWalker.z)
 
     // ---- 向き ----
+    if (earthInput.lookX || earthInput.lookY) st.looked = true
     st.yaw -= earthInput.lookX
-    st.pitch = THREE.MathUtils.clamp(st.pitch + earthInput.lookY, -0.5, 1.0)
+    st.pitch = THREE.MathUtils.clamp(st.pitch + earthInput.lookY, -1.35, 1.0)
     earthInput.lookX = earthInput.lookY = 0
     if (earthInput.zoom) {
       st.dist = THREE.MathUtils.clamp(st.dist * (1 + earthInput.zoom * 0.12), 1.8, 10)
       earthInput.zoom = 0
     }
+    // はじめの打ち上げ：秒読みの終わりから、カメラが発射台のほうを向き、上がるロケットを追う（自分で見回したら、やめる）
+    const watching = launch.t >= 0 && launch.t < 42
+    const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < 26))
+    if (openingCam) {
+      const dx = launch.pos.x - earthWalker.x
+      const dz = launch.pos.z - earthWalker.z
+      const elev = Math.atan2(launch.pos.y - 1.2, Math.hypot(dx, dz))
+      st.yaw = turnTo(st.yaw, Math.atan2(-dx, -dz), dt * 1.6)
+      st.pitch += (THREE.MathUtils.clamp(-elev * 0.9 + 0.02, -1.2, 0.2) - st.pitch) * Math.min(1, dt * 1.6)
+    }
+    // 秒読みの音と、上がった数
+    if (launch.ignite < 0 && launch.next - now < 5 && launch.next - now > 0) {
+      const n = Math.ceil(launch.next - now)
+      if (n !== st.lastCount) {
+        st.lastCount = n
+        tick(false)
+      }
+    } else if (launch.t >= 0 && st.lastCount !== 0) {
+      st.lastCount = 0
+      tick(true)
+    } else if (launch.t < 0 && launch.next - now >= 5) st.lastCount = 99
 
-    // ---- 歩く ----
+    // ---- 乗る・降りる ----
+    if (earthInput.ride) {
+      earthInput.ride = false
+      if (!talking && !inside && st.me instanceof VrmPerson) useEarthTown.setState({ riding: !w.riding })
+    }
+    let riding = w.riding && st.me instanceof VrmPerson
+    if (riding && inside) {
+      useEarthTown.setState({ riding: false })
+      riding = false
+    }
+    if (riding && !st.scooter) st.scooter = new KickScooter(st.height)
+    if (st.scooter) st.scooter.group.visible = riding
+
+    // ---- 歩く・走る・キックボード ----
     let f = earthInput.fwd - earthInput.stickY
     let r = earthInput.right + earthInput.stickX
     if (talking) f = r = 0
@@ -143,51 +280,96 @@ export function EarthActors() {
       r /= l
     }
     const run = earthInput.shift || earthInput.run
-    const sp = (run ? RUN : WALK) * Math.min(1, Math.hypot(f, r))
+    const top = riding ? (run ? KICK_FAST : KICK) : run ? RUN : WALK
+    const sp = top * Math.min(1, Math.hypot(f, r))
     const sy = Math.sin(st.yaw)
     const cy = Math.cos(st.yaw)
     // 前 = カメラの向き（-z を yaw だけ回した向き）
-    const vx = (-sy * f + cy * r) * sp
-    const vz = (-cy * f - sy * r) * sp
-    tmp.p.x = earthWalker.x + vx * dt
-    tmp.p.z = earthWalker.z + vz * dt
+    const wx = (-sy * f + cy * r) * sp
+    const wz = (-cy * f - sy * r) * sp
+    // キックボードは、すぐには止まらない・曲がらない
+    const k = riding ? Math.min(1, dt * (sp > 0.1 ? 2.6 : 1.1)) : 1
+    st.vx += (wx - st.vx) * k
+    st.vz += (wz - st.vz) * k
+    tmp.p.x = earthWalker.x + st.vx * dt
+    tmp.p.z = earthWalker.z + st.vz * dt
     pushOut(tmp.p, RAD)
-    earthWalker.speed = Math.hypot(tmp.p.x - earthWalker.x, tmp.p.z - earthWalker.z) / Math.max(dt, 1e-4)
+    const moved = Math.hypot(tmp.p.x - earthWalker.x, tmp.p.z - earthWalker.z)
+    earthWalker.speed = moved / Math.max(dt, 1e-4)
+    // 壁に当たったら、キックボードの勢いを消す
+    if (riding && earthWalker.speed < Math.hypot(st.vx, st.vz) * 0.5) {
+      st.vx *= 0.5
+      st.vz *= 0.5
+    }
     earthWalker.x = tmp.p.x
     earthWalker.z = tmp.p.z
-    if (sp > 0.05) {
-      const want = Math.atan2(-vx, -vz)
-      let d = want - st.body
-      d = Math.atan2(Math.sin(d), Math.cos(d))
-      st.body += d * Math.min(1, dt * 10)
-    }
+    const before = st.body
+    if (Math.hypot(st.vx, st.vz) > 0.25) st.body = turnTo(st.body, Math.atan2(-st.vx, -st.vz), dt * (riding ? 6 : 10))
+    else if (openingCam || (watching && !inside && l < 0.05 && !st.looked)) st.body = turnTo(st.body, Math.atan2(-(launch.pos.x - earthWalker.x), -(launch.pos.z - earthWalker.z)), dt * 2)
+    const turn = Math.atan2(Math.sin(st.body - before), Math.cos(st.body - before)) / Math.max(dt, 1e-4)
+    st.roll += (THREE.MathUtils.clamp(turn * 0.09, -0.3, 0.3) * Math.min(1, earthWalker.speed / 5) - st.roll) * Math.min(1, dt * 6)
     // ジャンプ
     if (earthInput.jump && !st.air && !talking) {
       st.vy = JUMP
       st.air = true
-      st.jumpT = 0
     }
     earthInput.jump = false
     if (st.air) {
       st.vy -= G * dt
       earthWalker.h += st.vy * dt
-      st.jumpT += dt
       if (earthWalker.h <= 0) {
         earthWalker.h = 0
         st.vy = 0
         st.air = false
+        footstep(inside, true)
       }
     }
-    const motion: Motion = st.air ? 'jump' : earthWalker.speed > 2.6 ? 'run' : earthWalker.speed > 0.15 ? 'walk' : 'idle'
+    let motion: Motion = st.air ? 'jump' : earthWalker.speed > 2.6 ? 'run' : earthWalker.speed > 0.15 ? 'walk' : 'idle'
     st.phase += dt * earthWalker.speed
-    st.me.group.position.set(earthWalker.x, earthWalker.h, earthWalker.z)
-    st.me.group.rotation.y = st.body
+    st.me.group.position.set(earthWalker.x, earthWalker.h + (riding ? KICK_DECK : 0), earthWalker.z)
+    st.me.group.rotation.set(0, st.body, 0)
+    if (riding && st.scooter && st.me instanceof VrmPerson) {
+      const sc = st.scooter
+      sc.group.position.set(earthWalker.x, earthWalker.h, earthWalker.z)
+      sc.group.rotation.set(0, st.body, 0)
+      sc.update(dt, earthWalker.speed, -st.roll)
+      st.me.group.rotation.z = -st.roll * 0.6
+      sc.grips(tmp.gripL, tmp.gripR)
+      st.me.grip(tmp.gripL, tmp.gripR)
+      const g = st.me.group
+      g.updateMatrixWorld(true)
+      g.getWorldQuaternion(tmp.q)
+      tmp.footL.set(-0.035, 0, -0.08).applyMatrix4(g.matrixWorld)
+      tmp.footR.set(0.035, 0, 0.14).applyMatrix4(g.matrixWorld)
+      tmp.toeL.set(-0.12, 0, -1).normalize().applyQuaternion(tmp.q)
+      tmp.toeR.set(0.45, 0, -1).normalize().applyQuaternion(tmp.q)
+      const fast = Math.min(1, earthWalker.speed / KICK_FAST)
+      st.me.stance({ feet: [tmp.footL, tmp.footR], toes: [tmp.toeL, tmp.toeR], crouch: 0.03 + fast * 0.04 + (st.air ? 0.05 : 0), lean: 0.06 + fast * 0.12 })
+      motion = 'ride'
+    } else if (st.me instanceof VrmPerson) {
+      st.me.grip(null, null)
+      st.me.stance(null)
+    }
+    // 自分も、止まっているときはロケットを見上げる
+    if (st.me instanceof VrmPerson) st.me.look(watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
     st.me.pose(motion, st.phase, dt, earthWalker.speed)
     earthWalker.yaw = st.body
+    // 足音（歩はばごと）
+    if (!riding && !st.air && earthWalker.speed > 0.3) {
+      st.stride += moved
+      const step = (earthWalker.speed > 2.6 ? 1.05 : 0.62) * (st.height / 1.7)
+      if (st.stride > step) {
+        st.stride = 0
+        footstep(inside, earthWalker.speed > 2.6)
+      }
+    }
 
-    // ---- 中・外 ----
-    const inside = insideMuseum(earthWalker.x, earthWalker.z)
+    // ---- 中・外、ロケットの庭 ----
     if (inside !== w.inside) useEarthTown.setState({ inside })
+    if (!w.garden && inGarden(earthWalker.x, earthWalker.z)) {
+      reachGarden()
+      chime()
+    }
 
     // ---- 近くのもの ----
     let near: EarthNear = null
@@ -197,37 +379,77 @@ export function EarthActors() {
       near = 'guide'
       best = dg - 1
     }
-    for (const id of EXHIBITS) {
-      const e = EXHIBIT_AT[id]
-      const d = Math.hypot(earthWalker.x - e.x, earthWalker.z - e.z) - e.r
-      if (d < 3.4 && d < best) {
-        near = id
-        best = d
-      }
+    const dk = Math.hypot(earthWalker.x - KID.x, earthWalker.z - KID.z)
+    if (st.kid && dk < 2.6) {
+      near = 'kid'
+      best = dk - 1
     }
+    if (inside)
+      for (const id of EXHIBITS) {
+        const e = EXHIBIT_AT[id]
+        const d = Math.hypot(earthWalker.x - e.x, earthWalker.z - e.z) - e.r
+        if (d < 3.4 && d < best) {
+          near = id
+          best = d
+        }
+      }
+    else
+      for (const k of ROCKETS) {
+        const d = Math.hypot(earthWalker.x - k.x, earthWalker.z - k.z) - k.r
+        if (d < 9 && d < best) {
+          near = k.id
+          best = d
+        }
+      }
     if (near !== w.near) useEarthTown.setState({ near })
     if (earthInput.use) {
       earthInput.use = false
       if (w.talk !== null) nextTalk(talkLines().length)
       else if (w.card) useEarthTown.setState({ card: null })
-      else if (near === 'guide') openTalk()
-      else if (near) openCard(near)
+      else if (near === 'guide' || near === 'kid') openTalk(near)
+      else if (near === 'apollo17' || near === 'shuttle' || near === 'iss') openCard(near)
     }
 
     // ---- 案内役：近くの人を見る。話しているときは体もこちらへ ----
-    tmp.head.set(earthWalker.x, earthWalker.h + 1.55, earthWalker.z)
+    tmp.head.set(earthWalker.x, earthWalker.h + st.height * 0.9 + (riding ? KICK_DECK : 0), earthWalker.z)
     if (st.guide) {
       const g = st.guide
       g.look(dg < 6 ? tmp.head : null)
       const want = dg < 3.5 ? Math.atan2(-(earthWalker.x - GUIDE.x), -(earthWalker.z - GUIDE.z)) : GUIDE.yaw
-      let d = want - g.group.rotation.y
-      d = Math.atan2(Math.sin(d), Math.cos(d))
-      g.group.rotation.y += d * Math.min(1, dt * 2)
-      g.pose(w.talk !== null && w.talk === 0 ? 'wave' : 'idle', 0, dt)
+      g.group.rotation.y = turnTo(g.group.rotation.y, want, dt * 2)
+      g.pose(w.talk !== null && w.who === 'guide' && w.talk === 0 ? 'wave' : 'idle', 0, dt)
     }
 
-    // ---- 町の人 ----
+    // ---- 近所の子：打ち上げを見上げ、そのあと手をふって庭のことを教える ----
+    if (st.kid) {
+      const kd = st.kid
+      if (launch.opening && launch.t > 15 && !st.kidCalled) {
+        st.kidCalled = true
+        st.kidWave = 5
+        useEarthTown.setState({ kidNote: now, ...(w.garden ? {} : { goal: 'garden' as const }) })
+      }
+      st.kidWave = Math.max(0, st.kidWave - dt)
+      const toPad = watching && st.kidWave <= 0
+      const wantYaw = toPad ? Math.atan2(-(launch.pos.x - KID.x), -(launch.pos.z - KID.z)) : dk < 7 || st.kidWave > 0 ? Math.atan2(-(earthWalker.x - KID.x), -(earthWalker.z - KID.z)) : KID.yaw
+      st.kidYaw = turnTo(st.kidYaw, wantYaw, dt * 3)
+      kd.group.rotation.y = st.kidYaw
+      kd.look(toPad ? launch.pos : dk < 9 ? tmp.head : null)
+      kd.pose(st.kidWave > 0 || (w.talk === 0 && w.who === 'kid') ? 'wave' : 'idle', 0, dt)
+    }
+
+    // ---- 町の人：打ち上げのあいだは立ち止まって見上げる ----
     for (const s of st.people) {
+      if (watching) {
+        s.yaw = turnTo(s.yaw, Math.atan2(-(launch.pos.x - s.x), -(launch.pos.z - s.line.z)), dt * 2.5)
+        s.p.group.rotation.y = s.yaw
+        s.p.look(launch.pos)
+        s.p.pose('idle', 0, dt)
+        continue
+      }
+      s.p.look(null)
+      const walkYaw = s.dir > 0 ? -Math.PI / 2 : Math.PI / 2
+      s.yaw = turnTo(s.yaw, walkYaw, dt * 4)
+      s.p.group.rotation.y = s.yaw
       if (s.pause > 0) {
         s.pause -= dt
         s.p.pose('idle', 0, dt)
@@ -241,41 +463,59 @@ export function EarthActors() {
       // 自分にぶつかりそうなら、少しよける
       const side = Math.abs(s.x - earthWalker.x) < 1.2 && Math.abs(s.line.z - earthWalker.z) < 0.9 ? 0.9 * Math.sign(s.line.z - earthWalker.z || 1) : 0
       s.p.group.position.set(s.x, 0, s.line.z + side)
-      s.p.group.rotation.y = s.dir > 0 ? -Math.PI / 2 : Math.PI / 2
       s.p.pose('walk', 0, dt, s.speed)
     }
 
     // ---- カメラ（後ろから。壁の中に入らないように縮める） ----
-    const dist = inside ? Math.min(st.dist, 3.6) : st.dist
-    const cp = Math.cos(st.pitch)
-    tmp.dir.set(Math.sin(st.yaw) * cp, Math.sin(st.pitch), Math.cos(st.yaw) * cp)
-    let k = 1
+    // 見上げるとき（pitch がマイナス）は、カメラを地面の下へ回さず、その場で上を向く（大きなロケットを足もとから見上げられる）
+    const LOW = -0.1
+    const dist = inside ? Math.min(st.dist, 3.6) : riding ? st.dist + 1 : st.dist
+    const posPitch = Math.max(st.pitch, LOW)
+    const cp = Math.cos(posPitch)
+    tmp.dir.set(Math.sin(st.yaw) * cp, Math.sin(posPitch), Math.cos(st.yaw) * cp)
+    let kk = 1
     for (let i = 1; i <= 16; i++) {
       const t = (i / 16) * dist
       const x = tmp.head.x + tmp.dir.x * t
       const y = tmp.head.y + tmp.dir.y * t
       const z = tmp.head.z + tmp.dir.z * t
       if (solidAt(x, y, z) || y < 0.25) {
-        k = Math.max(0.12, (i - 1.3) / 16)
+        kk = Math.max(0.12, (i - 1.3) / 16)
         break
       }
     }
-    tmp.want.copy(tmp.head).addScaledVector(tmp.dir, dist * k)
+    tmp.want.copy(tmp.head).addScaledVector(tmp.dir, dist * kk)
     if (!st.camInit) {
       st.cam.copy(tmp.want)
       st.camInit = true
     }
     st.cam.lerp(tmp.want, Math.min(1, dt * (isTouchDevice() ? 10 : 14)))
     camera.position.copy(st.cam)
-    camera.lookAt(tmp.head.x, tmp.head.y + 0.15, tmp.head.z)
+    // 打ち上げのごう音で、地面がふるえる
+    const shake = launch.rumble * (inside ? 0.012 : 0.035)
+    if (shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * shake
+      camera.position.y += (Math.random() - 0.5) * shake
+      camera.position.z += (Math.random() - 0.5) * shake
+    }
+    if (st.pitch >= LOW) camera.lookAt(tmp.head.x, tmp.head.y + 0.15, tmp.head.z)
+    else {
+      // LOW より下：見る向きの上下だけを変える（LOW のとき、ちょうど頭を見る向きとつながる）
+      const e = -LOW + (LOW - st.pitch) * 1.05
+      const ce = Math.cos(e)
+      tmp.look.set(st.cam.x - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z - Math.cos(st.yaw) * ce * 10)
+      camera.lookAt(tmp.look)
+    }
+    setEarthSound({ rumble: launch.rumble, inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
   })
   return null
 }
 
 /** 案内役の話（はじめて・もう一度） */
 export function talkLines() {
-  const g = ui().earthTown.guide
-  return sessionVisits.count > 0 ? g.again : g.lines
+  const t = ui().earthTown
+  if (useEarthTown.getState().who === 'kid') return useEarthTown.getState().garden ? t.kid.after : t.kid.lines
+  return sessionVisits.count > 0 ? t.guide.again : t.guide.lines
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
 export const sessionVisits = { count: 0 }

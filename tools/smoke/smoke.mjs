@@ -317,6 +317,9 @@ async function shuttlePadScene(page, name) {
 async function earthScene(page, name) {
   await page.evaluate(() => window.__sv.store.getState().updateSettings({ quality: 'low' }))
   await page.waitForFunction(() => window.__sv.earth.state.getState().phase === 'town', null, { timeout: 120000 })
+  // はじめは主人公を選ぶ画面：1 人目を押す
+  await page.waitForSelector('.earth-hero-list button', { timeout: 30000 })
+  await page.click('.earth-hero-list button')
   await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
   await sleep(3000)
   await page.evaluate(() => window.__sv.earth.tp(0, -33.5, 0))
@@ -326,7 +329,14 @@ async function earthScene(page, name) {
   await page.waitForSelector('.earth-card', { timeout: 10000 })
   await sleep(1500)
   await page.click('.earth-card-buttons button:not(.go)')
-  void name
+  // ロケットの庭：サターンV の足もとで、大きさくらべが出る
+  await page.evaluate(() => window.__sv.earth.tp(28, -92, 0, -0.9, 4))
+  await page.waitForSelector('.earth-rocket', { timeout: 30000 })
+  if (!(await page.evaluate(() => window.__sv.earth.state.getState().garden))) throw new Error(`${name}: garden not reached`)
+  // キックボードに乗る
+  await page.evaluate(() => (window.__sv.earth.input.ride = true))
+  await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 })
+  await sleep(1500)
 }
 
 const SCENARIOS = {
