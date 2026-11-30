@@ -81,8 +81,9 @@ function faceCenter(mesh: THREE.SkinnedMesh) {
   return { c: mid.addScaledVector(up, -3.2 * u).addScaledVector(fwd, u), u }
 }
 
-/** Rocketbox の人をトゥーンにする（材質の置きかえと輪郭線）。輪郭線は形と骨を元のメッシュと共有する */
-export function toonify(root: THREE.Object3D) {
+/** Rocketbox の人をトゥーンにする（材質の置きかえと輪郭線）。輪郭線は形と骨を元のメッシュと共有する。
+ *  faceLine：鼻・口のまわりの線の太さ（1 = ほかと同じ、0 = 線なし） */
+export function toonify(root: THREE.Object3D, faceLine = 0.15) {
   const done = new Map<THREE.Material, THREE.Material>()
   const add: [THREE.Object3D, THREE.SkinnedMesh][] = []
   root.traverse((o) => {
@@ -92,7 +93,7 @@ export function toonify(root: THREE.Object3D) {
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => toonOf(m, done)) : toonOf(mesh.material, done)
     if (!mesh.isSkinnedMesh || src.some((m) => m.alphaTest > 0 || m.transparent)) return
     const f = faceCenter(mesh)
-    const line = new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(0.28, f?.c ?? null, 2.4 * (f?.u ?? 1), 4.2 * (f?.u ?? 1), 0.15))
+    const line = new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(0.28, f?.c ?? null, 2.4 * (f?.u ?? 1), 4.2 * (f?.u ?? 1), faceLine))
     line.name = mesh.name + '.outline'
     line.bind(mesh.skeleton, mesh.bindMatrix)
     line.position.copy(mesh.position)
