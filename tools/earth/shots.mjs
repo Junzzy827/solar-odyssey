@@ -19,7 +19,7 @@ p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text().s
 p.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 300)))
 const url = process.env.URL ?? 'http://127.0.0.1:5173/'
 const first = list[0]?.at ?? 'street'
-await p.goto(`${url}?earth=sample${first === "museum" ? "&at=museum" : ""}#debug`)
+await p.goto(`${url}?earth=sample${first === "museum" ? "&at=museum" : ""}${process.env.Q ?? ""}#debug`)
 await p.waitForFunction(() => window.__sv?.earth?.state.getState().phase === 'town', null, { timeout: 120000 })
 // 主人公（HERO=0〜3。HERO=pick なら選ぶ画面のまま）
 if (process.env.HERO !== 'pick') await p.evaluate((h) => window.__sv.earth.hero(h), Number(process.env.HERO ?? 0))

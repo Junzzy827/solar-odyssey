@@ -24,17 +24,13 @@ export function Coast() {
       {/* 砂浜 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, (BEACH.sand + BEACH.water + 6) / 2]} receiveShadow>
         <planeGeometry args={[W, BEACH.water + 6 - BEACH.sand]} />
-        <meshStandardMaterial color="#efe0bd" roughness={1} />
+        <meshStandardMaterial color="#d9c7a2" roughness={1} />
       </mesh>
-      {/* 広場から砂浜への板の道 */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, (52 + BEACH.sand + 14) / 2]} receiveShadow>
-        <planeGeometry args={[3.2, BEACH.sand + 14 - 52]} />
-        <meshStandardMaterial color="#b99a74" roughness={0.9} />
-      </mesh>
+      {/* 広場から砂浜へは、砂丘をまたぐ木道（EarthDunes） */}
       {/* 浅い海（エメラルド）と、波打ちぎわの泡 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.05, BEACH.water + 30]}>
         <planeGeometry args={[W, 70]} />
-        <meshStandardMaterial color="#3fbfc0" roughness={0.2} metalness={0.05} transparent opacity={0.92} />
+        <meshStandardMaterial color="#3e9f9c" roughness={0.07} transparent opacity={0.9} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.07, BEACH.water + 0.8]}>
         <planeGeometry args={[W, 2.2]} />
@@ -43,7 +39,7 @@ export function Coast() {
       {/* 深い海（水平線まで） */}
       <mesh ref={sea} rotation-x={-Math.PI / 2} position={[0, 0.04, BEACH.water + 60 + 1800]}>
         <planeGeometry args={[6000, 3600]} />
-        <meshStandardMaterial color="#1f6f9a" roughness={0.18} metalness={0.1} />
+        <meshStandardMaterial color="#1b5a7e" roughness={0.06} />
       </mesh>
     </group>
   )
