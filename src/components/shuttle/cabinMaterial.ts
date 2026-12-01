@@ -105,6 +105,8 @@ const FRAME_NUDGE = 0.001
  * 窓わくのちらつきを止める。前の窓では、わくの内側の壁（tools/blender/build_shuttle_cabin.py の build_frames_fd：窓の面より 1 cm 外から部屋の中へ）が、
  * 殻の窓の穴の壁（build_shell：わくの穴と同じ幅・高さで抜く）と同じ面に重なっていて、どちらが手前か決まらずにちらついた。
  * 窓はガラスの形から、わくの壁と穴の壁は形の場所から探し、重なっている面だけ、わくの内側の壁を窓の真ん中へ 1 mm 寄せる（窓の名前や数は決めない）。
+ * わくの壁は、窓の辺の面にあって深さがわくの中に収まり、穴の壁（その面でわくの深さの外まで届く三角形）と頂点を共有しない三角形。
+ * 穴の壁と頂点でつながる三角形は、深さがわくの中に収まっていても穴の壁として扱う（殻の壁を小さく分けた三角形を、わくと一緒に動かさない）。
  * 穴がわくより広い模型なら重なる面が無いので、何も動かさない。形は読んだ glb と共有なので、2 回目は何もしない（寄せた壁は、もう同じ面に無い）
  */
 export function liftWindowFrames(root: THREE.Object3D) {
@@ -154,8 +156,15 @@ export function liftWindowFrames(root: THREE.Object3D) {
     const axes = [edge.normalize(), new THREE.Vector3().crossVectors(n, edge).normalize()]
     const half = axes.map((a) => Math.max(...w.pts.map((p) => Math.abs(rel.subVectors(p, c).dot(a)))))
     const reach2 = (Math.hypot(half[0], half[1]) + 0.4) ** 2
-    // 4 つの辺の面ごとに：わくの内側の壁（深さが FRAME_DEPTH の中）と、それ以外（穴の壁）
-    const sides = [0, 1, 2, 3].map(() => ({ frame: [] as number[], lo: Infinity, hi: -Infinity, other: [] as [number, number][] }))
+    // 4 つの辺の面ごとに：わくの内側の壁の候補（深さが FRAME_DEPTH の中）と、それ以外（穴の壁。その頂点も覚える）
+    const sides = [0, 1, 2, 3].map(() => ({
+      cand: [] as [number[], number, number][],
+      wall: new Set<number>(),
+      frame: [] as number[],
+      lo: Infinity,
+      hi: -Infinity,
+      other: [] as [number, number][],
+    }))
     for (let k = 0; k < count; k += 3) {
       const i0 = (ia ? ia[k] : k) * 3
       const x = xyz[i0] - c.x
@@ -182,14 +191,34 @@ export function liftWindowFrames(root: THREE.Object3D) {
         }
         if (!on) continue
         const side = sides[s]
-        if (dLo >= FRAME_DEPTH[0] && dHi <= FRAME_DEPTH[1]) {
-          side.frame.push(...tri)
-          side.lo = Math.min(side.lo, dLo)
-          side.hi = Math.max(side.hi, dHi)
-        } else side.other.push([dLo, dHi])
+        if (dLo >= FRAME_DEPTH[0] && dHi <= FRAME_DEPTH[1]) side.cand.push([[...tri], dLo, dHi])
+        else {
+          side.other.push([dLo, dHi])
+          for (const i of tri) side.wall.add(i)
+        }
         break
       }
     }
+    sides.forEach((side) => {
+      // 候補でも、穴の壁と頂点を共有する三角形は穴の壁の一部（殻の壁の小さな三角形が、わくの深さの中に収まっていることがある）。
+      // つながりをたどって、穴の壁の側へ移す
+      let changed = true
+      while (changed) {
+        changed = false
+        side.cand = side.cand.filter(([t, lo, hi]) => {
+          if (!t.some((i) => side.wall.has(i))) return true
+          for (const i of t) side.wall.add(i)
+          side.other.push([lo, hi])
+          changed = true
+          return false
+        })
+      }
+      for (const [t, lo, hi] of side.cand) {
+        side.frame.push(...t)
+        side.lo = Math.min(side.lo, lo)
+        side.hi = Math.max(side.hi, hi)
+      }
+    })
     sides.forEach((side, s) => {
       // 穴の壁が、わくの内側の壁と同じ深さに 1 mm より長く重なっている面だけ
       if (!side.frame.length || !side.other.some(([lo, hi]) => lo < side.hi - 0.001 && hi > side.lo + 0.001)) return
