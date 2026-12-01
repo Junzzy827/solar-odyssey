@@ -23,7 +23,7 @@ await p.goto(`${url}?earth=sample${first === "museum" ? "&at=museum" : ""}${proc
 await p.waitForFunction(() => window.__sv?.earth?.state.getState().phase === 'town', null, { timeout: 120000 })
 // 主人公（HERO=0〜3。HERO=pick なら選ぶ画面のまま）
 if (process.env.HERO !== 'pick') await p.evaluate((h) => window.__sv.earth.hero(h), Number(process.env.HERO ?? 0))
-await p.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
+await p.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 300000 })
 await p.waitForTimeout(Number(process.env.SETTLE ?? 3) * 1000)
 for (const s of list) {
   if (s.tp) await p.evaluate((t) => window.__sv.earth.tp(...t), s.tp)

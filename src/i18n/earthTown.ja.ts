@@ -47,9 +47,9 @@ export const earthTownJa = {
   touchBtn: '✋ さわる',
   /** さわるたびに出る一言（展示ごと、順に） */
   touch: {
-    apollo17: ['1 段目を切りはなした！ 2 分半で燃えつきて、海へ落ちます。', '2 段目も切りはなした！ ここは、もう宇宙です。', '3 段目とお別れ。月へ行くのは、いちばん上の小さな宇宙船だけ。'],
-    shuttle: ['荷物室のとびらが開いた！ ここにハッブルや ISS の部品をのせて運びました。'],
-    iss: ['実験の部屋：重さのない所で、実験をします。', 'くらしの部屋：食べて、ねむる所です。', 'つなぎ目の部屋：宇宙船がここにつながります。', 'うしろの部屋：エンジンで高さをたもちます。'],
+    apollo17: ['上の段が飛び立った！ 下の段は発射台として月に残りました。今もそこにあります。'],
+    shuttle: ['ロボットアームが動いた！ 長さ 15 m。この腕でハッブルをつかまえました。'],
+    iss: ['デスティニー（実験の部屋）：重さのない所で、実験をします。', 'ズヴェズダ（くらしの部屋）：食べて、ねむる所です。', 'ハーモニー（つなぎ目の部屋）：宇宙船がここにつながります。', 'ザーリャ：1998 年、いちばん最初に打ち上げられた部屋です。'],
   },
   passport: {
     open: '📖 手帳',
@@ -157,6 +157,12 @@ export const earthTownJa = {
       ['PLANETS', 'ROBOT EXPLORERS'],
       ['THE STARS', 'OBSERVATORY'],
     ] as [string, string][],
+    hung: {
+      hubble: ['HUBBLE SPACE TELESCOPE', '1990 – today · Full-size test model, 13 m'],
+      voyager: ['VOYAGER', '1977 · Now beyond the planets, still calling home'],
+      hayabusa2: ['HAYABUSA2', '2014 – 2020 · Brought back pieces of asteroid Ryugu'],
+      cassini: ['CASSINI', '1997 – 2017 · Thirteen years around Saturn'],
+    } as Record<'hubble' | 'voyager' | 'hayabusa2' | 'cassini', [string, string]>,
     garden: 'ROCKET GARDEN',
     caseTitle: 'YOUR DISPLAY CASE',
     caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },

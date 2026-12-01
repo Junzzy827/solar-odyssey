@@ -46,9 +46,9 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   look: '👀 Look at the exhibit',
   touchBtn: '✋ Touch',
   touch: {
-    apollo17: ['Stage 1 is gone! It burns out in two and a half minutes and falls into the sea.', 'Stage 2 is gone too! You are already in space.', 'Goodbye, stage 3. Only the small ship at the top goes to the Moon.'],
-    shuttle: ['The cargo bay doors are open! Hubble and parts of the ISS rode in here.'],
-    iss: ['The lab: experiments where nothing has weight.', 'The living room: where the crew eats and sleeps.', 'The node: spacecraft dock here.', 'The back room: its engines keep the station up.'],
+    apollo17: ['The top half lifted off! The bottom half stayed on the Moon as its launch pad. It is still there today.'],
+    shuttle: ['The robot arm is moving! It is 15 m long. Astronauts used it to catch Hubble.'],
+    iss: ['Destiny, the lab: experiments where nothing has weight.', 'Zvezda, the living room: where the crew eats and sleeps.', 'Harmony, a node: spacecraft dock here.', 'Zarya: launched in 1998, the very first piece of the station.'],
   },
   passport: {
     open: '📖 Passport',
@@ -148,6 +148,12 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       ['PLANETS', 'ROBOT EXPLORERS'],
       ['THE STARS', 'OBSERVATORY'],
     ] as [string, string][],
+    hung: {
+      hubble: ['HUBBLE SPACE TELESCOPE', '1990 – today · Full-size test model, 13 m'],
+      voyager: ['VOYAGER', '1977 · Now beyond the planets, still calling home'],
+      hayabusa2: ['HAYABUSA2', '2014 – 2020 · Brought back pieces of asteroid Ryugu'],
+      cassini: ['CASSINI', '1997 – 2017 · Thirteen years around Saturn'],
+    } as Record<'hubble' | 'voyager' | 'hayabusa2' | 'cassini', [string, string]>,
     garden: 'ROCKET GARDEN',
     caseTitle: 'YOUR DISPLAY CASE',
     caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },

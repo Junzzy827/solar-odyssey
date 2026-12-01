@@ -7,7 +7,7 @@ import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSk
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, groundAt, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { KICK_DECK, KickScooter } from './kickScooter'
@@ -379,6 +379,22 @@ export function EarthActors() {
         tmp.p.z = g.position.z + (dz / d) * min
       }
     }
+    // 床の高さの差（高い通路のへり・坂の横）：0.45 m より高い段は上がれず、0.6 m より低い所へは落ちない
+    {
+      const f0 = groundAt(earthWalker.x, earthWalker.z) + earthWalker.h
+      const ok = (x: number, z: number) => {
+        const f1 = groundAt(x, z)
+        return f1 - f0 < 0.45 && f0 - earthWalker.h - f1 < 0.6
+      }
+      if (!ok(tmp.p.x, tmp.p.z)) {
+        if (ok(tmp.p.x, earthWalker.z)) tmp.p.z = earthWalker.z
+        else if (ok(earthWalker.x, tmp.p.z)) tmp.p.x = earthWalker.x
+        else {
+          tmp.p.x = earthWalker.x
+          tmp.p.z = earthWalker.z
+        }
+      }
+    }
     const moved = Math.hypot(tmp.p.x - earthWalker.x, tmp.p.z - earthWalker.z)
     earthWalker.speed = moved / Math.max(dt, 1e-4)
     // 壁に当たったら、キックボードの勢いを消す
@@ -482,10 +498,12 @@ export function EarthActors() {
       best = ds
     }
     if (inside) {
+      // 高い通路の上からは、下の展示にはさわれない
+      const high = earthWalker.h + groundAt(earthWalker.x, earthWalker.z) > 1.5
       for (const id of EXHIBITS) {
         const e = EXHIBIT_AT[id]
-        const d = Math.hypot(earthWalker.x - e.x, earthWalker.z - e.z) - e.r
-        if (d < 3.4 && d < best) {
+        const d = exhibitDist(e, earthWalker.x, earthWalker.z)
+        if (!high && d < e.reach && d < best) {
           near = id
           best = d
         }

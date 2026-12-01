@@ -322,7 +322,7 @@ async function earthScene(page, name) {
   await page.click('.earth-hero-list button')
   await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
   await sleep(3000)
-  await page.evaluate(() => window.__sv.earth.tp(0, -33.5, 0))
+  await page.evaluate(() => window.__sv.earth.tp(13.5, -24, -Math.PI / 2))
   await page.waitForFunction(() => window.__sv.earth.state.getState().near === 'apollo17', null, { timeout: 30000 })
   // さわる：サターンV の 1 段目が切りはなされて、一言が出る
   await visibleButton(page, '.earth-use .touch')
@@ -345,10 +345,10 @@ async function earthScene(page, name) {
   await page.click('.walk-buttons button')
   await page.waitForSelector('.earth-book', { timeout: 10000 })
   await page.click('.earth-book > button')
-  await page.evaluate(() => window.__sv.earth.tp(14.5, -43.5, 0))
+  await page.evaluate(() => window.__sv.earth.tp(0, -98.5, 0))
   await page.waitForFunction(() => window.__sv.earth.state.getState().caseSeen === 1, null, { timeout: 30000 })
   // ロケットの庭：サターンV の足もとで、大きさくらべが出る
-  await page.evaluate(() => window.__sv.earth.tp(28, -92, 0, -0.9, 4))
+  await page.evaluate(() => window.__sv.earth.tp(28, -146, 0, -0.9, 4))
   // （展示ケースの札も同じ形なので、庭に着いたことと、ロケットの札の両方を待つ）
   await page.waitForFunction(() => window.__sv.earth.state.getState().garden, null, { timeout: 30000 }).catch(() => {
     throw new Error(`${name}: garden not reached`)

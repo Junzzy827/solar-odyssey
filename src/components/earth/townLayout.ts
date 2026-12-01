@@ -2,7 +2,7 @@ import type { ExhibitId, RocketId } from '../../state/earthTown'
 
 // 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
 // 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
-// 博物館の裏（北）に「ロケットの庭」：実物大のロケットが 4 本立つ。博物館の東の小道から入る。
+// 博物館（格納庫）の裏（北）に「ロケットの庭」：実物大のロケットが 4 本立つ。博物館の東の小道から入る。
 // 北西 6 km に発射台（LAUNCH_PAD）。本物の発射場で人が見られるいちばん近い所（海岸の公園・見学台）と同じくらいの遠さ。
 
 /** y0：下の端（入口の上の壁など。ないときは地面から） */
@@ -12,23 +12,75 @@ export type Circle = { x: number; z: number; r: number }
 export const ROAD = { z: 18, half: 4, x0: -170, x1: 170 }
 export const WALK_W = 4
 /** 歩ける範囲 */
-export const BOUNDS = { x0: -150, x1: 216, z0: -150, z1: 93 }
+export const BOUNDS = { x0: -150, x1: 216, z0: -204, z1: 93 }
 
-/** 博物館：外の大きさ、壁の厚さ、高さ、入口の幅、前の柱廊（屋根だけ） */
-export const MUSEUM = { x0: -24, x1: 24, z0: -50, z1: -8, wall: 0.6, h: 12, door: 6, porch: 5 }
+/**
+ * 博物館：格納庫の形（junji 2026-12-02：スミソニアン Udvar-Hazy・ケネディ宇宙センターのような、
+ * 実物大の宇宙船を浮かべる広い格納庫）。外の大きさ、壁の厚さ、壁の高さ（アーチの付け根）、屋根のいちばん高い所、入口の幅
+ */
+export const MUSEUM = { x0: -31, x1: 31, z0: -104, z1: -8, wall: 0.6, h: 8, top: 28, door: 8 }
 export const MUSEUM_IN = { x0: MUSEUM.x0 + MUSEUM.wall, x1: MUSEUM.x1 - MUSEUM.wall, z0: MUSEUM.z0 + MUSEUM.wall, z1: MUSEUM.z1 - MUSEUM.wall }
 export const insideMuseum = (x: number, z: number) => x > MUSEUM_IN.x0 && x < MUSEUM_IN.x1 && z > MUSEUM_IN.z0 && z < MUSEUM_IN.z1
-/** 柱廊の柱（入口の前） */
-export const COLUMNS: Circle[] = [-15, -9, -3.6, 3.6, 9, 15].map((x) => ({ x, z: MUSEUM.z1 + MUSEUM.porch - 0.6, r: 0.55 }))
+/** 屋根のアーチ（円の一部）：付け根 h、てっぺん top。x の所の屋根の内側の高さ */
+const ARCH_HALF = (MUSEUM.x1 - MUSEUM.x0) / 2
+const ARCH_RISE = MUSEUM.top - MUSEUM.h
+export const ARCH_R = (ARCH_HALF * ARCH_HALF + ARCH_RISE * ARCH_RISE) / (2 * ARCH_RISE)
+export const ARCH_CY = MUSEUM.top - ARCH_R
+export const archY = (x: number) => {
+  const d = Math.min(Math.abs(x), ARCH_HALF)
+  return ARCH_CY + Math.sqrt(ARCH_R * ARCH_R - d * d)
+}
+/** 高い通路（スカイウォーク）：西の壁ぞい。入口の近くから坂で上がり、奥の壁まで続く。y は床の高さ */
+export const SKYWALK = { x0: MUSEUM_IN.x0, x1: -24, y: 7, rampZ0: -14, rampZ1: -38 }
+export const onSkywalkStrip = (x: number, z: number) => x > SKYWALK.x0 - 0.01 && x < SKYWALK.x1 && z < SKYWALK.rampZ0
+/** 通路の床の高さ（帯の上で、坂または通路の上） */
+export function skywalkH(z: number) {
+  if (z >= SKYWALK.rampZ0) return 0
+  if (z <= SKYWALK.rampZ1) return SKYWALK.y
+  return (SKYWALK.y * (SKYWALK.rampZ0 - z)) / (SKYWALK.rampZ0 - SKYWALK.rampZ1)
+}
+/** 入口のひさし（ガラスの壁の前、細い鉄の柱 4 本） */
+export const CANOPY = { z0: MUSEUM.z1, z1: MUSEUM.z1 + 6, half: 9, h: 5.4 }
+export const CANOPY_POSTS = [-8.4, -4.6, 4.6, 8.4].map((x) => ({ x, z: CANOPY.z1 - 0.4 }))
+/** 実物大のシャトル（オービター）。機体の中心と、まわりのガラスのさく */
+export const ORBITER = { x: 3.5, z: -56, rail: { x0: -8, x1: 15, z0: -77, z1: -34 } }
+/** 月面のジオラマ（着陸船が立つ。入口を入って右手）の中心と半径・台の高さ */
+export const DIORAMA = { x: 21.5, z: -24, r: 6.5, h: 0.4 }
+/** ISS のモジュールの列（天井から、東西に）：z と高さ、両はし */
+export const ISS_LINE = { z: -96, y: 11.5, x0: -23, x1: 24 }
+/** 天井から吊った探査機など（さわれない、下に説明板） */
+export type Hung = { id: 'hubble' | 'voyager' | 'hayabusa2' | 'cassini'; x: number; y: number; z: number; yaw: number; tilt: number; pc?: boolean }
+export const HUNG: Hung[] = [
+  { id: 'hubble', x: -12, y: 12.5, z: -24, yaw: 0.5, tilt: 1.25 },
+  { id: 'voyager', x: 19, y: 16, z: -84, yaw: -0.6, tilt: 0.25 },
+  { id: 'hayabusa2', x: -15, y: 10.5, z: -44, yaw: 0.9, tilt: 0.15 },
+  { id: 'cassini', x: -11, y: 15, z: -80, yaw: -0.4, tilt: 0.2 },
+]
+/** 説明板の立つ所（吊った物の下、少し手前） */
+export const plaqueAt = (h: Hung) => ({ x: h.x + 2.2, z: h.z + 3.2 })
 
-/** 展示：台の中心・半径・向き（見る人の側を向く角度）。近づく範囲は台のふちから約 2 m */
-export const EXHIBIT_AT: Record<ExhibitId, { x: number; z: number; r: number; yaw: number }> = {
-  apollo17: { x: 0, z: -40, r: 3.2, yaw: 0 },
-  shuttle: { x: -14, z: -28, r: 3.4, yaw: Math.PI / 2 },
-  iss: { x: 14, z: -28, r: 3.4, yaw: -Math.PI / 2 },
+/**
+ * 展示（体験への入り口）：x, z, r, yaw は「前に立つ所」（見る人の側を向く角度）。
+ * zone があれば、その四角に近づくと「近く」になる（大きな浮かぶ展示のまわりのどこからでも）
+ */
+export type ExhibitSpot = { x: number; z: number; r: number; yaw: number; zone?: { x0: number; x1: number; z0: number; z1: number }; reach: number }
+export const EXHIBIT_AT: Record<ExhibitId, ExhibitSpot> = {
+  shuttle: { x: ORBITER.x, z: ORBITER.rail.z1, r: 0, yaw: 0, zone: ORBITER.rail, reach: 2.6 },
+  apollo17: { x: DIORAMA.x, z: DIORAMA.z, r: DIORAMA.r, yaw: -Math.PI / 2, reach: 2.6 },
+  iss: { x: (ISS_LINE.x0 + ISS_LINE.x1) / 2, z: ISS_LINE.z + 2.5, r: 0, yaw: 0, zone: { x0: ISS_LINE.x0, x1: ISS_LINE.x1, z0: ISS_LINE.z, z1: ISS_LINE.z + 2.5 }, reach: 0.8 },
+  // （ISS の奥の半分の下は「きみの展示ケース」の前なので、近くにしない）
+}
+/** 展示に近いか：近さ（0 以下は中）。遠ければ Infinity */
+export function exhibitDist(e: ExhibitSpot, x: number, z: number) {
+  if (e.zone) {
+    const dx = Math.max(e.zone.x0 - x, 0, x - e.zone.x1)
+    const dz = Math.max(e.zone.z0 - z, 0, z - e.zone.z1)
+    return Math.hypot(dx, dz)
+  }
+  return Math.hypot(x - e.x, z - e.z) - e.r
 }
 /** きみの展示ケース（奥の壁の右。持ち帰った物が、展示の順に 3 つならぶ） */
-export const CASE = { x: 14.5, z: -46.6, gap: 2.8 }
+export const CASE = { x: 0, z: MUSEUM_IN.z0 + 2.4, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
 export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | ExhibitId): { x: number; z: number; y: number } {
@@ -40,7 +92,7 @@ export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | Exhib
   return { x: e.x + Math.sin(e.yaw) * (e.r + 0.9), z: e.z + Math.cos(e.yaw) * (e.r + 0.9), y: 2.4 }
 }
 /** 案内役（入口のすぐ中、入ってくる人のほうを向く） */
-export const GUIDE = { x: -4.5, z: -15, yaw: 0.35 }
+export const GUIDE = { x: -6, z: -16, yaw: 0.35 }
 
 /** はじめの場所と向き（yaw 0 = 北を向く） */
 export const START = {
@@ -107,18 +159,18 @@ export const ASSEMBLY = { x: -2700, z: -3350, yaw: 0.6, w: 210, d: 155, h: 160 }
 
 /** 庭のロケット。h：本物の高さ（m）、r：台の半径（当たり） */
 export const ROCKETS: { id: RocketId; x: number; z: number; h: number; r: number }[] = [
-  { id: 'early', x: -56, z: -86, h: 30, r: 7 },
-  { id: 'shuttle', x: -20, z: -100, h: 56, r: 9 },
-  { id: 'saturn', x: 28, z: -108, h: 110, r: 11 },
-  { id: 'reuse', x: 68, z: -88, h: 70, r: 7 },
+  { id: 'early', x: -56, z: -140, h: 30, r: 7 },
+  { id: 'shuttle', x: -20, z: -154, h: 56, r: 9 },
+  { id: 'saturn', x: 28, z: -162, h: 110, r: 11 },
+  { id: 'reuse', x: 68, z: -142, h: 70, r: 7 },
 ]
 /** ロケットの石の台の高さ（m）。人はこの上に上がれる（低いので、ふつうの段のように） */
 export const PLINTH = 0.35
 
 /** 庭の石だたみの広さと、入口（博物館の東の小道の先） */
-export const GARDEN = { x0: -84, x1: 92, z0: -136, z1: -58, gate: { x: 30, z: -58 } }
+export const GARDEN = { x0: -84, x1: 92, z0: -190, z1: -112, gate: { x: 36, z: -112 } }
 /** 博物館の東の小道（広場から庭の入口へ） */
-export const LANE = { x0: 26, x1: 34, z0: -58, z1: -8 }
+export const LANE = { x0: 33, x1: 39, z0: -112, z1: -8 }
 /** 町の給水塔（家並みの奥に見える、古いアメリカの町のしるし） */
 export const WATER_TOWER = { x: 112, z: -40, h: 24, r: 4.6 }
 export const inGarden = (x: number, z: number) => x > GARDEN.x0 && x < GARDEN.x1 && z > GARDEN.z0 && z < GARDEN.z1
@@ -262,17 +314,31 @@ export function walls(): Box[] {
   if (boxes) return boxes
   const m = MUSEUM
   const t = m.wall
+  const r = ORBITER.rail
   const out: Box[] = [
     // 前の壁（入口をあける）
-    { x0: m.x0, x1: -m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h },
-    { x0: m.door / 2, x1: m.x1, z0: m.z1 - t, z1: m.z1, h: m.h },
+    { x0: m.x0, x1: -m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.top },
+    { x0: m.door / 2, x1: m.x1, z0: m.z1 - t, z1: m.z1, h: m.top },
     // 横・後ろ
-    { x0: m.x0, x1: m.x0 + t, z0: m.z0, z1: m.z1, h: m.h },
-    { x0: m.x1 - t, x1: m.x1, z0: m.z0, z1: m.z1, h: m.h },
-    { x0: m.x0, x1: m.x1, z0: m.z0, z1: m.z0 + t, h: m.h },
+    { x0: m.x0, x1: m.x0 + t, z0: m.z0, z1: m.z1, h: m.h + 2 },
+    { x0: m.x1 - t, x1: m.x1, z0: m.z0, z1: m.z1, h: m.h + 2 },
+    { x0: m.x0, x1: m.x1, z0: m.z0, z1: m.z0 + t, h: m.top },
     // 入口の上（カメラが抜けないように）
-    { x0: -m.door / 2, x1: m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.h, y0: 5.2 },
+    { x0: -m.door / 2, x1: m.door / 2, z0: m.z1 - t, z1: m.z1, h: m.top, y0: 5.6 },
+    // シャトルのまわりのガラスのさく（低い）
+    { x0: r.x0, x1: r.x1, z0: r.z0 - 0.08, z1: r.z0 + 0.08, h: 1.1 },
+    { x0: r.x0, x1: r.x1, z0: r.z1 - 0.08, z1: r.z1 + 0.08, h: 1.1 },
+    { x0: r.x0 - 0.08, x1: r.x0 + 0.08, z0: r.z0, z1: r.z1, h: 1.1 },
+    { x0: r.x1 - 0.08, x1: r.x1 + 0.08, z0: r.z0, z1: r.z1, h: 1.1 },
+    // 高い通路の下（カメラだけが当たる。人は床の高さの差で止まる）
+    { x0: SKYWALK.x0, x1: SKYWALK.x1, z0: MUSEUM_IN.z0, z1: SKYWALK.rampZ1, h: SKYWALK.y - 0.1, y0: 0 },
   ]
+  // 坂の下（4 つに分けて、低いほうの高さで）
+  for (let i = 0; i < 4; i++) {
+    const za = SKYWALK.rampZ1 + ((SKYWALK.rampZ0 - SKYWALK.rampZ1) * i) / 4
+    const zb = SKYWALK.rampZ1 + ((SKYWALK.rampZ0 - SKYWALK.rampZ1) * (i + 1)) / 4
+    out.push({ x0: SKYWALK.x0, x1: SKYWALK.x1, z0: za, z1: zb, h: Math.max(0.2, skywalkH(zb) - 0.1), y0: 0 })
+  }
   // 天文台のドームの建物
   out.push({ x0: OBS.x - OBS.r * 0.8, x1: OBS.x + OBS.r * 0.8, z0: OBS.z - OBS.r * 0.8, z1: OBS.z + OBS.r * 0.8, h: OBS.h + OBS.r })
   for (const h of houses()) {
@@ -289,8 +355,13 @@ export function walls(): Box[] {
 let circles: Circle[] | null = null
 export function posts(): Circle[] {
   if (circles) return circles
-  const out: Circle[] = [...COLUMNS, ...trees()]
-  for (const e of Object.values(EXHIBIT_AT)) out.push({ x: e.x, z: e.z, r: e.r })
+  const out: Circle[] = [...trees()]
+  for (const e of Object.values(EXHIBIT_AT)) if (!e.zone) out.push({ x: e.x, z: e.z, r: e.r })
+  for (const h of HUNG) out.push({ ...plaqueAt(h), r: 0.45 })
+  // 入口のひさしの柱
+  for (const c of CANOPY_POSTS) out.push({ ...c, r: 0.2 })
+  // 広場の旗の柱
+  for (const x of [-22, -13, 13, 22]) out.push({ x, z: MUSEUM.z1 + 9, r: 0.15 })
   out.push({ x: GUIDE.x, z: GUIDE.z, r: 0.35 })
   for (const b of BENCHES) out.push({ x: b.x, z: b.z, r: 0.9 })
   for (const l of LAMPS) out.push({ x: l.x, z: l.z, r: 0.14 })
@@ -314,16 +385,17 @@ export function posts(): Circle[] {
  */
 export function groundAt(x: number, z: number) {
   const SOLE = 0.012
-  if (insideMuseum(x, z)) return 0.1 + SOLE
-  // 柱廊の床（入口の前の段）
-  if (x > MUSEUM.x0 - 0.6 && x < MUSEUM.x1 + 0.6 && z > MUSEUM.z1 && z < MUSEUM.z1 + MUSEUM.porch) return 0.12 + SOLE
+  if (insideMuseum(x, z)) {
+    if (onSkywalkStrip(x, z)) return 0.1 + skywalkH(z) + SOLE
+    return 0.1 + SOLE
+  }
   if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r) return 0.12 + SOLE
   // 歩道・広場・庭の石だたみ・小道・板の道（どれも 3〜6 cm）
   const walk = Math.abs(z - ROAD.z) > ROAD.half && Math.abs(z - ROAD.z) < ROAD.half + WALK_W
   // ロケットの石の台の上（台の中へ足がしずまないように）
   if (inGarden(x, z)) for (const k of ROCKETS) if (Math.hypot(x - k.x, z - k.z) < k.r) return PLINTH + SOLE
   if (walk || inGarden(x, z) || (x > LANE.x0 && x < LANE.x1 && z > LANE.z0 && z < LANE.z1)) return 0.045 + SOLE
-  if (Math.abs(x) < 26 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
+  if (Math.abs(x) < 32 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
   if (x > ROAD.x1 - 6 && Math.abs(z - ROAD.z) < 4.5) return 0.045 + SOLE
   if (Math.abs(z - ROAD.z) <= ROAD.half) return 0.03 + SOLE
   if (z > BEACH.sand) {
@@ -385,8 +457,11 @@ export function solidAt(x: number, y: number, z: number) {
     const y0 = b.y0 ?? 0
     if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > y0 && y < b.h) return true
   }
-  // 博物館の屋根
-  if (x > MUSEUM.x0 && x < MUSEUM.x1 && z > MUSEUM.z0 && z < MUSEUM.z1 && y > MUSEUM.h - 0.3 && y < MUSEUM.h + 3) return true
+  // 博物館の屋根（アーチ）
+  if (x > MUSEUM.x0 && x < MUSEUM.x1 && z > MUSEUM.z0 && z < MUSEUM.z1) {
+    const a = archY(x)
+    if (y > a - 0.4 && y < a + 2) return true
+  }
   return false
 }
 
