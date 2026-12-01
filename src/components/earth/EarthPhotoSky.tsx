@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, useTexture } from '@react-three/drei'
+import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
-import { lowMemory } from '../../state/quality'
+import { lowMemory, useLevel } from '../../state/quality'
 
 // 地球の町の「写真の空」：本物の空の写真（Poly Haven「Kloofendal 48d Partly Cloudy (Pure Sky)」CC0）で、
 // 背景の空と、町を照らす空の光（環境マップ）の両方を作る。?look=old で前の空（計算の空＋板の雲）に戻せる。
@@ -100,4 +102,57 @@ export function PhotoSky() {
       <Environment files={BASE + 'env.hdr'} environmentIntensity={0.8} />
     </>
   )
+}
+
+/**
+ * すき間の暗がり（N8AO）：壁の根もと・軒下・ポーチの下・木の根もとが暗く締まり、物が地面に「置いてある」感じが消える。
+ * 画質「高」の PC だけ（全画面の処理が重いので、スマホ・標準以下では使わない）。
+ * 後処理を通すとレンダラーの色の決め方が掛からないので、最後に同じ Neutral を掛ける
+ */
+export function EarthAO() {
+  const level = useLevel()
+  if (level !== 'high' || lowMemory()) return null
+  return (
+    <EffectComposer multisampling={4} enableNormalPass={false}>
+      <N8AO aoRadius={1.6} distanceFalloff={0.8} intensity={2.4} quality="medium" depthAwareUpsampling />
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+    </EffectComposer>
+  )
+}
+
+/**
+ * 地面の画像のくり返しを目立たなくする：同じ画像を、少し回して大きさを変えたものと、ゆっくり変わる模様で混ぜ、
+ * さらに数十 m ごとの明るさ・色のむらを足す（調査の「ヘックス・タイリング」を軽くしたもの）
+ */
+export function breakTiling(mat: THREE.MeshStandardMaterial, macro = 0.04, mix = 0.15) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+float sv_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sv_noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sv_hash(i), sv_hash(i + vec2(1.0, 0.0)), f.x), mix(sv_hash(i + vec2(0.0, 1.0)), sv_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec2 sv_uv = vMapUv;
+  vec2 sv_uv2 = mat2(0.80, -0.60, 0.60, 0.80) * sv_uv * 0.61 + vec2(0.37, 0.71);
+  vec4 sv_a = texture2D(map, sv_uv);
+  vec4 sv_b = texture2D(map, sv_uv2);
+  float sv_n = sv_noise(sv_uv * ${mix.toFixed(3)}) * 0.7 + sv_noise(sv_uv * ${(mix * 3.1).toFixed(3)}) * 0.3;
+  vec4 sampledDiffuseColor = mix(sv_a, sv_b, smoothstep(0.38, 0.62, sv_n));
+  float sv_m = sv_noise(sv_uv * ${macro.toFixed(3)}) * 0.65 + sv_noise(sv_uv * ${(macro * 2.7).toFixed(3)}) * 0.35;
+  sampledDiffuseColor.rgb *= mix(vec3(0.8, 0.82, 0.78), vec3(1.12, 1.08, 1.02), sv_m);
+  diffuseColor *= sampledDiffuseColor;
+#endif`,
+      )
+  }
+  mat.customProgramCacheKey = () => `earth-tiling-${macro}-${mix}`
+  return mat
 }
