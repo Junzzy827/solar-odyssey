@@ -156,3 +156,31 @@ float sv_noise(vec2 p) {
   mat.customProgramCacheKey = () => `earth-tiling-${macro}-${mix}`
   return mat
 }
+
+/**
+ * 何 km も先の物のかすみ（発射台・組み立て工場など）：町のかすみ（数百 m〜4 km で空の色に消える）のかわりに、
+ * 本物の晴れた日の空気のように、km 単位でゆっくり空の色に近づける（6 km で約 3 割、15 km で約 6 割）
+ */
+export function farHaze<M extends THREE.Material>(mat: M, scale = 18000, max = 0.85) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `#ifdef USE_FOG
+  float sv_haze = (1.0 - exp(-vFogDepth / ${scale.toFixed(1)})) * ${max.toFixed(3)};
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, sv_haze);
+#endif`,
+    )
+  }
+  mat.customProgramCacheKey = () => `earth-far-haze-${scale}-${max}`
+  return mat
+}
+
+/** まとめて：物の中のすべての材質に farHaze をかける */
+export function farHazeAll(o: THREE.Object3D) {
+  o.traverse((c) => {
+    const m = (c as THREE.Mesh).material
+    if (!m) return
+    for (const x of Array.isArray(m) ? m : [m]) if ((x as THREE.Material & { fog?: boolean }).fog !== false) farHaze(x)
+  })
+  return o
+}

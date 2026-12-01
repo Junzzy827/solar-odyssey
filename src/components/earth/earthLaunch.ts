@@ -11,8 +11,8 @@ export const HOLD = 3
 export const FLIGHT = 90
 /** 次の打ち上げまで（点火から、秒） */
 export const LAUNCH_EVERY = 240
-/** 音が町にとどくまで（約 600 m ÷ 340 m/s）。光が先、音はあと */
-export const SOUND_DELAY = 1.8
+/** 音が町にとどくまで（6 km ÷ 343 m/s ≈ 17 秒）。本物と同じく、光が先で、ごう音はずっとあとから来る */
+export const SOUND_DELAY = 17.5
 
 export const launch = {
   /** 次に点火する時刻（earthNow） */

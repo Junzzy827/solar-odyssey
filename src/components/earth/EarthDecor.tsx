@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
-import { PHOTO_LOOK } from './EarthPhotoSky'
+import { PHOTO_LOOK, farHaze } from './EarthPhotoSky'
 import * as THREE from 'three'
 import { useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
-import { LAMPS, MUSEUM, ROAD } from './townLayout'
+import { ASSEMBLY, LAMPS, LAUNCH_PAD, MUSEUM, ROAD } from './townLayout'
 
 // 地球の町のかざり：道のふち石・横断歩道・街灯・花だん・博物館の旗、遠くの丘と天文台、雲。
 
@@ -241,6 +241,9 @@ function MuseumFront() {
 }
 
 /** 遠くの低い林（フロリダは平らなので丘はない。北の陸側だけ。南は海）と、町はずれの工場 */
+/** 町から見た発射台の方角（CylinderGeometry の頂点の角度 atan2(z, x) と同じ測り方） */
+const PAD_DIR = Math.atan2(LAUNCH_PAD.z, LAUNCH_PAD.x)
+
 function Far() {
   const night = useEarthTown((s) => s.night)
   const ring = useMemo(() => {
@@ -255,7 +258,10 @@ function Far() {
         pos.setY(i, -6)
         continue
       }
-      pos.setY(i, 14 + 10 * (0.5 + 0.5 * Math.sin(a * 23)) * (0.6 + 0.4 * Math.sin(a * 61 + 1)))
+      const hill = 14 + 10 * (0.5 + 0.5 * Math.sin(a * 23)) * (0.6 + 0.4 * Math.sin(a * 61 + 1))
+      // 発射台の方角だけ木々が切れて、入り江（ラグーン）ごしに発射台が見える（本物の宇宙の海岸の町も、入り江ごしに見る）
+      const off = Math.abs(Math.atan2(Math.sin(a - PAD_DIR), Math.cos(a - PAD_DIR)))
+      pos.setY(i, THREE.MathUtils.lerp(3, hill, THREE.MathUtils.smoothstep(off, 0.035, 0.09)))
     }
     g.computeVertexNormals()
     return g
@@ -266,23 +272,37 @@ function Far() {
       <mesh geometry={ring}>
         <meshStandardMaterial color={night ? '#0e1528' : '#5f7a4f'} side={THREE.BackSide} roughness={1} />
       </mesh>
-      {/* 発射台のそばの組み立て工場（大きな箱の建物） */}
-      <group position={[-470, 0, -360]} rotation-y={0.5}>
-        <mesh position={[0, 26, 0]}>
-          <boxGeometry args={[70, 52, 46]} />
-          <meshStandardMaterial color="#e3e6ea" roughness={0.8} />
+      {/* 木々の向こうの、平らな土地と入り江（発射場まで 15 km ほど。遠いので farHaze で空の色に近づく） */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.6, 0]}>
+        <circleGeometry args={[15000, 64]} />
+        <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color={night ? '#0b1222' : '#5a7148'} roughness={1} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} rotation-z={-PAD_DIR - Math.PI / 2} position={[LAUNCH_PAD.x * 0.55, -0.4, LAUNCH_PAD.z * 0.55]}>
+        <planeGeometry args={[2600, 3200]} />
+        <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color={night ? '#0a1424' : '#2f6177'} roughness={0.12} />
+      </mesh>
+      {/* 発射台のそばの組み立て工場：本物の大きさ（高さ 160 m）。4 km 先でも木々の上に大きく見える */}
+      <group position={[ASSEMBLY.x, 0, ASSEMBLY.z]} rotation-y={ASSEMBLY.yaw}>
+        <mesh position={[0, ASSEMBLY.h / 2, 0]}>
+          <boxGeometry args={[ASSEMBLY.w, ASSEMBLY.h, ASSEMBLY.d]} />
+          <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color="#dfe2e6" roughness={0.85} />
         </mesh>
-        <mesh position={[0, 30, 23.1]}>
-          <planeGeometry args={[18, 44]} />
-          <meshStandardMaterial color="#8a97a6" roughness={0.6} />
+        {/* 機体を出し入れする縦長の大扉（町のほうを向く面） */}
+        {[-52, 52].map((x) => (
+          <mesh key={x} position={[x, 66, ASSEMBLY.d / 2 + 0.5]}>
+            <planeGeometry args={[30, 130]} />
+            <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color="#8d98a5" roughness={0.6} />
+          </mesh>
+        ))}
+        {/* となりの低い建物 */}
+        <mesh position={[-ASSEMBLY.w / 2 - 50, 25, 10]}>
+          <boxGeometry args={[100, 50, 110]} />
+          <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color="#cdd2d8" roughness={0.85} />
         </mesh>
-        <mesh position={[-52, 9, 4]}>
-          <boxGeometry args={[34, 18, 38]} />
-          <meshStandardMaterial color="#cfd4da" roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 46, 23.2]}>
-          <planeGeometry args={[60, 5]} />
-          <meshStandardMaterial color="#1d8f9c" />
+        {/* 上のほうの青緑の帯 */}
+        <mesh position={[0, ASSEMBLY.h - 14, ASSEMBLY.d / 2 + 0.6]}>
+          <planeGeometry args={[ASSEMBLY.w - 20, 12]} />
+          <meshStandardMaterial onUpdate={(m: THREE.Material) => farHaze(m)} color="#1d8f9c" />
         </mesh>
       </group>
     </group>
