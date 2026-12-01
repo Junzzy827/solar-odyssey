@@ -161,6 +161,23 @@ export const earthTownJa = {
     townSub: 'FLORIDA · SPACE COAST',
     street: 'OCEAN AVE',
     lifeguard: 'LIFEGUARD',
+    // 通りの古い店（12 軒）：[看板, 小さい字]
+    shops: [
+      ['HARDWARE', 'TOOLS · PAINT · SINCE 1926'],
+      ['SODA FOUNTAIN', 'ICE CREAM · MALTS'],
+      ['BAIT & TACKLE', 'LIVE SHRIMP'],
+      ['BARBER SHOP', 'WALK-INS WELCOME'],
+      ['GROCERY', 'FRESH CITRUS'],
+      ['CORAL POINT DINER', 'OPEN 6 AM'],
+      ['PHARMACY', 'PRESCRIPTIONS'],
+      ['BAKERY', 'KEY LIME PIE'],
+      ['SURF SHOP', 'BOARDS · WAX'],
+      ['BOOKS', 'MAPS · STAR CHARTS'],
+      ['CAFE', 'CUBAN COFFEE'],
+      ['RADIO & TV', 'REPAIRS'],
+    ],
+    ghost: ['ICE COLD DRINKS', 'ROOMS · BOATS · BAIT'],
+    tower: 'CORAL POINT',
     beach: 'BEACH →',
   },
   guide: {

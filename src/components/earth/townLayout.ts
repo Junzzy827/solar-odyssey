@@ -114,6 +114,8 @@ export const ROCKETS: { id: RocketId; x: number; z: number; h: number; r: number
 export const GARDEN = { x0: -84, x1: 92, z0: -136, z1: -58, gate: { x: 30, z: -58 } }
 /** 博物館の東の小道（広場から庭の入口へ） */
 export const LANE = { x0: 26, x1: 34, z0: -58, z1: -8 }
+/** 町の給水塔（家並みの奥に見える、古いアメリカの町のしるし） */
+export const WATER_TOWER = { x: 112, z: -40, h: 24, r: 4.6 }
 export const inGarden = (x: number, z: number) => x > GARDEN.x0 && x < GARDEN.x1 && z > GARDEN.z0 && z < GARDEN.z1
 /** はじめに声をかけてくる近所の子（広場、はじめの場所の右前） */
 export const KID = { x: 3.2, z: 29.5, yaw: 2.6 }
@@ -131,11 +133,18 @@ export const atObservatory = (x: number) => x > 168
 
 // ---- 家 -----------------------------------------------------------------------------------
 
-export type House = { x: number; z: number; w: number; d: number; h: number; yaw: number; wall: number; roof: number; seed: number }
+/**
+ * 家と店。kind：frame＝板張りの木の家（フロリダ・クラッカー風：高床・ブリキ屋根・前のポーチ）、
+ * stucco＝1920 年代のしっくいの家（素焼き瓦）、shop＝通りに面したレンガの 2 階建ての店（日よけ・看板）。
+ * roof：0 トタン（銀）／1 さびたトタン／2 こげ茶のこけら板／3 素焼き瓦。shop は店の番号
+ */
+export type House = { x: number; z: number; w: number; d: number; h: number; yaw: number; wall: number; roof: number; seed: number; kind: 'frame' | 'stucco' | 'shop'; shop: number; front: 1 | -1 }
 
-// フロリダの家：明るいパステルのしっくいの壁、素焼きの赤い瓦や白い屋根
-const WALLS = [0xfbe3c8, 0xcdeee3, 0xfff1b8, 0xcfe6f7, 0xf8d2cc, 0xffffff, 0xe6dcf5, 0xd9f0c8]
-const ROOFS = [0xc0674a, 0xb5573c, 0xeeeeea, 0x8fa6b8, 0xd07a55, 0xdedcd2]
+// 古いアメリカの地方の町（junji 2026-12-01「古くてノスタルジー」）：色あせた板壁のペンキ、しっくい
+const FRAME_WALLS = [0xefe6d2, 0xe9dcae, 0xc9d3b6, 0xc2d0d6, 0xece8de, 0xd0e0cf, 0xe3cdc0, 0xbfc8c8]
+const STUCCO_WALLS = [0xf0dfc4, 0xeed9b8, 0xf2e6cf, 0xe8cdb6]
+/** 通りの店の数（両側・東西それぞれ 3 軒） */
+export const SHOPS_PER_SIDE = 3
 
 function rand(seed: number) {
   let s = seed
@@ -154,33 +163,44 @@ export function houses(): House[] {
   for (const side of [-1, 1] as const) {
     // 北側の東は、博物館の横の小道（庭への道）をあける
     let x = side < 0 ? 40 : 32
+    let slot = 0
     while (x < 150) {
+      // 広場に近い 3 区画は、歩道に面して店がすき間なく並ぶ（昔のメインストリート）
+      const shop = slot < SHOPS_PER_SIDE
       for (const sx of [-1, 1] as const) {
-        const w = 8 + r() * 3.5
-        const d = 8 + r() * 3
-        const front = side < 0 ? ROAD.z - ROAD.half - WALK_W - 5 : ROAD.z + ROAD.half + WALK_W + 5
+        const w = shop ? 13.6 : 8 + r() * 3.5
+        const d = shop ? 12 : 8 + r() * 3
+        const walk = side < 0 ? ROAD.z - ROAD.half - WALK_W : ROAD.z + ROAD.half + WALK_W
+        const front = shop ? walk + side * 0.3 : walk + side * 5
+        const seed = r()
+        const stucco = !shop && seed < 0.3
+        const roofPick = r()
         out.push({
           x: sx * (x + w / 2),
           z: front + (side * d) / 2,
           w,
           d,
-          h: 5.2 + r() * 2.6,
+          h: shop ? 7.4 + r() * 1.2 : 4.6 + r() * 1.6,
           yaw: side < 0 ? 0 : Math.PI,
-          wall: WALLS[Math.floor(r() * WALLS.length)],
-          roof: ROOFS[Math.floor(r() * ROOFS.length)],
-          seed: r(),
+          wall: stucco ? STUCCO_WALLS[Math.floor(r() * STUCCO_WALLS.length)] : FRAME_WALLS[Math.floor(r() * FRAME_WALLS.length)],
+          roof: stucco ? 3 : roofPick < 0.45 ? 0 : roofPick < 0.75 ? 1 : 2,
+          seed,
+          kind: shop ? 'shop' : stucco ? 'stucco' : 'frame',
+          shop: shop ? (side < 0 ? 0 : 6) + (sx < 0 ? 0 : 3) + slot : -1,
+          front: side < 0 ? 1 : -1,
         })
       }
-      x += 14 + r() * 3
+      x += shop ? 14 : 14 + r() * 3
+      slot++
     }
   }
   return (cached = out)
 }
 
 /** 木（歩道のそば・広場・海辺）。r は幹の当たりの半径、palm はヤシ（歩道と海辺）。ほかは広場の大きな木 */
-export function trees(): (Circle & { s: number; palm?: boolean })[] {
+export function trees(): (Circle & { s: number; palm?: boolean; yard?: boolean })[] {
   const r = rand(99)
-  const out: (Circle & { s: number; palm?: boolean })[] = []
+  const out: (Circle & { s: number; palm?: boolean; yard?: boolean })[] = []
   for (let x = -146; x <= 146; x += 12) {
     if (Math.abs(x) < 28) continue
     out.push({ x: x + (r() - 0.5) * 2, z: ROAD.z - ROAD.half - WALK_W + 0.8, r: 0.3, s: 0.85 + r() * 0.4, palm: true })
@@ -204,6 +224,11 @@ export function trees(): (Circle & { s: number; palm?: boolean })[] {
     [8, 46],
   ])
     out.push({ x, z, r: 0.4, s: 1.1 + r() * 0.4 })
+  // 木の家の前庭の木（古い町の、木かげの通り）。家の正面の角よりのところ
+  for (const h of houses()) {
+    if (h.kind !== 'frame' || h.seed < 0.45) continue
+    out.push({ x: h.x + (h.seed > 0.7 ? 1 : -1) * h.w * 0.38, z: h.z + h.front * (h.d / 2 + 4.2), r: 0.35, s: 0.75 + h.seed * 0.3, yard: true })
+  }
   return out
 }
 
@@ -245,7 +270,14 @@ export function walls(): Box[] {
   ]
   // 天文台のドームの建物
   out.push({ x0: OBS.x - OBS.r * 0.8, x1: OBS.x + OBS.r * 0.8, z0: OBS.z - OBS.r * 0.8, z1: OBS.z + OBS.r * 0.8, h: OBS.h + OBS.r })
-  for (const h of houses()) out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0: h.z - h.d / 2, z1: h.z + h.d / 2, h: h.h + 3 })
+  for (const h of houses()) {
+    // 木の家は前にポーチ（2.6 m）がある
+    const porch = h.kind === 'frame' ? 2.6 : 0
+    const z0 = h.z - h.d / 2 - (h.front < 0 ? porch : 0)
+    const z1 = h.z + h.d / 2 + (h.front > 0 ? porch : 0)
+    out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0, z1, h: h.h + 3 })
+  }
+  out.push({ x0: WATER_TOWER.x - 3.6, x1: WATER_TOWER.x + 3.6, z0: WATER_TOWER.z - 3.6, z1: WATER_TOWER.z + 3.6, h: 30 })
   return (boxes = out)
 }
 
