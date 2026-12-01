@@ -98,7 +98,6 @@ export function walkoverH(x: number, z: number) {
 /** 町の入口の看板（はじめの場所から右前に見える） */
 export const WELCOME = { x: 8.5, z: 25.5, yaw: -0.35 }
 
-/** 町はずれの発射台（北西、通りから約 600 m） */
 /** 発射台（町の広場から北西へ 6 km。もとは 600 m で近すぎた） */
 export const LAUNCH_PAD = { x: -3398, z: -4945 }
 /** 発射台のそばの組み立て工場（本物の大きな組み立て工場に近い大きさ：高さ 160 m。町から約 4.3 km） */
@@ -113,6 +112,9 @@ export const ROCKETS: { id: RocketId; x: number; z: number; h: number; r: number
   { id: 'saturn', x: 28, z: -108, h: 110, r: 11 },
   { id: 'reuse', x: 68, z: -88, h: 70, r: 7 },
 ]
+/** ロケットの石の台の高さ（m）。人はこの上に上がれる（低いので、ふつうの段のように） */
+export const PLINTH = 0.35
+
 /** 庭の石だたみの広さと、入口（博物館の東の小道の先） */
 export const GARDEN = { x0: -84, x1: 92, z0: -136, z1: -58, gate: { x: 30, z: -58 } }
 /** 博物館の東の小道（広場から庭の入口へ） */
@@ -318,6 +320,8 @@ export function groundAt(x: number, z: number) {
   if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r) return 0.12 + SOLE
   // 歩道・広場・庭の石だたみ・小道・板の道（どれも 3〜6 cm）
   const walk = Math.abs(z - ROAD.z) > ROAD.half && Math.abs(z - ROAD.z) < ROAD.half + WALK_W
+  // ロケットの石の台の上（台の中へ足がしずまないように）
+  if (inGarden(x, z)) for (const k of ROCKETS) if (Math.hypot(x - k.x, z - k.z) < k.r) return PLINTH + SOLE
   if (walk || inGarden(x, z) || (x > LANE.x0 && x < LANE.x1 && z > LANE.z0 && z < LANE.z1)) return 0.045 + SOLE
   if (Math.abs(x) < 26 && z > MUSEUM.z1 && z < 56) return 0.06 + SOLE
   if (x > ROAD.x1 - 6 && Math.abs(z - ROAD.z) < 4.5) return 0.045 + SOLE

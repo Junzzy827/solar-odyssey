@@ -25,7 +25,7 @@ export const earthTownJa = {
   talkKid: '💬 話す',
   talkAstro: '💬 ハルと話す',
   hero: { title: 'だれで冒険する？', sub: 'あとから変えられます', change: '主人公' },
-  count: { soon: '打ち上げまで', ignite: '点火！', liftoff: 'リフトオフ！' },
+  count: { soon: '打ち上げまで', ignite: '点火！', liftoff: '発射！' },
   goal: { garden: 'ロケットの庭', guide: 'リナに会う', case: 'きみの展示ケース', observatory: '天文台', apollo17: 'アポロ17号の展示', shuttle: 'シャトルの展示', iss: 'ISS の展示' },
   gardenArrived: 'ロケットの庭に着いた！ どれも本物と同じ大きさです',
   /** {n} は数字に置きかえる */

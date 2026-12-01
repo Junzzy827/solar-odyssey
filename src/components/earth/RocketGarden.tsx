@@ -5,7 +5,7 @@ import { useGLTF } from '@react-three/drei'
 import { ui } from '../../i18n'
 import { earthNow, useEarthTown, type RocketId } from '../../state/earthTown'
 import { buildEarlyRocket, buildReusableRocket } from './earthRockets'
-import { GARDEN, LANE, ROCKETS } from './townLayout'
+import { GARDEN, LANE, PLINTH, ROCKETS } from './townLayout'
 import { signTexture } from './earthSigns'
 
 // ロケットの庭（博物館の裏）：実物大のロケットが 4 本。足もとに立って見上げると、人の小ささがわかる。
@@ -90,15 +90,15 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
   const face = Math.atan2(GARDEN.gate.x - x, GARDEN.gate.z + 30 - z)
   return (
     <group position={[x, 0, z]}>
-      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[r, r + 0.6, 1, 48]} />
+      <mesh position={[0, PLINTH / 2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[r, r + 0.25, PLINTH, 48]} />
         <meshStandardMaterial color="#cfc9bd" roughness={0.9} />
       </mesh>
-      <mesh position={[0, 1.02, 0]} rotation-x={-Math.PI / 2}>
+      <mesh position={[0, PLINTH + 0.02, 0]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[r - 0.9, r - 0.5, 64]} />
         <meshBasicMaterial ref={ring} color="#ffb347" transparent opacity={0.25} toneMapped={false} />
       </mesh>
-      <group position={[0, 1, 0]}>
+      <group position={[0, PLINTH, 0]}>
         {id === 'saturn' && <Saturn />}
         {id === 'shuttle' && <Stack />}
         {(id === 'early' || id === 'reuse') && <Made id={id} />}
