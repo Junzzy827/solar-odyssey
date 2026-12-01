@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { PHOTO_LOOK, farHaze } from './EarthPhotoSky'
+import { drawSign } from './earthSigns'
+import { ui } from '../../i18n'
 import * as THREE from 'three'
 import { useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
@@ -109,23 +111,36 @@ function MuseumFront() {
   const m = MUSEUM
   const W = m.x1 - m.x0
   const porchZ = m.z1 + m.porch
+  // 博物館の横断幕：落ち着いた色の布に、細い線の絵（線画）と、セリフ体の題と年。むかしの博物館の幕のように
   const banners = useMemo(() => {
-    const draw = (bg: string, icon: (g: CanvasRenderingContext2D) => void) => {
+    const words = ui().earthTown.world.banners
+    const draw = (i: number, bg: string, icon: (g: CanvasRenderingContext2D) => void) => {
       const c = document.createElement('canvas')
       c.width = 256
       c.height = 768
       const g = c.getContext('2d')!
       g.fillStyle = bg
       g.fillRect(0, 0, 256, 768)
-      g.fillStyle = 'rgba(255,255,255,0.14)'
-      for (let i = 0; i < 40; i++) {
-        g.beginPath()
-        g.arc(((i * 97) % 240) + 8, ((i * 211) % 740) + 14, 1.5 + (i % 3), 0, Math.PI * 2)
-        g.fill()
-      }
+      // 布のたて糸のような、ごく弱いすじ
+      g.fillStyle = 'rgba(255,255,255,0.035)'
+      for (let x = 0; x < 256; x += 6) g.fillRect(x, 0, 2, 768)
+      g.strokeStyle = 'rgba(240,228,204,0.55)'
+      g.lineWidth = 3
+      g.strokeRect(16, 16, 224, 736)
       g.save()
-      g.translate(128, 330)
+      g.translate(128, 270)
+      g.strokeStyle = '#f0e4cc'
+      g.fillStyle = '#f0e4cc'
+      g.lineWidth = 5
+      g.lineJoin = 'round'
       icon(g)
+      g.restore()
+      g.fillStyle = '#f0e4cc'
+      g.fillRect(98, 470, 60, 3)
+      // 題と年（線の下）
+      g.save()
+      g.translate(0, 490)
+      drawSign(g, [{ text: words[i][0], size: 40, track: 0.14, gap: 0.6 }, { text: words[i][1], size: 20, track: 0.2 }], 256, 160, null, '#f0e4cc', { serif: true, pad: 22 })
       g.restore()
       const t = new THREE.CanvasTexture(c)
       t.colorSpace = THREE.SRGBColorSpace
@@ -133,68 +148,58 @@ function MuseumFront() {
       return t
     }
     return [
-      draw('#b4432c', (g) => {
-        // ロケット
-        g.fillStyle = '#fff6e6'
+      draw(0, '#7e3a2c', (g) => {
+        // ロケット（線画）
         g.beginPath()
-        g.moveTo(0, -150)
-        g.quadraticCurveTo(52, -60, 40, 90)
-        g.lineTo(-40, 90)
-        g.quadraticCurveTo(-52, -60, 0, -150)
-        g.fill()
-        g.fillStyle = '#ffd27a'
+        g.moveTo(0, -130)
+        g.quadraticCurveTo(40, -60, 32, 80)
+        g.lineTo(-32, 80)
+        g.quadraticCurveTo(-40, -60, 0, -130)
+        g.stroke()
         g.beginPath()
-        g.moveTo(-40, 50)
-        g.lineTo(-84, 120)
-        g.lineTo(-40, 100)
-        g.moveTo(40, 50)
-        g.lineTo(84, 120)
-        g.lineTo(40, 100)
-        g.fill()
-        g.fillStyle = '#2d4a6e'
+        g.moveTo(-32, 40)
+        g.lineTo(-66, 104)
+        g.lineTo(-32, 92)
+        g.moveTo(32, 40)
+        g.lineTo(66, 104)
+        g.lineTo(32, 92)
+        g.stroke()
         g.beginPath()
-        g.arc(0, -40, 20, 0, Math.PI * 2)
-        g.fill()
-        g.fillStyle = '#ffb347'
-        g.beginPath()
-        g.moveTo(-26, 96)
-        g.lineTo(0, 190)
-        g.lineTo(26, 96)
-        g.fill()
-      }),
-      draw('#2d4a6e', (g) => {
-        // 月
-        g.fillStyle = '#f2ecd8'
-        g.beginPath()
-        g.arc(0, 0, 86, 0, Math.PI * 2)
-        g.fill()
-        g.fillStyle = '#2d4a6e'
-        g.beginPath()
-        g.arc(36, -22, 74, 0, Math.PI * 2)
-        g.fill()
-      }),
-      draw('#2f6d62', (g) => {
-        // 輪のある星
-        g.fillStyle = '#f2d79a'
-        g.beginPath()
-        g.arc(0, 0, 62, 0, Math.PI * 2)
-        g.fill()
-        g.strokeStyle = '#fff6e6'
-        g.lineWidth = 12
-        g.beginPath()
-        g.ellipse(0, 0, 112, 30, -0.35, 0, Math.PI * 2)
+        g.arc(0, -30, 14, 0, Math.PI * 2)
         g.stroke()
       }),
-      draw('#c08a2a', (g) => {
-        // 星
-        g.fillStyle = '#fff6e6'
+      draw(1, '#243650', (g) => {
+        // 月（細い輪と、欠けた部分の線）
         g.beginPath()
-        for (let i = 0; i < 10; i++) {
-          const r = i % 2 ? 40 : 96
-          const a = (i / 10) * Math.PI * 2 - Math.PI / 2
+        g.arc(0, 0, 84, 0, Math.PI * 2)
+        g.stroke()
+        g.beginPath()
+        g.arc(-30, -20, 14, 0, Math.PI * 2)
+        g.moveTo(40, 30)
+        g.arc(28, 30, 12, 0, Math.PI * 2)
+        g.moveTo(10, -46)
+        g.arc(4, -46, 6, 0, Math.PI * 2)
+        g.stroke()
+      }),
+      draw(2, '#34574f', (g) => {
+        // 輪のある星
+        g.beginPath()
+        g.arc(0, 0, 54, 0, Math.PI * 2)
+        g.stroke()
+        g.beginPath()
+        g.ellipse(0, 0, 104, 26, -0.35, 0, Math.PI * 2)
+        g.stroke()
+      }),
+      draw(3, '#8a6a2e', (g) => {
+        // 星（細い線の 8 本の光）
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2
+          const r = i % 2 ? 46 : 92
+          g.beginPath()
+          g.moveTo(Math.cos(a) * 12, Math.sin(a) * 12)
           g.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+          g.stroke()
         }
-        g.fill()
       }),
     ]
   }, [])

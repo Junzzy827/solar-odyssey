@@ -27,11 +27,14 @@ export function Observatory() {
     const t = ui().earthTown.world
     return signTexture(
       [
-        { text: t.obsName, size: 84, bold: true },
-        { text: t.obsSub, size: 44, color: '#6b6257' },
+        { text: t.obsName, size: 70, track: 0.12, gap: 0.45 },
+        { text: t.obsSub, size: 36, color: '#6b6257', italic: true },
       ],
       1024,
       256,
+      '#f4efe4',
+      '#24211d',
+      { serif: true, frame: '#7b6a50', grain: 0.5 },
     )
   }, [])
   useEffect(() => () => sign.dispose(), [sign])

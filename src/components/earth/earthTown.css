@@ -116,43 +116,47 @@ body.touch .earth-card p {
   opacity: 0.8;
 }
 
-/* 打ち上げの秒読み */
+/* 打ち上げの時計（本物の中継の T− 表示のように：小さく、等幅の数字） */
 .earth-count {
   position: absolute;
   left: 50%;
-  top: 16%;
+  top: 56px;
   transform: translateX(-50%);
-  text-align: center;
-  color: #fff;
-  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 14px 7px;
+  border-radius: 6px;
+  background: rgba(8, 12, 20, 0.72);
+  border-left: 3px solid #e8553a;
+  color: #f4f1ea;
+  white-space: nowrap;
   pointer-events: none;
+  animation: earth-fade 0.4s ease-out both;
 }
 .earth-count small {
-  display: block;
-  font-size: 16px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  opacity: 0.75;
 }
 .earth-count b {
-  display: block;
-  font-size: clamp(64px, 14vw, 120px);
-  line-height: 1;
-  animation: earth-pop 0.9s ease-out both;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
-.earth-count b.word {
-  font-size: clamp(34px, 8vw, 68px);
-  color: #ffd27a;
+.earth-count em {
+  font-style: normal;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #ffcf8a;
 }
-@keyframes earth-pop {
-  0% {
-    transform: scale(1.6);
+.earth-count.go {
+  border-left-color: #f0b23a;
+}
+@keyframes earth-fade {
+  from {
     opacity: 0;
-  }
-  25% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  100% {
-    opacity: 0.85;
   }
 }
 
@@ -231,13 +235,6 @@ body.touch .earth-card p {
 .earth-hero {
   z-index: 30;
 }
-.earth-count {
-  white-space: nowrap;
-  pointer-events: none;
-}
-.earth-count b.word {
-  font-size: clamp(30px, 7.2vw, 68px);
-}
 /* スマホの縦：主人公は 2 × 2、秒読みは上のボタンの下 */
 @media (orientation: portrait) and (max-width: 700px) {
   .earth-hero-list {
@@ -247,8 +244,9 @@ body.touch .earth-card p {
   .earth-hero-list button {
     width: 100%;
   }
+  /* 上の行（場所の名前・主人公・宇宙へ）の下に出す */
   .earth-count {
-    top: 21%;
+    top: 128px;
   }
   /* 行き先の印は右によせる（長い名前でも、左上の場所の名前に重ならない） */
   .earth-goal {
@@ -746,4 +744,48 @@ body.touch .earth-touch {
   font-size: 14px;
   padding-left: 6px;
   padding-right: 6px;
+}
+
+/* ロケットの説明板（博物館の札のように：明るい紙、明朝、小さく左上） */
+.earth-rocket.plaque {
+  left: 12px;
+  top: 84px;
+  transform: none;
+  min-width: 0;
+  width: min(300px, 64vw);
+  padding: 10px 14px 11px;
+  border-radius: 3px;
+  background: rgba(246, 241, 230, 0.94);
+  border: none;
+  border-top: 3px solid #b4532a;
+  color: #2b2925;
+  text-align: left;
+  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+  animation: earth-fade 0.4s ease-out both;
+}
+.earth-rocket.plaque b {
+  font-size: 16px;
+  color: #2b2925;
+}
+.earth-rocket.plaque strong {
+  font-size: 20px;
+  color: #b4532a;
+  margin: 2px 0 6px;
+}
+.earth-rocket.plaque strong span {
+  font-size: 12px;
+  color: #5b5040;
+  font-weight: normal;
+  margin-left: 10px;
+}
+.earth-rocket.plaque small {
+  font-size: 12px;
+  opacity: 1;
+  color: #4a453d;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .earth-rocket.plaque {
+    top: 128px;
+  }
 }

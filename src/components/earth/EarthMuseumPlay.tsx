@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { EXHIBITS, earthGoal, earthNow, useEarthTown } from '../../state/earthTown'
 import { ui } from '../../i18n'
-import { CASE, ROCKETS, caseSpot, goalAt } from './townLayout'
+import { CASE, ROCKETS, caseSpot, goalAt, groundAt } from './townLayout'
 import { signTexture } from './earthSigns'
 
 // 地球の町 第 2 段：さわれる展示（段を切りはなす・荷物室のとびらを開ける・部屋を光らせる）、
@@ -207,7 +207,7 @@ function galaxyTexture() {
 }
 
 function questionTexture() {
-  return signTexture([{ text: '？', size: 150, bold: true, color: '#9aa6bb' }], 256, 256, '#2a3142')
+  return signTexture([{ text: '?', size: 120, color: '#8d97a8' }], 256, 256, '#232b3a', '#8d97a8', { serif: true })
 }
 
 /** 持ち帰った物：月の石・ハッブルの写真・宇宙食 */
@@ -282,8 +282,8 @@ function CaseItem({ i, have }: { i: number; have: boolean }) {
 export function DisplayCase() {
   const stamps = useEarthTown((s) => s.stamps)
   const fresh = useEarthTown((s) => EXHIBITS.filter((id) => s.stamps[id]).length > s.caseSeen)
-  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.caseTitle, size: 120, bold: true, color: '#ffe2a6' }], 1024, 200, '#203048'), [])
-  const tags = useMemo(() => EXHIBITS.map((id) => signTexture([{ text: ui().earthTown.world.caseItem[id], size: 78, bold: true }], 512, 128, '#f7f1e4')), [])
+  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.caseTitle, size: 84, color: '#e8dcc0', track: 0.24 }], 1024, 200, '#1c2638', '#e8dcc0', { serif: true, frame: '#c9a25a' }), [])
+  const tags = useMemo(() => EXHIBITS.map((id) => signTexture([{ text: ui().earthTown.world.caseItem[id], size: 54, track: 0.04 }], 512, 128, '#f4efe4', '#24211d', { serif: true })), [])
   useEffect(() => () => (sign.dispose(), tags.forEach((t) => t.dispose())), [sign, tags])
   const glow = useRef<THREE.PointLight>(null)
   useFrame(() => {
@@ -325,11 +325,12 @@ export function DisplayCase() {
   )
 }
 
-// ---- 行き先の印（ひし形が上下にゆれる） -----------------------------------------------------
+// ---- 行き先の印（地面に、光の輪が静かに広がって消える。宙に浮くひし形はやめた） ---------------
 
 export function GoalMarker() {
   const ref = useRef<THREE.Group>(null)
-  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const rings = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const scales = useRef<(THREE.Mesh | null)[]>([])
   useFrame(() => {
     const s = useEarthTown.getState()
     const goal = s.talk !== null || s.card || s.celebrate || s.gift ? null : earthGoal(s)
@@ -338,19 +339,30 @@ export function GoalMarker() {
     g.visible = !!goal
     if (!goal) return
     const at = goalAt(goal)
-    const t = earthNow()
-    const big = goal === 'garden' ? 2.2 : 1
-    g.position.set(at.x, at.y + Math.sin(t * 2.6) * 0.18 * big, at.z)
-    g.rotation.y = t * 1.6
+    const big = goal === 'garden' ? 2.4 : 1
+    g.position.set(at.x, groundAt(at.x, at.z) + 0.03, at.z)
     g.scale.setScalar(big)
-    if (mat.current) mat.current.opacity = 0.7 + 0.25 * Math.sin(t * 5)
+    const t = earthNow()
+    for (let i = 0; i < 2; i++) {
+      const k = (t * 0.45 + i * 0.5) % 1
+      scales.current[i]?.scale.setScalar(0.5 + k * 1.1)
+      const m = rings.current[i]
+      if (m) m.opacity = 0.55 * (1 - k) * Math.min(1, k * 6)
+    }
   })
   return (
     <group ref={ref} visible={false}>
-      <mesh scale={[0.28, 0.42, 0.28]}>
-        <octahedronGeometry args={[1, 0]} />
-        <meshBasicMaterial ref={mat} color="#ffb347" transparent opacity={0.9} toneMapped={false} depthTest={false} />
+      {/* まん中の小さな点 */}
+      <mesh rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.16, 24]} />
+        <meshBasicMaterial color="#ffd9a0" transparent opacity={0.85} toneMapped={false} depthWrite={false} />
       </mesh>
+      {[0, 1].map((i) => (
+        <mesh key={i} rotation-x={-Math.PI / 2} ref={(m) => (scales.current[i] = m)}>
+          <ringGeometry args={[0.82, 0.9, 48]} />
+          <meshBasicMaterial ref={(m) => (rings.current[i] = m)} color="#ffd9a0" transparent opacity={0} toneMapped={false} depthWrite={false} />
+        </mesh>
+      ))}
     </group>
   )
 }

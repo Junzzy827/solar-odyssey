@@ -140,14 +140,17 @@ export function WelcomeSign() {
   const tex = useMemo(() => {
     const t = ui().earthTown.world
     return signTexture(
+      // フロリダの町の入口の看板（白い漆喰に、セリフ体の町の名前。細いわく）
       [
-        { text: t.welcome, size: 60, color: '#2f6d8a', bold: true },
-        { text: t.town, size: 150, bold: true, color: '#e0663f' },
-        { text: t.townSub, size: 54, color: '#2f6d8a' },
+        { text: t.welcome, size: 46, color: '#2f6d8a', track: 0.3, italic: true, gap: 0.2 },
+        { text: t.town, size: 132, bold: true, color: '#c4573a', track: 0.08, gap: 0.35 },
+        { text: t.townSub, size: 40, color: '#2f6d8a', track: 0.28 },
       ],
       1024,
       400,
-      '#fffaf0',
+      '#fbf7ee',
+      '#2b2620',
+      { serif: true, frame: '#2f6d8a', pad: 70, grain: 0.6 },
     )
   }, [])
   const street = useMemo(() => signTexture([{ text: ui().earthTown.world.street, size: 150, bold: true, color: '#ffffff' }], 1024, 220, '#2a7a4a', '#fff'), [])

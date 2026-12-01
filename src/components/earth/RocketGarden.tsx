@@ -73,13 +73,15 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
     const t = ui().earthTown.world.rocket[id]
     return signTexture(
       [
-        { text: t.name, size: 92, bold: true },
-        { text: `${h} m`, size: 120, bold: true, color: '#b4532a' },
-        { text: t.year, size: 48, color: '#5b5040' },
+        { text: t.name, size: 80, track: 0.08, gap: 0.8 },
+        { text: `${h} m`, size: 110, color: '#b4532a', gap: 0.3 },
+        { text: t.year, size: 40, color: '#5b5040', track: 0.03 },
       ],
       1024,
       512,
-      '#f7f1e4',
+      '#f4efe4',
+      '#24211d',
+      { serif: true, align: 'left', pad: 70, ruleAfter: 0, ruleColor: '#b4532a', grain: 0.5 },
     )
   }, [id, h])
   useEffect(() => () => plate.dispose(), [plate])
@@ -106,7 +108,7 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
       {/* 名前と高さの札（台の前） */}
       <group position={[Math.sin(face) * (r + 2.4), 0, Math.cos(face) * (r + 2.4)]} rotation-y={face}>
         {[-1.3, 1.3].map((px) => (
-          <mesh key={px} position={[px, 0.8, 0]} castShadow>
+          <mesh key={px} position={[px, 0.8, -0.16]} castShadow>
             <boxGeometry args={[0.14, 1.6, 0.14]} />
             <meshStandardMaterial color="#4a4a4a" />
           </mesh>
@@ -126,7 +128,7 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
 
 /** 庭の入口の門（上に名前） */
 function Gate() {
-  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.garden, size: 120, bold: true, color: '#f7f1e4' }], 1024, 200, '#2d4a6e'), [])
+  const sign = useMemo(() => signTexture([{ text: ui().earthTown.world.garden, size: 104, color: '#e9dcc0', track: 0.22 }], 1024, 200, '#2b2f35', '#e9dcc0', { serif: true, frame: '#a88a52', grain: 0.8 }), [])
   useEffect(() => () => sign.dispose(), [sign])
   const g = GARDEN.gate
   return (

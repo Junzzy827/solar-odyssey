@@ -6,7 +6,7 @@ const [out, listJson, phone] = process.argv.slice(2)
 const list = JSON.parse(listJson)
 fs.mkdirSync(out, { recursive: true })
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
-const ctx = await b.newContext(phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, isLandscape: true } : { viewport: { width: 1280, height: 720 } })
+const ctx = await b.newContext(phone === 'portrait' ? { ...devices['iPhone 13'] } : phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, isLandscape: true } : { viewport: { width: 1280, height: 720 } })
 await ctx.addInitScript(() => {
   try {
     localStorage.setItem('solar-voyager:settings', JSON.stringify({ lang: 'ja', music: false, muted: true }))

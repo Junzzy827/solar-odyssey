@@ -147,7 +147,7 @@ function HeroPicker() {
   )
 }
 
-/** 打ち上げの秒読み（5 から）と「点火！」「リフトオフ！」 */
+/** 打ち上げの時計（本物の中継のような T− / T+）。秒読みは 10 秒前から、上がってから 30 秒まで */
 function Countdown() {
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -156,22 +156,20 @@ function Countdown() {
   }, [])
   const left = launch.next - earthNow()
   const c = ui().earthTown.count
-  if (launch.ignite < 0 && left > 0 && left <= 5)
-    return (
-      <div className="earth-count">
-        <small>{c.soon}</small>
-        <b key={Math.ceil(left)}>{Math.ceil(left)}</b>
-      </div>
-    )
-  if (launch.t >= 0 && launch.t < 6.5)
-    return (
-      <div className="earth-count">
-        <b key={launch.t < 3 ? 'i' : 'l'} className="word">
-          {launch.t < 3 ? c.ignite : c.liftoff}
-        </b>
-      </div>
-    )
-  return null
+  const before = launch.ignite < 0 && left > 0 && left <= 10
+  const after = launch.t >= 0 && launch.t < 30
+  if (!before && !after) return null
+  const sec = before ? Math.ceil(left) : Math.floor(launch.t)
+  const state = after ? (launch.t < 3 ? c.ignite : c.liftoff) : ''
+  return (
+    <div className={`earth-count${after ? ' go' : ''}`}>
+      <small>{c.soon}</small>
+      <b>
+        T{before ? '−' : '+'}00:{String(sec).padStart(2, '0')}
+      </b>
+      {state && <em>{state}</em>}
+    </div>
+  )
 }
 
 /** 行き先の印：次に行く所の名前と、そこまでの距離 */
@@ -237,9 +235,7 @@ function PassportCard() {
   )
 }
 
-const CONFETTI = Array.from({ length: 28 }, (_, i) => ({ left: (i * 37) % 100, delay: ((i * 53) % 100) / 100, hue: (i * 47) % 360, turn: (i % 2 ? 1 : -1) * (200 + ((i * 71) % 300)) }))
-
-/** 手帳をもらった・スタンプが押された（画面いっぱいの演出。押すと閉じる） */
+/** 手帳をもらった・スタンプが押された（スタンプが押される動きだけ。紙吹雪はやめた。押すと閉じる） */
 function Celebration() {
   const gift = useEarthTown((s) => s.gift)
   const id = useEarthTown((s) => s.celebrate)
@@ -255,7 +251,6 @@ function Celebration() {
   const close = () => useEarthTown.setState({ gift: false, celebrate: null })
   return (
     <div className="earth-party" onPointerDown={(e) => e.stopPropagation()} onClick={close}>
-      {id && CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, animationDelay: `${c.delay}s`, background: `hsl(${c.hue} 85% 62%)`, ['--turn' as string]: `${c.turn}deg` }} />)}
       <div className="earth-party-card">
         <b>{id ? t.celebrate.title : t.passport.gift}</b>
         <small>{id ? t.celebrate.sub : t.passport.giftSub}</small>
@@ -309,11 +304,11 @@ function RocketBanner() {
   const t = ui().earthTown.rocket[k.id]
   const mine = HEROES[hero ?? 0].height
   return (
-    <div className="earth-rocket">
-      <b>
-        {t.name} <em>{k.h} m</em>
-      </b>
-      <strong>{ui().earthTown.times.replace('{n}', String(Math.round(k.h / mine)))}</strong>
+    <div className="earth-rocket plaque">
+      <b>{t.name}</b>
+      <strong>
+        {k.h} m<span>{ui().earthTown.times.replace('{n}', String(Math.round(k.h / mine)))}</span>
+      </strong>
       <small>
         {t.year}
         <br />
@@ -321,6 +316,16 @@ function RocketBanner() {
       </small>
     </div>
   )
+}
+
+/** 操作の説明：町に入ってから 1 分だけ（ずっと出ていると画面がうるさい） */
+function KeyHint({ text }: { text: string }) {
+  const [show, setShow] = useState(true)
+  useEffect(() => {
+    const id = window.setTimeout(() => setShow(false), 60000)
+    return () => window.clearTimeout(id)
+  }, [])
+  return show ? <div className="walk-hint">{text}</div> : null
 }
 
 function EarthPanel() {
@@ -432,7 +437,7 @@ function EarthPanel() {
       {!peopleReady && !choosing && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
       {gardenAt > 0 && !busy && !rocketNear && <TimedNote at={gardenAt} secs={7} text={ui().earthTown.gardenArrived} />}
-      <div className="walk-hint">{touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc}</div>
+      <KeyHint text={touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc} />
       <Stick />
       <div className="walk-pad" onPointerDown={stop}>
         {!inside && (
