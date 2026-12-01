@@ -14,7 +14,7 @@ import { launchSkyRotation, newSky, type SkyNow } from '../moonMission/launchClo
 import { glowTexture, plumeGeometry, plumeMaterial } from '../moonMission/plume'
 import { Smoke, SMOKE, STEAM } from '../moonMission/smoke'
 import { encodeOutput } from '../moonMission/shaderOut'
-import { cabinMaterial, flatMaterial, glassMaterial, useCabinMeta } from './cabinMaterial'
+import { cabinMaterial, flatMaterial, glassMaterial, liftWindowFrames, useCabinMeta } from './cabinMaterial'
 import { adiTexture, crtTexture, drawCrt, prepareAdi } from './screens'
 import { setLaunchAudio } from './rumble'
 import {
@@ -286,6 +286,8 @@ export function ShuttleLaunchWorld() {
         m.renderOrder = 2
       } else m.material = m.geometry.getAttribute('uv1') ? mat : flat
     })
+    // 前の窓のわくの内側の壁を、殻の穴の壁から 1 mm 離す（軌道の場面と同じ。形は共有なので、どちらが先でも 1 回だけ）
+    liftWindowFrames(root)
     const group = new THREE.Group()
     group.add(root)
     group.position.copy(CABIN_POS)
