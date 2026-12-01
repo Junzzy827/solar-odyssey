@@ -21,7 +21,7 @@ import './earthTown.css'
 const EarthCanvas = memo(function EarthCanvas() {
   const dpr = useDpr(1.75)
   return (
-    <Canvas shadows="percentage" dpr={dpr} gl={{ alpha: false }} camera={{ fov: 60, near: 0.1, far: 6000 }}>
+    <Canvas shadows="percentage" dpr={dpr} gl={{ alpha: false }} camera={{ fov: 60, near: 0.1, far: 30000 }}>
       <Suspense fallback={null}>
         <EarthWorld />
         <EarthActors />

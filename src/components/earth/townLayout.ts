@@ -3,7 +3,7 @@ import type { ExhibitId, RocketId } from '../../state/earthTown'
 // 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
 // 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
 // 博物館の裏（北）に「ロケットの庭」：実物大のロケットが 4 本立つ。博物館の東の小道から入る。
-// 北西の町はずれ（約 600 m）に発射台（LAUNCH_PAD）。
+// 北西 6 km に発射台（LAUNCH_PAD）。本物の発射場で人が見られるいちばん近い所（海岸の公園・見学台）と同じくらいの遠さ。
 
 /** y0：下の端（入口の上の壁など。ないときは地面から） */
 export type Box = { x0: number; x1: number; z0: number; z1: number; h: number; y0?: number }
@@ -99,7 +99,10 @@ export function walkoverH(x: number, z: number) {
 export const WELCOME = { x: 8.5, z: 25.5, yaw: -0.35 }
 
 /** 町はずれの発射台（北西、通りから約 600 m） */
-export const LAUNCH_PAD = { x: -330, z: -480 }
+/** 発射台（町の広場から北西へ 6 km。もとは 600 m で近すぎた） */
+export const LAUNCH_PAD = { x: -3398, z: -4945 }
+/** 発射台のそばの組み立て工場（本物の大きな組み立て工場に近い大きさ：高さ 160 m。町から約 4.3 km） */
+export const ASSEMBLY = { x: -2700, z: -3350, yaw: 0.6, w: 210, d: 155, h: 160 }
 
 // ---- ロケットの庭（博物館の裏） -----------------------------------------------------------------
 
