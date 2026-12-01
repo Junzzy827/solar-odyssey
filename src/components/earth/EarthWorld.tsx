@@ -7,7 +7,7 @@ import { lowMemory } from '../../state/quality'
 import { EXHIBITS, earthNow, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { BENCHES, COLUMNS, EXHIBIT_AT, MUSEUM, MUSEUM_IN, ROAD, WALK_W, walls } from './townLayout'
 import { DisplayCase, GoalMarker, IssPlay, SaturnPlay, ShuttlePlay, StampFlags } from './EarthMuseumPlay'
-import { signTexture } from './earthSigns'
+import { SERIF, signTexture } from './earthSigns'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
@@ -153,20 +153,22 @@ function Museum() {
     return new THREE.MeshStandardMaterial({ color: '#d9d3c7', roughness: 0.32, metalness: 0.05 })
   }, [m])
   const sign = useMemo(
-    () => signTexture([{ text: ui().earthTown.world.museumName, size: 170, bold: true, color: '#4a3f30' }, { text: ui().earthTown.world.museumSub, size: 70, color: '#8a7a62' }], 2048, 360, '#f3ede2'),
-    [],
-  )
-  const timeline = useMemo(
+    // 石に彫った文字（セリフ体、字間を広く）
     () =>
       signTexture(
-        [{ text: ui().earthTown.world.timelineTitle, size: 64, bold: true }, ...ui().earthTown.world.timeline.map((t) => ({ text: t, size: 40 }))],
-        1024,
-        720,
-        '#203048',
-        '#f1ead8',
+        [
+          { text: ui().earthTown.world.museumName, size: 160, bold: true, color: '#4c3f2e', track: 0.14, gap: 0.45 },
+          { text: ui().earthTown.world.museumSub, size: 58, color: '#6e604b', track: 0.32 },
+        ],
+        2048,
+        360,
+        '#f3ede2',
+        '#6a5d4a',
+        { serif: true, engrave: true },
       ),
     [],
   )
+  const timeline = useMemo(() => timelineTexture(), [])
   const W = m.x1 - m.x0
   const porchZ = m.z1 + m.porch
   const wallGeo = walls().slice(0, 6)
@@ -250,6 +252,57 @@ function Museum() {
   )
 }
 
+/** 奥の壁の年表：紺の壁に、左に年（金）、右に出来事。上に題、年のあいだに細い縦の線と点 */
+function timelineTexture() {
+  const w = 1024
+  const h = 720
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d')!
+  g.fillStyle = '#1c2638'
+  g.fillRect(0, 0, w, h)
+  const t = ui().earthTown.world
+  g.textBaseline = 'middle'
+  g.fillStyle = '#e8dcc0'
+  g.font = `400 46px ${SERIF}`
+  let x = 70
+  for (const ch of t.timelineTitle) {
+    g.fillText(ch, x, 78)
+    x += g.measureText(ch).width + 46 * 0.18
+  }
+  g.fillStyle = '#c9a25a'
+  g.fillRect(70, 118, 120, 3)
+  const rows = t.timeline.map((r) => {
+    const m = r.match(/^(\d{4})\s+(.*)$/)
+    return m ? [m[1], m[2]] : ['', r]
+  })
+  const top = 170
+  const step = (h - top - 50) / rows.length
+  g.strokeStyle = 'rgba(201,162,90,0.55)'
+  g.lineWidth = 2
+  g.beginPath()
+  g.moveTo(206, top)
+  g.lineTo(206, top + step * (rows.length - 1))
+  g.stroke()
+  rows.forEach(([year, text], i) => {
+    const y = top + step * i
+    g.fillStyle = '#c9a25a'
+    g.font = `400 40px ${SERIF}`
+    g.fillText(year, 70, y)
+    g.beginPath()
+    g.arc(206, y, 6, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#efe8d8'
+    g.font = `400 31px ${SERIF}`
+    g.fillText(text, 236, y, w - 236 - 50)
+  })
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  return tex
+}
+
 function pediment(halfW: number, h: number) {
   const s = new THREE.Shape()
   s.moveTo(-halfW, 0)
@@ -266,7 +319,8 @@ function Exhibit({ id }: { id: ExhibitId }) {
   const ring = useRef<THREE.MeshBasicMaterial>(null)
   const plate = useMemo(() => {
     const x = ui().earthTown.world.exhibit[id]
-    return signTexture([{ text: x.title, size: 84, bold: true }, { text: x.year, size: 44, color: '#5b5040' }], 1024, 256, '#f7f1e4')
+    // 博物館の説明板：左寄せ、セリフ体の名前、細い線、小さな説明
+    return signTexture([{ text: x.title, size: 76, track: 0.06, gap: 0.5 }, { text: x.year, size: 38, color: '#5b5040', track: 0.03 }], 1024, 256, '#f4efe4', '#24211d', { serif: true, align: 'left', pad: 56, ruleAfter: 0, ruleColor: '#b4532a', grain: 0.5 })
   }, [id])
   useFrame(() => {
     if (ring.current) ring.current.opacity = near ? 0.55 + 0.35 * Math.sin(earthNow() * 4) : 0.18

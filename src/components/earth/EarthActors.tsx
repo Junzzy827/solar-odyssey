@@ -578,7 +578,8 @@ export function EarthActors() {
       const x = tmp.head.x + tmp.dir.x * t
       const y = tmp.head.y + tmp.dir.y * t
       const z = tmp.head.z + tmp.dir.z * t
-      if (solidAt(x, y, z) || y < 0.25) {
+      // 庭のロケットの胴の中にもカメラを入れない
+      if (solidAt(x, y, z) || y < 0.25 || ROCKETS.some((k) => y < k.h && Math.hypot(x - k.x, z - k.z) < k.r * 0.55)) {
         kk = Math.max(0.12, (i - 1.3) / 16)
         break
       }

@@ -18,6 +18,12 @@ function mesh(g: THREE.BufferGeometry, m: THREE.Material) {
   return o
 }
 
+/** 部品を高さ y に置いて返す（g.add(m).position.y = … と書くと、部品でなく全体が動いてしまう） */
+function at(o: THREE.Object3D, y: number) {
+  o.position.y = y
+  return o
+}
+
 /** 今の再使用ロケット。legs：着陸の脚を開く（発射台では閉じている） */
 export function buildReusableRocket() {
   const g = new THREE.Group()
@@ -27,21 +33,21 @@ export function buildReusableRocket() {
   const metal = new THREE.MeshStandardMaterial({ color: '#8a8f96', roughness: 0.35, metalness: 0.8 })
   const R = 1.9
   // 1 段目（下に黒い熱よけ、上に帯）
-  g.add(mesh(lathe([[R * 0.96, 0], [R, 1.2], [R, 43]]), white)).position.y = 2
-  g.add(mesh(lathe([[R + 0.02, 0], [R + 0.02, 3.2]]), dark)).position.y = 2
-  g.add(mesh(lathe([[R + 0.03, 0], [R + 0.03, 1.6]]), accent)).position.y = 39
+  g.add(at(mesh(lathe([[R * 0.96, 0], [R, 1.2], [R, 43]]), white), 2))
+  g.add(at(mesh(lathe([[R + 0.02, 0], [R + 0.02, 3.2]]), dark), 2))
+  g.add(at(mesh(lathe([[R + 0.03, 0], [R + 0.03, 1.6]]), accent), 39))
   // 段のつなぎ（黒）
-  g.add(mesh(lathe([[R + 0.02, 0], [R + 0.02, 3]]), dark)).position.y = 45
+  g.add(at(mesh(lathe([[R + 0.02, 0], [R + 0.02, 3]]), dark), 45))
   // 2 段目
-  g.add(mesh(lathe([[R, 0], [R, 9]]), white)).position.y = 48
+  g.add(at(mesh(lathe([[R, 0], [R, 9]]), white), 48))
   // 先のおおい（少し太い、丸い先）
   const fair: [number, number][] = [[R, 0], [2.6, 1.6], [2.6, 7]]
   for (let i = 1; i <= 10; i++) {
     const a = (i / 10) * (Math.PI / 2)
     fair.push([2.6 * Math.cos(a), 7 + 6 * Math.sin(a)])
   }
-  g.add(mesh(lathe(fair, 32), white)).position.y = 57
-  g.add(mesh(lathe([[2.62, 0], [2.62, 0.5]], 32), accent)).position.y = 61
+  g.add(at(mesh(lathe(fair, 32), white), 57))
+  g.add(at(mesh(lathe([[2.62, 0], [2.62, 0.5]], 32), accent), 61))
   // エンジン（まん中に 1 つ、まわりに 6 つ）
   const bell = lathe([[0.32, 0], [0.62, -1.9]], 14)
   for (let i = 0; i < 7; i++) {
@@ -113,8 +119,8 @@ export function buildEarlyRocket() {
   const green = new THREE.MeshStandardMaterial({ color: '#6f8068', roughness: 0.6, metalness: 0.2 })
   const metal = new THREE.MeshStandardMaterial({ color: '#7a7f86', roughness: 0.4, metalness: 0.8, side: THREE.DoubleSide })
   // まん中の柱：下が細く、補助ロケットの上でいちばん太く、先がとがる
-  g.add(mesh(lathe([[1.02, 0], [1.02, 6], [1.45, 19], [1.45, 25.5], [1.0, 27.2], [0.0, 30.2]]), body)).position.y = 1.2
-  g.add(mesh(lathe([[1.47, 0], [1.47, 0.6]]), green)).position.y = 24
+  g.add(at(mesh(lathe([[1.02, 0], [1.02, 6], [1.45, 19], [1.45, 25.5], [1.0, 27.2], [0.0, 30.2]]), body), 1.2))
+  g.add(at(mesh(lathe([[1.47, 0], [1.47, 0.6]]), green), 24))
   // 円すいの補助ロケット 4 本（下が太く、先が柱にくっつく）
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4
@@ -123,8 +129,9 @@ export function buildEarlyRocket() {
     // 先を柱のほうへ少し倒す
     b.rotation.set(Math.sin(a) * -0.062, 0, Math.cos(a) * 0.062)
     g.add(b)
-    const fin = mesh(new THREE.BoxGeometry(0.1, 1.8, 1.5), body)
-    fin.position.set(Math.cos(a) * 3.9, 2.2, Math.sin(a) * 3.9)
+    // 補助ロケットの外がわの小さな羽（補助ロケットの胴から外へ、板が放射の向き）
+    const fin = mesh(new THREE.BoxGeometry(1.3, 1.8, 0.1), body)
+    fin.position.set(Math.cos(a) * 4.1, 2.2, Math.sin(a) * 4.1)
     fin.rotation.y = -a
     g.add(fin)
     for (let k = 0; k < 4; k++) {

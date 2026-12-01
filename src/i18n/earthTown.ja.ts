@@ -25,11 +25,11 @@ export const earthTownJa = {
   talkKid: '💬 話す',
   talkAstro: '💬 ハルと話す',
   hero: { title: 'だれで冒険する？', sub: 'あとから変えられます', change: '主人公' },
-  count: { soon: '打ち上げまで', ignite: '点火！', liftoff: 'リフトオフ！' },
+  count: { soon: '打ち上げ', ignite: '点火', liftoff: '発射' },
   goal: { garden: 'ロケットの庭', guide: 'リナに会う', case: 'きみの展示ケース', observatory: '天文台', apollo17: 'アポロ17号の展示', shuttle: 'シャトルの展示', iss: 'ISS の展示' },
   gardenArrived: 'ロケットの庭に着いた！ どれも本物と同じ大きさです',
   /** {n} は数字に置きかえる */
-  times: 'きみの {n} 倍の高さ',
+  times: 'きみの {n} 倍',
   rocket: {
     early: { name: 'スプートニクのロケット', year: '1957年 · はじめての人工衛星を上げた', fact: 'ここから宇宙の時代が始まりました。' },
     shuttle: { name: 'スペースシャトル', year: '1981〜2011年 · くり返し使える宇宙船', fact: '135 回飛んで、ハッブルや ISS を運びました。' },
@@ -151,6 +151,12 @@ export const earthTownJa = {
       saturn: { name: 'SATURN V', year: '1967 – 1973 · To the Moon' },
       reuse: { name: 'REUSABLE BOOSTER', year: 'Today · Flies, lands, flies again' },
     },
+    banners: [
+      ['ROCKETS', 'SINCE 1957'],
+      ['THE MOON', '1969 – 1972'],
+      ['PLANETS', 'ROBOT EXPLORERS'],
+      ['THE STARS', 'OBSERVATORY'],
+    ] as [string, string][],
     garden: 'ROCKET GARDEN',
     caseTitle: 'YOUR DISPLAY CASE',
     caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },
