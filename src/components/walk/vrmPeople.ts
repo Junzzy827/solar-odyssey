@@ -604,6 +604,11 @@ function swing(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
 
 let skeletonUtils: typeof import('three/examples/jsm/utils/SkeletonUtils.js') | null = null
 /** VrmPerson を作る前に呼ぶ */
+/** 人を 1 人だけ出す準備（骨の複製の道具だけ。町の人全員の読み込みは待たない） */
+export async function prepareVrmClone() {
+  skeletonUtils ??= await import('three/examples/jsm/utils/SkeletonUtils.js')
+}
+
 export async function prepareVrmPeople() {
   skeletonUtils ??= await import('three/examples/jsm/utils/SkeletonUtils.js')
   return loadMobModels()

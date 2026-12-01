@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Sky, useGLTF } from '@react-three/drei'
@@ -316,6 +316,7 @@ function pediment(halfW: number, h: number) {
 function Exhibit({ id }: { id: ExhibitId }) {
   const e = EXHIBIT_AT[id]
   const near = useEarthTown((s) => s.near === id)
+  const heroShown = useEarthTown((s) => s.heroShown)
   const ring = useRef<THREE.MeshBasicMaterial>(null)
   const plate = useMemo(() => {
     const x = ui().earthTown.world.exhibit[id]
@@ -347,7 +348,11 @@ function Exhibit({ id }: { id: ExhibitId }) {
         </mesh>
       </group>
       {id === 'apollo17' && <SaturnPlay />}
-      {id === 'shuttle' && <ShuttlePlay />}
+      {id === 'shuttle' && heroShown && (
+        <Suspense fallback={null}>
+          <ShuttlePlay />
+        </Suspense>
+      )}
       {id === 'iss' && <IssPlay />}
     </group>
   )
