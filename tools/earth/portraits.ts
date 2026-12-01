@@ -24,12 +24,14 @@ async function shoot(i: number) {
   sun.position.set(1.5, 2.5, -4)
   scene.add(sun)
   scene.add(p.group)
-  for (let k = 0; k < 40; k++) p.pose('idle', 0, 1 / 30)
   const h = HEROES[i].height
   const cam = new THREE.PerspectiveCamera(24, W / H, 0.1, 50)
-  // 人は -z が前。少し右前から、腰から上
-  cam.position.set(0.5, h * 1.02, -2.25)
-  cam.lookAt(0, h * 0.78, 0)
+  // 人は -z が前。ほぼ正面・目の高さから、腰から上。顔はカメラのほうを向く（前は上を見たうつろな顔だった）
+  cam.position.set(0.32, h * 0.9, -2.3)
+  cam.lookAt(0, h * 0.76, 0)
+  // 落ち着いて立つ動き（あたりを見回す待ちの動きは使わない）
+  p.look(cam.position.clone())
+  for (let k = 0; k < 60; k++) p.pose('ride', 0, 1 / 30)
   r.render(scene, cam)
   return r.domElement.toDataURL('image/webp', 0.9)
 }

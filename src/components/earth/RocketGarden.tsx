@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
@@ -68,6 +68,8 @@ function Made({ id }: { id: 'early' | 'reuse' }) {
 /** ロケット 1 本：石の台、足もとの光る輪、名前と高さの札 */
 function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: number; r: number }) {
   const near = useEarthTown((s) => s.near === id)
+  // シャトル（2.4 MB）は主人公が出てから読む
+  const heroShown = useEarthTown((s) => s.heroShown)
   const ring = useRef<THREE.MeshBasicMaterial>(null)
   const plate = useMemo(() => {
     const t = ui().earthTown.world.rocket[id]
@@ -102,7 +104,11 @@ function Rocket({ id, x, z, h, r }: { id: RocketId; x: number; z: number; h: num
       </mesh>
       <group position={[0, PLINTH, 0]}>
         {id === 'saturn' && <Saturn />}
-        {id === 'shuttle' && <Stack />}
+        {id === 'shuttle' && heroShown && (
+          <Suspense fallback={null}>
+            <Stack />
+          </Suspense>
+        )}
         {(id === 'early' || id === 'reuse') && <Made id={id} />}
       </group>
       {/* 名前と高さの札（台の前） */}
@@ -185,4 +191,3 @@ export function RocketGarden({ paving }: { paving: THREE.Texture }) {
 }
 
 useGLTF.preload(SATURN_URL)
-useGLTF.preload(STACK_URL)

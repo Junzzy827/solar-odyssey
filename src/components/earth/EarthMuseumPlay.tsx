@@ -408,4 +408,3 @@ export function StampFlags() {
   )
 }
 
-useGLTF.preload(ORBITER_URL)

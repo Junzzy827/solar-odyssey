@@ -3,9 +3,9 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
+import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
 import { ui } from '../../i18n'
-import { prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
+import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
 import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, groundAt, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
@@ -54,7 +54,7 @@ function seeded(n: number) {
   }
 }
 
-type Stroller = { p: VrmPerson; line: (typeof STROLLS)[number]; x: number; dir: 1 | -1; speed: number; pause: number; yaw: number }
+type Stroller = { p: VrmPerson; line: (typeof STROLLS)[number]; x: number; z: number; dir: 1 | -1; speed: number; pause: number; yaw: number }
 
 const turnTo = (from: number, to: number, k: number) => {
   const d = Math.atan2(Math.sin(to - from), Math.cos(to - from))
@@ -117,18 +117,23 @@ export function EarthActors() {
     const base = import.meta.env.BASE_URL
     let motions: MotionData | null = null
     let loadedHero = -1
+    // 主人公を選ぶ画面のあいだに、選べる子と動きのデータを先に取っておく（選んだらすぐ出る）
+    if (s0.hero === null) {
+      for (const h of HEROES.slice(0, HERO_COUNT)) void fetch(`${base}walk/mobs/rocketbox/${h.file}.glb`).catch(() => {})
+      void fetch(`${base}walk/motions.json`).catch(() => {})
+    }
+    // 主人公をいちばん先に読む（町の人 10 人以上の読み込みを待たない。前は全員を読み終えるまで棒人間のままだった）
+    let heroJob: Promise<void> | null = null
+    let heroReady: () => void = () => {}
+    const heroGate = new Promise<void>((ok) => (heroReady = ok))
     const loadHero = async (hero: number) => {
       if (hero === loadedHero) return
       loadedHero = hero
-      await prepareVrmPeople()
+      await prepareVrmClone()
       motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
       const { loadRocketboxPeople } = await import('../walk/trialPeople')
       const pick = [HEROES[hero], HEROES[(hero + 2) % HEROES.length]]
-      const [me, kid] = await loadRocketboxPeople(
-        base,
-        motions,
-        pick.map((h) => ({ ...h, age: 'child' as const })),
-      )
+      const [me] = await loadRocketboxPeople(base, motions, [{ ...pick[0], age: 'child' as const }])
       if (dead || loadedHero !== hero) return
       const old = st.me
       st.me = new VrmPerson(me, seeded(77), 1, true)
@@ -137,6 +142,11 @@ export function EarthActors() {
       old.dispose()
       st.scooter?.dispose()
       st.scooter = null
+      useEarthTown.setState({ heroShown: true })
+      heroReady()
+      // 近所の子は主人公のあと
+      const [kid] = await loadRocketboxPeople(base, motions, [{ ...pick[1], age: 'child' as const }])
+      if (dead || loadedHero !== hero) return
       st.kid?.dispose()
       st.kid = new VrmPerson(kid, seeded(31))
       st.kid.group.position.set(KID.x, groundAt(KID.x, KID.z), KID.z)
@@ -144,12 +154,17 @@ export function EarthActors() {
     }
     const offHero = useEarthTown.subscribe((n, p) => {
       if (n.hero === null || n.hero === p.hero) return
-      void loadHero(n.hero).catch((e) => console.error('[earth] hero', e))
+      heroJob = loadHero(n.hero).catch((e) => (console.error('[earth] hero', e), useEarthTown.setState({ heroShown: true }), heroReady()))
       // はじめて選んだ：ここから打ち上げの秒読み
       if (p.hero === null && launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
     })
     ;(async () => {
       try {
+        // 町の人は、主人公が出てから読む（回線を主人公にゆずる）
+        const h0 = useEarthTown.getState().hero
+        if (h0 !== null) heroJob = loadHero(h0).catch((e) => (console.error('[earth] hero', e), useEarthTown.setState({ heroShown: true }), heroReady()))
+        await heroGate
+        if (dead) return
         const models = await prepareVrmPeople()
         if (dead || !models.length) return
         // 町の人：歩道を行ったり来たり（スマホは少なめ）
@@ -159,7 +174,7 @@ export function EarthActors() {
           const model = models[(i * 3 + 1) % models.length] as VrmModel
           const line = STROLLS[i]
           const dir = r() < 0.5 ? 1 : -1
-          st.people.push({ p: new VrmPerson(model, seeded(100 + i)), line, x: line.x0 + r() * (line.x1 - line.x0), dir, speed: 1.1 + r() * 0.4, pause: 0, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2 })
+          st.people.push({ p: new VrmPerson(model, seeded(100 + i)), line, x: line.x0 + r() * (line.x1 - line.x0), z: line.z, dir, speed: 1.1 + r() * 0.4, pause: 0, yaw: dir > 0 ? -Math.PI / 2 : Math.PI / 2 })
         }
         // 案内役
         motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
@@ -171,8 +186,8 @@ export function EarthActors() {
         st.astro = new VrmPerson(a, seeded(21))
         st.astro.group.position.set(ASTRO.x, groundAt(ASTRO.x, ASTRO.z), ASTRO.z)
         st.astro.group.rotation.y = ASTRO.yaw
-        const hero = useEarthTown.getState().hero
-        if (hero !== null) await loadHero(hero)
+        // 主人公と近所の子を読み終えてから「そろった」
+        await heroJob
       } catch (e) {
         console.error('[earth] people', e)
       } finally {
@@ -352,6 +367,18 @@ export function EarthActors() {
     tmp.p.x = earthWalker.x + st.vx * dt
     tmp.p.z = earthWalker.z + st.vz * dt
     pushOut(tmp.p, RAD)
+    // 町の人・案内役・近所の子の体の中へは入らない（重なって「合体」しないように）
+    for (const g of [st.guide?.group, st.astro?.group, st.kid?.group, ...st.people.map((q) => q.p.group)]) {
+      if (!g) continue
+      const dx = tmp.p.x - g.position.x
+      const dz = tmp.p.z - g.position.z
+      const d = Math.hypot(dx, dz)
+      const min = RAD + 0.32
+      if (d < min && d > 1e-4) {
+        tmp.p.x = g.position.x + (dx / d) * min
+        tmp.p.z = g.position.z + (dz / d) * min
+      }
+    }
     const moved = Math.hypot(tmp.p.x - earthWalker.x, tmp.p.z - earthWalker.z)
     earthWalker.speed = moved / Math.max(dt, 1e-4)
     // 壁に当たったら、キックボードの勢いを消す
@@ -539,7 +566,7 @@ export function EarthActors() {
     // ---- 町の人：打ち上げのあいだは立ち止まって見上げる ----
     for (const s of st.people) {
       if (watching) {
-        s.yaw = turnTo(s.yaw, Math.atan2(-(launch.pos.x - s.x), -(launch.pos.z - s.line.z)), dt * 2.5)
+        s.yaw = turnTo(s.yaw, Math.atan2(-(launch.pos.x - s.x), -(launch.pos.z - s.z)), dt * 2.5)
         s.p.group.rotation.y = s.yaw
         s.p.look(launch.pos)
         s.p.pose('idle', 0, dt)
@@ -559,9 +586,11 @@ export function EarthActors() {
         s.dir = s.x > s.line.x1 ? -1 : 1
         s.pause = 2 + Math.random() * 4
       }
-      // 自分にぶつかりそうなら、少しよける
-      const side = Math.abs(s.x - earthWalker.x) < 1.2 && Math.abs(s.line.z - earthWalker.z) < 0.9 ? 0.9 * Math.sign(s.line.z - earthWalker.z || 1) : 0
-      s.p.group.position.set(s.x, groundAt(s.x, s.line.z + side), s.line.z + side)
+      // 自分の前ではよけて通る（なめらかに横へ。体どうしが重ならない 1 m 以上はなす）
+      let wantZ = s.line.z
+      if (Math.abs(s.x - earthWalker.x) < 1.6 && Math.abs(wantZ - earthWalker.z) < 1.0) wantZ = earthWalker.z + Math.sign(s.line.z - earthWalker.z || 1) * 1.0
+      s.z += (wantZ - s.z) * Math.min(1, dt * 5)
+      s.p.group.position.set(s.x, groundAt(s.x, s.z), s.z)
       s.p.pose('walk', 0, dt, s.speed)
     }
 
