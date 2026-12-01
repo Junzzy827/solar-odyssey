@@ -12,7 +12,7 @@ import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
 import { NightSky, Observatory } from './EarthObservatory'
-import { PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky } from './EarthPhotoSky'
+import { EarthAO, PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky, breakTiling } from './EarthPhotoSky'
 import { Coast, Palms, WelcomeSign } from './EarthCoast'
 import { FloridaBeach } from './EarthDunes'
 import { OakTrees, OldHouses, Shops, WaterTower } from './EarthOldTown'
@@ -38,6 +38,14 @@ function parkTex(name: string, repeat: number) {
     texCache.set(key, t)
   }
   return t
+}
+
+/** 地面の画像のくり返しを消す（写真の空のときだけ）。ref に渡す */
+const tiling = (macro: number, mix: number) => (m: THREE.MeshStandardMaterial | null) => {
+  if (m && PHOTO_LOOK && !m.userData.tiling) {
+    m.userData.tiling = true
+    breakTiling(m, macro, mix)
+  }
 }
 
 function Ground() {
@@ -75,12 +83,12 @@ function Ground() {
         {/* 大きな三角 2 枚だと、近くで深さの計算があらく、床の下の芝が透ける。細かく分ける */}
         <planeGeometry args={[5200, 5200, 96, 96]} />
         {/* 通り・歩道・博物館の床より奥に描く（重なった所がちらつかないように） */}
-        <meshStandardMaterial map={grass} color="#c4cc8e" roughness={1} polygonOffset polygonOffsetFactor={4} polygonOffsetUnits={4} />
+        <meshStandardMaterial ref={tiling(0.04, 0.15)} map={grass} color="#c4cc8e" roughness={1} polygonOffset polygonOffsetFactor={4} polygonOffsetUnits={4} />
       </mesh>
       {/* 通り */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, ROAD.z]} receiveShadow>
         <planeGeometry args={[L, ROAD.half * 2]} />
-        <meshStandardMaterial map={roadTex} color="#d6d6d6" roughness={0.95} />
+        <meshStandardMaterial ref={tiling(0.05, 0.2)} map={roadTex} color="#d6d6d6" roughness={0.95} />
       </mesh>
       {/* まん中の白い線（点線） */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, ROAD.z]}>
@@ -91,13 +99,13 @@ function Ground() {
       {[ROAD.z - ROAD.half - WALK_W / 2, ROAD.z + ROAD.half + WALK_W / 2].map((z) => (
         <mesh key={z} rotation-x={-Math.PI / 2} position={[0, 0.04, z]} receiveShadow>
           <planeGeometry args={[L, WALK_W]} />
-          <meshStandardMaterial map={walkTex} color="#d9d2c4" roughness={0.9} />
+          <meshStandardMaterial ref={tiling(0.03, 0.12)} map={walkTex} color="#d9d2c4" roughness={0.9} />
         </mesh>
       ))}
       {/* 博物館の前の広場 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, (MUSEUM.z1 + ROAD.z - ROAD.half - WALK_W) / 2]} receiveShadow>
         <planeGeometry args={[52, ROAD.z - ROAD.half - WALK_W - MUSEUM.z1]} />
-        <meshStandardMaterial map={plazaTex} color="#e6dccb" roughness={0.9} />
+        <meshStandardMaterial ref={tiling(0.06, 0.2)} map={plazaTex} color="#e6dccb" roughness={0.9} />
       </mesh>
       {/* 向かいの広場の小道 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 38]} receiveShadow>
@@ -358,6 +366,7 @@ export function EarthWorld() {
       <EarthLaunch />
       <GoalMarker />
       <StampFlags />
+      {PHOTO_LOOK && !night && <EarthAO />}
     </>
   )
 }
