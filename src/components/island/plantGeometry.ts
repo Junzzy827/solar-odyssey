@@ -84,9 +84,41 @@ export function leafTexture(kind: 'broad' | 'needle' | 'frond', seed = 1) {
       }
     }
   }
-  const t = new THREE.CanvasTexture(c)
+  // すき間の画素（透明）の色を葉の平均の色にする：canvas の透明は黒なので、そのままだと
+  // 拡大・縮小でまざって葉のふちに黒いふちどりが出る（切り絵っぽく見える）
+  const img = g.getImageData(0, 0, S, S)
+  const d = img.data
+  let sr = 0
+  let sg = 0
+  let sb = 0
+  let sn = 0
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] > 200) {
+      sr += d[i]
+      sg += d[i + 1]
+      sb += d[i + 2]
+      sn++
+    }
+  }
+  sn = Math.max(1, sn)
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255
+    if (a < 0.99) {
+      // 半透明のふちは、平均の色へ寄せる（ふちの暗い色ではなく、葉の色がにじむように）
+      d[i] = d[i] * a + (sr / sn) * (1 - a)
+      d[i + 1] = d[i + 1] * a + (sg / sn) * (1 - a)
+      d[i + 2] = d[i + 2] * a + (sb / sn) * (1 - a)
+    }
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat)
+  t.flipY = true
+  t.generateMipmaps = true
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 8
+  t.needsUpdate = true
   return t
 }
 

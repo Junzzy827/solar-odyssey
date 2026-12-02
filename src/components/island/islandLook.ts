@@ -9,8 +9,8 @@ export const SKY_ZENITH = srgb('#4f97f2')
 export const SKY_HORIZON = srgb('#cfe4fa')
 /** 遠くのかすみ（地平線の空と同じ色に溶ける） */
 export const FOG_COLOR = srgb('#c3dcf6')
-/** かすみの濃さ（FogExp2）。1 km で約 2.5 割、3 km で約 6 割、5 km で約 9 割 */
-export const FOG_DENSITY = 0.0003
+/** かすみの濃さ（FogExp2）。1 km で約 2 割、2 km で約 5.5 割、4 km で約 9.5 割 */
+export const FOG_DENSITY = 0.00045
 
 /** 太陽の光（午後の少し暖かい白）と、空からの光（青）・地面からの照り返し（緑がかった土色）。
  * three.js の光は拡散面で 1/π になるので、晴れた昼の明るさになるよう π 倍くらいにしてある（日なた：日かげ ≈ 4：1） */
