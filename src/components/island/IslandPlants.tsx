@@ -1,0 +1,364 @@
+import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+import type { IslandCut } from '../../state/island'
+import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
+import { PATCH_HALF } from './IslandTerrain'
+import { LIGHTHOUSE, ROADS, cutPose, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
+import { TOWN_TREES } from './islandTown'
+
+// 島の植物：草・風で傾いた低木・黒松・広葉樹・ヤシ。今のカットの細かい地面の上にだけ置く（遠くは地面の色と木の頭のでこぼこ）。
+// 緑は最低 3 種類（観察メモ 3）：草の黄緑・低木の緑・松の濃い緑・森の暗い緑。株ごとに色と大きさを変える。
+
+const time = { value: 0 }
+/** 近くの木の葉の束の多さ（遠くの木の何倍か）と、近くとみなす距離（m） */
+const NEAR_DENSE = 3
+const NEAR_DIST = 75
+
+/** 風で揺らす（上の頂点ほど大きく。株ごとに位相をずらす：同期して揺れない） */
+function addWind(m: THREE.Material, amp: number, key: string) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.islTime = time
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float islSway;
+uniform float islTime;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+{
+  vec3 ip = vec3(0.0);
+  #ifdef USE_INSTANCING
+  ip = instanceMatrix[3].xyz;
+  #endif
+  float ph = ip.x * 0.37 + ip.z * 0.21;
+  float w = sin(islTime * 1.7 + ph) * 0.6 + sin(islTime * 2.9 + ph * 1.7 + position.y) * 0.4;
+  transformed.x += w * islSway * ${amp.toFixed(3)};
+  transformed.z += cos(islTime * 1.3 + ph) * islSway * ${(amp * 0.4).toFixed(3)};
+}`,
+      )
+  }
+  m.customProgramCacheKey = () => `isl-wind-${key}`
+}
+
+/** 葉の材質。
+ * ・遠くで透明度が平均されて葉が消えないように、ミップの段に合わせて透明度を上げ、ふちを 1 画素にとがらせる
+ * ・太陽の向きを見たとき、葉を透けた光（黄緑）が見える。日の当たらない側にも少し回り込む。影の中では消える
+ * （どちらも Golden Line / world-taste の葉の作り方を WebGL に移したもの。MIT, Prasenjit Nayak） */
+function leafMaterial(tex: THREE.Texture, amp: number, key: string) {
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85, envMapIntensity: 0.5 })
+  addWind(m, amp, key)
+  const wind = m.onBeforeCompile
+  m.onBeforeCompile = (sh, r) => {
+    wind(sh, r)
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+#ifdef USE_MAP
+{
+  vec2 tx = vMapUv * vec2(textureSize(map, 0));
+  float mip = max(log2(max(length(dFdx(tx)), length(dFdy(tx)))), 0.0);
+  float a = diffuseColor.a * (1.0 + mip * 0.3);
+  diffuseColor.a = clamp((a - 0.45) / max(fwidth(a), 0.03) + 0.5, 0.0, 1.0);
+}
+#endif`,
+      )
+      .replace(
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  float into = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );
+  float away = 1.0 - 0.6 * saturate( dot( geometryNormal, directLight.direction ) );
+  reflectedLight.directDiffuse += directLight.color * material.diffuseColor * RECIPROCAL_PI * vec3( 1.4, 1.25, 0.6 ) * 0.5 * ( 0.3 + 0.7 * into ) * away;
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Leaf`,
+      )
+  }
+  m.customProgramCacheKey = () => `isl-leaf-${key}`
+  // 影：葉の絵の透明度で（ふつうの depth 材質は透明度 0.5 で切るので、小さい葉の束だと影がほとんど消える）
+  ;(m as THREE.MeshStandardMaterial & { customDepth?: THREE.Material }).customDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.2 })
+  return m
+}
+
+type Inst = { geo: THREE.BufferGeometry; mat: THREE.Material; items: { x: number; y: number; z: number; s: number; rot: number; col: THREE.Color }[]; shadow: boolean }
+
+function Instanced({ inst }: { inst: Inst }) {
+  const mesh = useMemo(() => {
+    const m = new THREE.InstancedMesh(inst.geo, inst.mat, Math.max(1, inst.items.length))
+    const o = new THREE.Object3D()
+    inst.items.forEach((it, i) => {
+      o.position.set(it.x, it.y, it.z)
+      o.rotation.set(0, it.rot, 0)
+      o.scale.setScalar(it.s)
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+      m.setColorAt(i, it.col)
+    })
+    m.count = inst.items.length
+    m.castShadow = inst.shadow
+    const cd = (inst.mat as THREE.Material & { customDepth?: THREE.Material }).customDepth
+    if (cd) m.customDepthMaterial = cd
+    m.receiveShadow = true
+    m.frustumCulled = false
+    return m
+  }, [inst])
+  useEffect(() => () => mesh.dispose(), [mesh])
+  return <primitive object={mesh} />
+}
+
+/** 植物の形と材質（一度だけ作る） */
+function usePlantKit() {
+  return useMemo(() => {
+    const broadTex = leafTexture('broad', 3)
+    const needleTex = leafTexture('needle', 5)
+    const frondTex = leafTexture('frond', 7)
+    const bark = new THREE.MeshStandardMaterial({ color: '#5a4a3c', roughness: 0.95, vertexColors: true })
+    addWind(bark, 0.15, 'bark')
+    const palmBark = new THREE.MeshStandardMaterial({ color: '#8a7c68', roughness: 0.9, vertexColors: true })
+    addWind(palmBark, 0.15, 'palmbark')
+    const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.4 })
+    addWind(grassMat, 0.09, 'grass')
+    const kit = {
+      broad: leafMaterial(broadTex, 0.12, 'broad'),
+      needle: leafMaterial(needleTex, 0.1, 'needle'),
+      frond: leafMaterial(frondTex, 0.25, 'frond'),
+      bark,
+      palmBark,
+      grassMat,
+      grass: [grassClump(11, 9, 0.38), grassClump(12, 12, 0.55, 0.22), grassClump(13, 7, 0.22, 0.12), grassClump(14, 10, 0.75, 0.25)],
+      shrubs: [windShrub(21), windShrub(22), windShrub(23), windShrub(24)],
+      pines: [pine(31), pine(32), pine(33), pine(34)],
+      trees: [broadTree(41), broadTree(42), broadTree(43), broadTree(44)],
+      bigTrees: [broadTree(51, true), broadTree(52, true)],
+      // 近くの木：同じ形で、小さい葉の束を 3 倍
+      shrubsNear: [windShrub(21, NEAR_DENSE), windShrub(22, NEAR_DENSE), windShrub(23, NEAR_DENSE), windShrub(24, NEAR_DENSE)],
+      pinesNear: [pine(31, NEAR_DENSE), pine(32, NEAR_DENSE), pine(33, NEAR_DENSE), pine(34, NEAR_DENSE)],
+      treesNear: [broadTree(41, false, NEAR_DENSE), broadTree(42, false, NEAR_DENSE), broadTree(43, false, NEAR_DENSE), broadTree(44, false, NEAR_DENSE)],
+      bigTreesNear: [broadTree(51, true, NEAR_DENSE), broadTree(52, true, NEAR_DENSE)],
+      palms: [palm(61), palm(62), palm(63)],
+    }
+    return kit
+  }, [])
+}
+
+type Kit = ReturnType<typeof usePlantKit>
+
+/** 木（葉と幹の 2 つの InstancedMesh）。カメラから NEAR_DIST m 以内は葉の多い形（near） */
+function treeInsts(kinds: PlantGeo[], nearKinds: PlantGeo[], leafMat: THREE.Material, barkMat: THREE.Material, items: Inst['items'][], cam: THREE.Vector3): Inst[] {
+  const out: Inst[] = []
+  kinds.forEach((k, i) => {
+    const its = items[i]
+    if (!its?.length) return
+    const isNear = (it: Inst['items'][number]) => Math.hypot(it.x - cam.x, it.z - cam.z) < NEAR_DIST
+    const near = its.filter(isNear)
+    const far = its.filter((it) => !isNear(it))
+    if (near.length) out.push({ geo: nearKinds[i].leaves, mat: leafMat, items: near, shadow: true })
+    if (far.length) out.push({ geo: k.leaves, mat: leafMat, items: far, shadow: true })
+    if (k.wood) out.push({ geo: k.wood, mat: barkMat, items: its, shadow: true })
+  })
+  return out
+}
+
+/** 色のばらつき（株ごと） */
+function tint(r: () => number, base: [number, number, number], vary = 0.18) {
+  const k = 1 - vary / 2 + r() * vary
+  return new THREE.Color(base[0] * k * (0.95 + r() * 0.1), base[1] * k, base[2] * k * (0.9 + r() * 0.2))
+}
+
+function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
+  const { pos } = cutPose(cut)
+  const r = seeded(9000 + center[0] * 7 + center[1])
+  const grass: Inst['items'][] = kit.grass.map(() => [])
+  const shrubs: Inst['items'][] = kit.shrubs.map(() => [])
+  const pines: Inst['items'][] = kit.pines.map(() => [])
+  const trees: Inst['items'][] = kit.trees.map(() => [])
+  const bigTrees: Inst['items'][] = kit.bigTrees.map(() => [])
+  const palms: Inst['items'][] = kit.palms.map(() => [])
+  const x0 = center[0] - PATCH_HALF + 4
+  const z0 = center[1] - PATCH_HALF + 4
+  const span = PATCH_HALF * 2 - 8
+  const near = (x: number, z: number) => Math.hypot(x - pos.x, z - pos.z)
+  // 草：カメラの近くほど多く（遠くは地面の色で十分）
+  const nGrass = 70000
+  for (let i = 0; i < nGrass; i++) {
+    // 近くに集める：距離を 2 乗で寄せる
+    const a = r() * Math.PI * 2
+    const d = Math.pow(r(), 1.7) * 200
+    const x = pos.x + Math.cos(a) * d
+    const z = pos.z + Math.sin(a) * d
+    if (Math.abs(x - center[0]) > PATCH_HALF - 2 || Math.abs(z - center[1]) > PATCH_HALF - 2) continue
+    const h = heightAt(x, z)
+    if (h < 1.5 || onRoad(x, z, 0.15) || fieldAt(x, z)) continue
+    if (cut === 'bay' && d < 6) continue
+    const lawn = lawnAt(x, z)
+    // 芝生：カメラの近くだけ、短く刈った草の葉（遠くは地面の色で十分）
+    if (lawn && d > 30) continue
+    const f = forestAt(x, z)
+    if (r() < f * 0.8) continue
+    if (slopeAt(x, z) > 0.75) continue
+    // 道ばたは長く伸びた草（不ぞろい）
+    const k = lawn ? 2 : onRoad(x, z, 3) ? (r() < 0.6 ? 3 : 1) : Math.floor(r() * 4)
+    const s = lawn ? 0.2 + r() * 0.12 : cut === 'town' ? 0.25 + r() * 0.25 : cut === 'lighthouse' ? 0.35 + r() * 0.45 : 0.6 + r() * 0.6
+    grass[k].push({ x, y: h - 0.02, z, s, rot: r() * 6.28, col: tint(r, lawn ? [1.2, 1.25, 0.9] : [0.85, 0.85, 0.75], 0.35) })
+  }
+  // 低木・森の木（地面を 3 m ごとに見て、森の濃さで置く。カメラから 170 m まで）
+  for (let gx = x0; gx < x0 + span; gx += 3.2) {
+    for (let gz = z0; gz < z0 + span; gz += 3.2) {
+      const x = gx + (r() - 0.5) * 3
+      const z = gz + (r() - 0.5) * 3
+      const d = near(x, z)
+      if (d > 190) continue
+      const h = heightAt(x, z)
+      if (h < 1.8 || onRoad(x, z, 1.2) || lawnAt(x, z) || fieldAt(x, z)) continue
+      if (Math.hypot(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z) < 30) continue
+      const f = forestAt(x, z)
+      const sl = slopeAt(x, z)
+      if (sl > 0.62) continue
+      const roll = r()
+      // 町の坂：カメラの前 45 m は木で景色をふさがない（低い草だけ）
+      if (cut === 'town' && d < 45) continue
+      if (f > 0.25 && roll < f * 0.5) {
+        // 森：広葉樹と低木が混ざる、ときどき松
+        const t = r()
+        if (t < 0.15) pines[Math.floor(r() * 4)].push({ x, y: h - 0.2, z, s: 0.7 + r() * 0.5, rot: r() * 6.28, col: tint(r, [0.62, 0.72, 0.55]) })
+        else if (t < 0.55) trees[Math.floor(r() * 4)].push({ x, y: h - 0.2, z, s: 0.9 + r() * 0.8, rot: r() * 6.28, col: tint(r, [0.55, 0.68, 0.45], 0.3) })
+        else shrubs[Math.floor(r() * 4)].push({ x, y: h - 0.3, z, s: 0.9 + r() * 0.9, rot: (r() - 0.5) * 0.5, col: tint(r, [0.62, 0.78, 0.5], 0.3) })
+      } else if (roll < 0.018 + f * 0.1) {
+        // 草地の中の、ぽつんとした低木（風下へ傾く：回転はほぼ同じ向き）
+        shrubs[Math.floor(r() * 4)].push({ x, y: h - 0.3, z, s: 0.6 + r() * 0.7, rot: (r() - 0.5) * 0.4, col: tint(r, [0.7, 0.85, 0.5], 0.3) })
+      }
+    }
+  }
+  // 灯台の坂：道の左（西）に松の木立（参照：左の中ほどに松）
+  if (cut === 'lighthouse' || cut === 'bay') {
+    const r2 = seeded(77)
+    const pts = ROADS[0].pts
+    for (let i = 0; i < 30; i++) {
+      // 道の左（西、海の側）へ 12〜45 m、坂の中ほどから上
+      const t = 0.25 + r2() * 0.6
+      const k = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)))
+      const f = t * (pts.length - 1) - k
+      const cx = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f
+      const cz = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f
+      const dx = pts[k + 1][0] - pts[k][0]
+      const dz = pts[k + 1][1] - pts[k][1]
+      const L = Math.hypot(dx, dz)
+      const off = 12 + r2() * 33
+      const x = cx + (dz / L) * off
+      const z = cz - (dx / L) * off
+      const h = heightAt(x, z)
+      if (onRoad(x, z, 4) || h < 3) continue
+      pines[Math.floor(r2() * 4)].push({ x, y: h - 0.2, z, s: 0.55 + r2() * 0.5, rot: r2() * 6.28, col: tint(r2, [0.6, 0.7, 0.52]) })
+    }
+  }
+  if (cut === 'lighthouse') {
+    // 灯台の坂：右の土手の上に、風で傾いた低木の帯（参照：右の石垣の上は低木）
+    const r3 = seeded(78)
+    const pts = ROADS[0].pts
+    for (let i = 0; i < 160; i++) {
+      const t = 0.5 + r3() * 0.42
+      const k = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)))
+      const f = t * (pts.length - 1) - k
+      const cx = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f
+      const cz = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f
+      const dx = pts[k + 1][0] - pts[k][0]
+      const dz = pts[k + 1][1] - pts[k][1]
+      const L = Math.hypot(dx, dz)
+      const off = 4.6 + Math.pow(r3(), 1.5) * 22
+      const x = cx - (dz / L) * off
+      const z = cz + (dx / L) * off
+      shrubs[Math.floor(r3() * 4)].push({ x, y: heightAt(x, z) - 0.3, z, s: 0.7 + r3() * 0.8, rot: (r3() - 0.5) * 0.4, col: tint(r3, [0.95, 1.1, 0.6], 0.3) })
+    }
+    // カメラの左うしろの木：手前の道に木の影を落とす（参照の手前の影）
+    const cam = cutPose('lighthouse').pos
+    for (const [dx, dz, s] of [
+      [-8, 6, 1.5],
+      [-12, -5, 1.3],
+      [-14, 14, 1.6],
+    ]) {
+      const x = cam.x + dx
+      const z = cam.z + dz
+      trees[Math.floor(r3() * 4)].push({ x, y: heightAt(x, z) - 0.2, z, s, rot: r3() * 6.28, col: tint(r3, [0.6, 0.72, 0.5]) })
+    }
+  }
+  if (cut === 'bay') {
+    // 湾：カメラの前の斜面の茂み（参照の手前の濃い緑）
+    const r4 = seeded(91)
+    const cam = cutPose('bay')
+    const fwd = cam.look.clone().sub(cam.pos).setY(0).normalize()
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    for (let i = 0; i < 260; i++) {
+      // 下の方だけに見える低い茂み（カメラの目より上に出ないように、斜面の下へ）
+      const d = 2.5 + Math.pow(r4(), 1.4) * 26
+      const l = (r4() - 0.6) * (d + 4) * 1.5
+      const x = cam.pos.x + fwd.x * d + side.x * l
+      const z = cam.pos.z + fwd.z * d + side.z * l
+      const y = heightAt(x, z)
+      const sc = d < 9 ? 0.45 + r4() * 0.3 : 0.7 + r4() * 0.5
+      if (d > 9 && y + 3.2 * sc > cam.pos.y - 0.3 - d * 0.1) continue
+      shrubs[Math.floor(r4() * 4)].push({ x, y: y - 0.4, z, s: sc, rot: r4() * 6.28, col: tint(r4, [0.6, 0.78, 0.48], 0.35) })
+    }
+  }
+  if (cut === 'town') {
+    // 町の坂：カメラの左うしろ（南西＝太陽の側）の木。手前の道に木の影を落とす（参照の手前の青い影）
+    const cam = cutPose('town').pos
+    const r5 = seeded(55)
+    for (const [dx, dz, s] of [
+      [-14, 10, 1.6],
+      [-20, -2, 1.4],
+      [-9, 22, 1.7],
+      [-24, 18, 1.5],
+    ]) {
+      const x = cam.x + dx
+      const z = cam.z + dz
+      bigTrees[Math.floor(r5() * 2)].push({ x, y: heightAt(x, z) - 0.2, z, s: s * 0.75, rot: r5() * 6.28, col: tint(r5, [0.6, 0.72, 0.5]) })
+    }
+  }
+  // 町と公園の木（配置は islandTown の TOWN_TREES）
+  for (const t of TOWN_TREES) {
+    if (Math.abs(t.x - center[0]) > PATCH_HALF || Math.abs(t.z - center[1]) > PATCH_HALF) continue
+    // 町の坂：カメラのすぐ前の庭木は、景色をふさぐので置かない
+    if (cut === 'town' && t.kind !== 'big' && near(t.x, t.z) < 40) continue
+    const h = heightAt(t.x, t.z)
+    const rr = seeded(Math.round(t.x * 13 + t.z * 7))
+    const item = { x: t.x, y: h - 0.15, z: t.z, s: t.s, rot: rr() * 6.28, col: tint(rr, [0.6, 0.72, 0.52], 0.25) }
+    if (t.kind === 'palm') palms[Math.floor(rr() * 3)].push(item)
+    else if (t.kind === 'pine') pines[Math.floor(rr() * 4)].push(item)
+    else if (t.kind === 'big') bigTrees[Math.floor(rr() * 2)].push(item)
+    else if (t.kind === 'shrub') shrubs[Math.floor(rr() * 4)].push({ ...item, rot: (rr() - 0.5) * 0.4, col: tint(rr, [0.62, 0.78, 0.5], 0.25) })
+    else trees[Math.floor(rr() * 4)].push(item)
+  }
+  const out: Inst[] = []
+  kit.grass.forEach((g, i) => grass[i].length && out.push({ geo: g, mat: kit.grassMat, items: grass[i], shadow: false }))
+  out.push(...treeInsts(kit.shrubs, kit.shrubsNear, kit.broad, kit.bark, shrubs, pos))
+  out.push(...treeInsts(kit.pines, kit.pinesNear, kit.needle, kit.bark, pines, pos))
+  out.push(...treeInsts(kit.trees, kit.treesNear, kit.broad, kit.bark, trees, pos))
+  out.push(...treeInsts(kit.bigTrees, kit.bigTreesNear, kit.broad, kit.bark, bigTrees, pos))
+  kit.palms.forEach((p, i) => {
+    if (!palms[i].length) return
+    out.push({ geo: p.fronds, mat: kit.frond, items: palms[i], shadow: true })
+    out.push({ geo: p.wood, mat: kit.palmBark, items: palms[i], shadow: true })
+  })
+  return out
+}
+
+export function IslandPlants({ center, cut }: { center: [number, number]; cut: IslandCut }) {
+  const kit = usePlantKit()
+  const insts = useMemo(() => scatter(kit, cut, center), [kit, cut, center])
+  useFrame((_, dt) => {
+    time.value += Math.min(dt, 0.1)
+  })
+  return (
+    <>
+      {insts.map((inst, i) => (
+        <Instanced key={`${cut}-${i}`} inst={inst} />
+      ))}
+    </>
+  )
+}

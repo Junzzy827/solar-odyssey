@@ -391,6 +391,13 @@ async function earthScene(page, name) {
   const sky = await page.evaluate(() => window.__sv.earth.state.getState().sky)
   if (!sky.jupiter) throw new Error(`${name}: sky find not saved ${JSON.stringify(sky)}`)
   await sleep(2500)
+  // 望遠鏡の中は暗い空に木星だけ。CI の SwiftShader では 2k の木星の絵が届くまで円盤が黒いことがあるので、
+  // 明るくなるまで少し待つ（最後の確かめは、この後のふつうの 3D の確認）
+  for (let i = 0; i < 10; i++) {
+    const ok = await check3d(page, name).then(() => true, () => false)
+    if (ok) break
+    await sleep(4000)
+  }
 }
 
 const SCENARIOS = {

@@ -71,6 +71,7 @@ import { evaScene, useEva } from './state/eva'
 import { LazyScenes } from './ui/LazyScenes'
 import { useWalk, walkScene } from './state/walk'
 import { earthScene, useEarthTown } from './state/earthTown'
+import { useIsland } from './state/island'
 import { missionScene, useMoonMission } from './state/moonMission'
 import { issScene, useIss } from './state/iss'
 import { useShuttle } from './state/shuttle'
@@ -110,7 +111,9 @@ export default function App() {
   const onShuttle = useShuttle((s) => s.phase !== 'none')
   // 地球の町（試し）を歩いているあいだも
   const onEarth = useEarthTown((s) => earthScene(s.phase))
-  const onSurface = onLand || onEva || onWalk || onMoonMission || onIss || onShuttle || onEarth
+  // 島の町（試作）を見ているあいだも
+  const onIsland = useIsland((s) => s.open)
+  const onSurface = onLand || onEva || onWalk || onMoonMission || onIss || onShuttle || onEarth || onIsland
 
   // 地表にいるあいだは、止めた宇宙の場面の最後の1枚を見えなくしておく。
   // 地表の Canvas が一瞬描けなかったフレーム（画面サイズの変化・画質の切り替え・GPU の都合）に、
