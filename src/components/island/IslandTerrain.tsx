@@ -123,23 +123,24 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   g = mix(g, gDry, smoothstep(0.6, 0.85, n2) * 0.45);
   g *= 0.82 + 0.3 * n3 + 0.12 * n4;
   // 刈った芝（公園）：明るく、むらが少ない
-  vec3 lawn = mix(vec3(0.115, 0.2, 0.03), vec3(0.085, 0.16, 0.025), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
+  vec3 lawn = mix(vec3(0.15, 0.215, 0.032), vec3(0.09, 0.16, 0.026), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
   g = mix(g, lawn, vIslMask.w);
   // 森：暗い緑。木の頭の明るい所と、すき間の暗い所
   float crown = TN(0.16) * 0.6 + TN(0.55) * 0.4;
-  vec3 fo = mix(vec3(0.01, 0.02, 0.007), vec3(0.035, 0.06, 0.02), smoothstep(0.3, 0.8, crown));
+  // 木の頭の明るい所と、すき間の深い影（はっきり分ける：遠くの森がのっぺりしないように）
+  vec3 fo = mix(vec3(0.006, 0.012, 0.005), vec3(0.045, 0.072, 0.022), smoothstep(0.38, 0.72, crown));
   fo = mix(fo, vec3(0.07, 0.09, 0.035), smoothstep(0.7, 0.9, n1) * 0.4);
   // 崖の岩：黄土〜茶の層（縦の割れ目）
   float band = isl_noise(vec2(W.y * 0.28 + n2 * 2.0, (W.x + W.z) * 0.015));
   float crack = smoothstep(0.42, 0.5, isl_noise(vec2((W.x - W.z) * 0.35, W.y * 0.05)));
-  vec3 rock = mix(vec3(0.16, 0.11, 0.055), vec3(0.34, 0.26, 0.14), band) * (0.75 + 0.4 * n3) * mix(0.7, 1.0, crack);
+  vec3 rock = mix(vec3(0.1, 0.085, 0.05), vec3(0.24, 0.2, 0.12), band) * (0.75 + 0.4 * n3) * mix(0.7, 1.0, crack);
   // 砂・畑の土・海の底
   vec3 sand = mix(vec3(0.42, 0.37, 0.25), vec3(0.52, 0.47, 0.34), n3);
   vec3 soil = mix(vec3(0.14, 0.085, 0.05), vec3(0.2, 0.13, 0.075), n4);
   vec3 bed = mix(vec3(0.30, 0.28, 0.2), vec3(0.18, 0.2, 0.16), smoothstep(-1.0, -8.0, W.y));
-  float rockAmt = smoothstep(0.42, 0.62, slope + (n2 - 0.5) * 0.25) * mix(0.25, 1.0, vIslMask.x);
+  float rockAmt = smoothstep(0.52, 0.72, slope + (n2 - 0.5) * 0.25) * mix(0.25, 1.0, vIslMask.x);
   // 崖はほとんどが木に覆われ、岩は所々だけ見える
-  rockAmt *= mix(1.0, smoothstep(0.45, 0.6, isl_noise(W.xz * 0.025 + W.y * 0.03)), vIslMask.y);
+  rockAmt *= mix(1.0, smoothstep(0.52, 0.64, isl_noise(W.xz * 0.025 + W.y * 0.03)), vIslMask.y);
   float sandAmt = (1.0 - smoothstep(2.6, 5.0 + 2.5 * n2, W.y)) * (1.0 - vIslMask.x * 0.85) * (1.0 - smoothstep(0.25, 0.45, slope));
   float forestAmt = vIslMask.y * (1.0 - rockAmt);
   vec3 c = g;

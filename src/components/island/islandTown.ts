@@ -25,18 +25,19 @@ const BASE_HOUSES: House[] = [
 export const HOUSES: House[] = (() => {
   const out = BASE_HOUSES.map((h) => ({ ...h, x: h.x + TOWN_SHIFT[0], z: h.z + TOWN_SHIFT[1] }))
   const rr = seeded(777)
-  for (let i = 0; i < 400 && out.length < 46; i++) {
-    const x = TOWN_SHIFT[0] - 200 + (rr() - 0.5) * 420
-    const z = TOWN_SHIFT[1] + 2120 + (rr() - 0.5) * 520
+  // 坂道の先（北）に家が寄り集まる：道から 150 m 以内に多く
+  for (let i = 0; i < 1500 && out.length < 90; i++) {
+    const x = TOWN_SHIFT[0] - 170 + (rr() - 0.5) * 2 * 150 * Math.sqrt(rr())
+    const z = TOWN_SHIFT[1] + 1890 + rr() * 480
     const w = 8 + rr() * 5
     const d = 6 + rr() * 3
-    if (roadAt(x, z).d < w + 4 || fieldAt(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue
+    if (roadAt(x, z).d < w + 4 || fieldAt(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 17)) continue
     out.push({ x, z, w, d, rot: (rr() - 0.5) * 0.4, floors: rr() < 0.4 ? 2 : 1, kind: rr() < 0.18 ? 'shed' : 'house' })
   }
   return out
 })()
 
-export type TownTree = { x: number; z: number; s: number; kind: 'tree' | 'big' | 'pine' | 'palm' }
+export type TownTree = { x: number; z: number; s: number; kind: 'tree' | 'big' | 'pine' | 'palm' | 'shrub' }
 const r = seeded(4242)
 export const TOWN_TREES: TownTree[] = [
   // 町の庭木とヤシ
@@ -46,18 +47,27 @@ export const TOWN_TREES: TownTree[] = [
     { x: h.x + (r() - 0.5) * 14, z: h.z - h.d / 2 - 3 - r() * 5, s: 1.0 + r() * 0.7, kind: (i % 5 === 2 ? 'palm' : 'tree') as TownTree['kind'] },
   ]),
   // 公園：手前の大きな木（カメラの左上に枝がかかる）、右にヤシ 3 本と松、奥に木の列（高さばらばら）
-  { x: MUSEUM.x - 41, z: MUSEUM.z + 202, s: 1.3, kind: 'big' },
+  { x: MUSEUM.x - 39, z: MUSEUM.z + 193, s: 1.35, kind: 'big' },
   { x: MUSEUM.x - 75, z: MUSEUM.z + 150, s: 1.0, kind: 'big' },
-  { x: MUSEUM.x + 62, z: MUSEUM.z + 48, s: 1.35, kind: 'palm' },
-  { x: MUSEUM.x + 72, z: MUSEUM.z + 56, s: 1.15, kind: 'palm' },
-  { x: MUSEUM.x + 80, z: MUSEUM.z + 44, s: 1.5, kind: 'palm' },
-  { x: MUSEUM.x + 112, z: MUSEUM.z + 70, s: 1.4, kind: 'pine' },
-  { x: MUSEUM.x + 130, z: MUSEUM.z + 95, s: 1.6, kind: 'pine' },
-  { x: MUSEUM.x - 95, z: MUSEUM.z + 40, s: 1.0, kind: 'pine' },
-  { x: MUSEUM.x - 120, z: MUSEUM.z + 70, s: 1.2, kind: 'pine' },
+  // カメラの左うしろ（南西＝太陽の側）の大きな木：手前の芝に広い影の帯を落とす
+  { x: MUSEUM.x - 62, z: MUSEUM.z + 222, s: 1.3, kind: 'big' },
+  { x: MUSEUM.x - 48, z: MUSEUM.z + 238, s: 1.2, kind: 'big' },
+  { x: MUSEUM.x - 72, z: MUSEUM.z + 200, s: 1.25, kind: 'big' },
+  // 博物館の前の植え込み（建物の足もとを隠す低い木の列）
+  ...Array.from({ length: 26 }, (_, i) => {
+    const a = Math.PI * 0.15 + (i / 25) * Math.PI * 0.7
+    return { x: MUSEUM.x + Math.cos(a) * (MUSEUM.r + 9 + r() * 3), z: MUSEUM.z + Math.sin(a) * (MUSEUM.r + 9 + r() * 3), s: 0.5 + r() * 0.3, kind: 'shrub' as const }
+  }).filter((t) => Math.abs(t.x - MUSEUM.x) > 13),
+  { x: MUSEUM.x + 62, z: MUSEUM.z + 48, s: 1.9, kind: 'palm' },
+  { x: MUSEUM.x + 72, z: MUSEUM.z + 56, s: 1.6, kind: 'palm' },
+  { x: MUSEUM.x + 80, z: MUSEUM.z + 44, s: 2.1, kind: 'palm' },
+  { x: MUSEUM.x + 112, z: MUSEUM.z + 70, s: 2.0, kind: 'pine' },
+  { x: MUSEUM.x + 130, z: MUSEUM.z + 95, s: 2.2, kind: 'pine' },
+  { x: MUSEUM.x - 95, z: MUSEUM.z + 40, s: 1.7, kind: 'pine' },
+  { x: MUSEUM.x - 120, z: MUSEUM.z + 70, s: 1.9, kind: 'pine' },
   ...Array.from({ length: 34 }, (_, i) => {
     const t = i / 33
-    return { x: MUSEUM.x - 260 + t * 520 + (r() - 0.5) * 20, z: MUSEUM.z + 60 + (r() - 0.5) * 30 + Math.abs(t - 0.5) * 30, s: 0.7 + r() * 0.7, kind: (r() < 0.35 ? 'pine' : 'tree') as TownTree['kind'] }
+    return { x: MUSEUM.x - 260 + t * 520 + (r() - 0.5) * 20, z: MUSEUM.z + 60 + (r() - 0.5) * 30 + Math.abs(t - 0.5) * 30, s: 1.2 + r() * 1.1, kind: (r() < 0.35 ? 'pine' : 'tree') as TownTree['kind'] }
   }).filter((t) => Math.abs(t.x - MUSEUM.x) > 70),
 ]
 

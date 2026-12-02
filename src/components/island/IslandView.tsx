@@ -73,10 +73,10 @@ function Sun({ center }: { center: [number, number] }) {
     l.position.copy(target.position).addScaledVector(SUN_DIR, 900)
     l.target = target
     const c = l.shadow.camera
-    c.left = -330
-    c.right = 330
-    c.top = 330
-    c.bottom = -330
+    c.left = -240
+    c.right = 240
+    c.top = 240
+    c.bottom = -240
     c.near = 100
     c.far = 1900
     c.updateProjectionMatrix()
@@ -85,7 +85,7 @@ function Sun({ center }: { center: [number, number] }) {
   return (
     <>
       <primitive object={target} />
-      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.0004} shadow-normalBias={0.6} shadow-radius={3} />
+      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1.5} />
       <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />
     </>
   )

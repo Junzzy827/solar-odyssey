@@ -10,7 +10,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 
 /** 葉の束の絵（canvas）。kind：broad（広葉）、needle（松の葉）、frond（ヤシの葉：横に細い葉が並ぶ） */
 export function leafTexture(kind: 'broad' | 'needle' | 'frond', seed = 1) {
-  const S = 256
+  const S = kind === 'frond' ? 256 : 512
   const c = document.createElement('canvas')
   c.width = S
   c.height = S
@@ -38,56 +38,55 @@ export function leafTexture(kind: 'broad' | 'needle' | 'frond', seed = 1) {
         g.stroke()
       }
     }
-  } else {
-    // 下地：やわらかい丸い葉の塊（遠くで小さく縮んでも、板が消えないように）
-    const grd = g.createRadialGradient(S / 2, S / 2, S * 0.1, S / 2, S / 2, S * 0.46)
-    grd.addColorStop(0, kind === 'broad' ? 'rgba(40,62,24,1)' : 'rgba(30,50,24,1)')
-    grd.addColorStop(0.7, kind === 'broad' ? 'rgba(48,74,28,0.9)' : 'rgba(36,58,28,0.85)')
-    grd.addColorStop(1, 'rgba(40,60,24,0)')
-    g.fillStyle = grd
-    g.beginPath()
-    g.arc(S / 2, S / 2, S * 0.4, 0, Math.PI * 2)
-    g.fill()
-    const n = kind === 'broad' ? 70 : 120
-    for (let i = 0; i < n; i++) {
+  } else if (kind === 'broad') {
+    // 葉の束：小さな葉を何百枚も。中ほどは重なって暗く、ふちは日の当たる明るい葉（Golden Line の作り方）。
+    // 下地の丸は描かない：遠くで透明度が減るのはシェーダーで補う。ふちはぎざぎざで、まっすぐな切れ目を見せない
+    const R = S * 0.42
+    for (let i = 0; i < 300; i++) {
+      const d = Math.sqrt(r()) * R
       const a = r() * Math.PI * 2
-      const d = Math.sqrt(r()) * S * 0.42
       const x = S / 2 + Math.cos(a) * d
       const y = S / 2 + Math.sin(a) * d
-      // 中ほど暗く、ふちは明るい（日の当たる葉先）
-      const v = 70 + r() * 75 + (d / (S * 0.42)) * 25
+      // 明るさは葉ごとにばらばら（中心とふちで差をつけると、束の丸い輪郭が水玉のように見える）
+      const v = 62 + (d / R) * 14 + r() * 62
+      g.fillStyle = `rgb(${v * 0.64},${v},${v * 0.4})`
       g.save()
       g.translate(x, y)
       g.rotate(r() * Math.PI * 2)
-      if (kind === 'broad') {
-        g.fillStyle = `rgb(${v * 0.66},${v},${v * 0.42})`
-        g.beginPath()
-        g.ellipse(0, 0, 14 + r() * 8, 6 + r() * 3, 0, 0, Math.PI * 2)
-        g.fill()
-        g.strokeStyle = `rgba(40,60,20,0.5)`
-        g.lineWidth = 1
-        g.beginPath()
-        g.moveTo(-12, 0)
-        g.lineTo(12, 0)
-        g.stroke()
-      } else {
-        // 松葉の房：放射状の短い針の束（細すぎると遠くで消えるので太め）
-        g.strokeStyle = `rgb(${v * 0.55},${v * 0.9},${v * 0.45})`
-        g.lineWidth = 3.5
-        for (let k = 0; k < 7; k++) {
-          const a = (k / 7) * Math.PI * 2
+      g.beginPath()
+      g.ellipse(0, 0, S * (0.03 + r() * 0.012), S * (0.015 + r() * 0.006), 0, 0, Math.PI * 2)
+      g.fill()
+      g.restore()
+    }
+  } else {
+    // 松の小枝：小枝が何本か扇のように広がり、両がわに細い針がびっしり
+    for (let t = 0; t < 9; t++) {
+      const ox = S * (0.2 + r() * 0.6)
+      const oy = S * (0.2 + r() * 0.6)
+      const ang = r() * Math.PI * 2
+      const len = S * (0.22 + r() * 0.18)
+      const n = 34
+      for (let i = 0; i < n; i++) {
+        const f = i / n
+        const px = ox + Math.cos(ang) * len * f
+        const py = oy + Math.sin(ang) * len * f
+        for (const sd of [-1, 1]) {
+          const a = ang + sd * (0.7 + r() * 0.5)
+          const l = S * 0.07 * (1 - f * 0.45)
+          const v = 55 + r() * 80 + f * 25
+          g.strokeStyle = `rgb(${v * 0.55},${v * 0.86},${v * 0.46})`
+          g.lineWidth = 2.6
           g.beginPath()
-          g.moveTo(0, 0)
-          g.lineTo(Math.cos(a) * 15, Math.sin(a) * 15)
+          g.moveTo(px, py)
+          g.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l)
           g.stroke()
         }
       }
-      g.restore()
     }
   }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 4
+  t.anisotropy = 8
   return t
 }
 
@@ -116,13 +115,17 @@ function card(p: THREE.Vector3, s: number, rot: THREE.Quaternion, normal: THREE.
 }
 
 /** 葉の株（だ円 rx, ry, rz、中心の高さ cy）。lean：上ほど風下（+x）へ流す量（m） */
-export function leafClump(opts: { rx: number; ry: number; rz: number; cy: number; n: number; size: number; lean?: number; seed: number; flat?: number; swayBase?: number }) {
+export function leafClump(opts: { rx: number; ry: number; rz: number; cy: number; n: number; size: number; lean?: number; seed: number; flat?: number; swayBase?: number; dense?: number }) {
   const r = seeded(opts.seed)
+  // dense：近くの木は小さい葉の束を多く、遠くの木は大きい束を少し（同じ形・同じ量の葉）
+  const dense = opts.dense ?? 1
+  const count = Math.round(opts.n * dense)
+  const size = opts.size / Math.sqrt(dense)
   const parts: THREE.BufferGeometry[] = []
   const p = new THREE.Vector3()
   const q = new THREE.Quaternion()
   const e = new THREE.Euler()
-  for (let i = 0; i < opts.n; i++) {
+  for (let i = 0; i < count; i++) {
     // 表面寄りに多く置く（中は暗く見えるだけ）
     const u = r() * 2 - 1
     const a = r() * Math.PI * 2
@@ -138,7 +141,7 @@ export function leafClump(opts: { rx: number; ry: number; rz: number; cy: number
     q.setFromEuler(e)
     // 法線：外向き。上の葉ほど空を向く
     const n = dir.lerp(UP, 0.35).normalize()
-    parts.push(card(p, opts.size * (0.75 + r() * 0.5), q, n, (opts.swayBase ?? 0.3) + 0.7 * h, 0.55 + 0.45 * rad * (0.6 + 0.4 * h)))
+    parts.push(card(p, size * (0.75 + r() * 0.5), q, n, (opts.swayBase ?? 0.3) + 0.7 * h, 0.55 + 0.45 * rad * (0.6 + 0.4 * h)))
   }
   return mergeGeometries(parts)!
 }
@@ -224,16 +227,31 @@ export function grassClump(seed: number, n = 7, h = 0.55, spread = 0.18) {
 
 export type PlantGeo = { leaves: THREE.BufferGeometry; wood: THREE.BufferGeometry | null }
 
+/** 木全体の明暗：冠の下ほど暗く（葉どうしの影）、てっぺんほど少し黄色く（日なた） */
+function crownShade(g: THREE.BufferGeometry) {
+  g.computeBoundingBox()
+  const y0 = g.boundingBox!.min.y
+  const y1 = g.boundingBox!.max.y
+  const pos = g.attributes.position
+  const col = g.attributes.color
+  for (let i = 0; i < pos.count; i++) {
+    const w = (pos.getY(i) - y0) / Math.max(0.01, y1 - y0)
+    const k = 0.62 + 0.38 * THREE.MathUtils.smoothstep(w, 0, 0.7)
+    col.setXYZ(i, col.getX(i) * k * (1 + 0.14 * w), col.getY(i) * k * (1 + 0.04 * w), col.getZ(i) * k * (1 - 0.18 * w))
+  }
+  return g
+}
+
 /** 風で一方向に傾いた低木（灯台の坂） */
-export function windShrub(seed: number): PlantGeo {
+export function windShrub(seed: number, dense = 1): PlantGeo {
   const r = seeded(seed)
   const h = 1.6 + r() * 1.6
-  const leaves = leafClump({ rx: 1.6 + r(), ry: h / 2, rz: 1.3 + r() * 0.8, cy: h / 2, n: 130, size: 0.62, lean: 1.4 + r(), seed, flat: 0.2 })
-  return { leaves, wood: null }
+  const leaves = leafClump({ rx: 1.6 + r(), ry: h / 2, rz: 1.3 + r() * 0.8, cy: h / 2, n: 130, size: 0.62, lean: 1.4 + r(), seed, flat: 0.2, dense })
+  return { leaves: crownShade(leaves), wood: null }
 }
 
 /** 黒松（曲がった幹と、平たい葉の雲） */
-export function pine(seed: number): PlantGeo {
+export function pine(seed: number, dense = 1): PlantGeo {
   const r = seeded(seed)
   const h = 9 + r() * 7
   const lean = (r() - 0.3) * 2.5
@@ -252,15 +270,15 @@ export function pine(seed: number): PlantGeo {
     const py = c.y + (r() - 0.3) * 0.6
     if (out > 0) wood.push(trunk([c.clone(), new THREE.Vector3(px, py - 0.2, pz)], 0.09, 0.04, 4, 2))
     const s = (1.6 + r() * 1.4) * (1 - t * 0.3)
-    const pad = leafClump({ rx: s * 1.35, ry: s * 0.5, rz: s * 1.15, cy: 0, n: 70, size: 0.85, seed: seed * 31 + i, flat: 0.45, swayBase: 0.5 })
+    const pad = leafClump({ rx: s * 1.35, ry: s * 0.5, rz: s * 1.15, cy: 0, n: 70, size: 0.85, seed: seed * 31 + i, flat: 0.45, swayBase: 0.5, dense })
     pad.translate(px, py + s * 0.25, pz)
     pads.push(pad)
   }
-  return { leaves: mergeGeometries(pads)!, wood: mergeGeometries(wood)! }
+  return { leaves: crownShade(mergeGeometries(pads)!), wood: mergeGeometries(wood)! }
 }
 
 /** 広葉樹（公園の手前の木・町の庭木）。big：枝を大きく広げる */
-export function broadTree(seed: number, big = false): PlantGeo {
+export function broadTree(seed: number, big = false, dense = 1): PlantGeo {
   const r = seeded(seed)
   const h = big ? 9 + r() * 3 : 4 + r() * 4
   const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3((r() - 0.5) * 0.6, h * 0.45, (r() - 0.5) * 0.6), new THREE.Vector3((r() - 0.5) * 1.2, h * 0.75, (r() - 0.5) * 1.2)]
@@ -274,11 +292,11 @@ export function broadTree(seed: number, big = false): PlantGeo {
     const end = new THREE.Vector3(Math.cos(a) * out, top, Math.sin(a) * out)
     wood.push(trunk([pts[1].clone(), new THREE.Vector3(end.x * 0.5, (pts[1].y + top) / 2 + 0.3, end.z * 0.5), end.clone().setY(top - 0.4)], big ? 0.16 : 0.07, 0.04, 5, 4))
     const s = big ? 2.2 + r() * 1.2 : 1.3 + r() * 0.8
-    const cl = leafClump({ rx: s * 1.2, ry: s * 0.7, rz: s * 1.2, cy: 0, n: big ? 60 : 40, size: big ? 1.1 : 0.9, seed: seed * 17 + i, flat: 0.3, swayBase: 0.5 })
+    const cl = leafClump({ rx: s * 1.2, ry: s * 0.7, rz: s * 1.2, cy: 0, n: big ? 95 : 40, size: big ? 1.15 : 0.9, seed: seed * 17 + i, flat: 0.3, swayBase: 0.5, dense })
     cl.translate(end.x, top + s * 0.2, end.z)
     clumps.push(cl)
   }
-  return { leaves: mergeGeometries(clumps)!, wood: mergeGeometries(wood)! }
+  return { leaves: crownShade(mergeGeometries(clumps)!), wood: mergeGeometries(wood)! }
 }
 
 /** ヤシ（細い曲がった幹と、垂れる葉） */

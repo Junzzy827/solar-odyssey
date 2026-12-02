@@ -21,6 +21,7 @@ p.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 300)))
 const url = process.env.URL ?? 'http://127.0.0.1:5173/'
 await p.goto(`${url}?island=sample&cut=${cuts[0].startsWith('pose:') ? 'lighthouse' : cuts[0]}${process.env.UI === 'on' ? '' : '&ui=off'}#debug`)
 await p.waitForFunction(() => !!window.__island, null, { timeout: 240000 })
+if (process.env.UI !== 'on') await p.addStyleTag({ content: '.clean-screen-button{display:none!important}' })
 try { await p.evaluate(() => window.__sv?.store?.getState().updateSettings({ quality: 'high' })) } catch {}
 for (const c of cuts) {
   if (c.startsWith('pose:')) {

@@ -109,7 +109,7 @@ ${
 }
 
 /** 壁の材質：暖かいベージュのしっくい・板壁に、窓の段（シェーダーで面のメートル座標から） */
-function wallMaterial() {
+function wallMaterial(siding: boolean) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, envMapIntensity: 0.6 })
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;\nvarying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.0)).xyz;\nvWn = normalize(mat3(modelMatrix) * normal);')
@@ -125,85 +125,187 @@ function wallMaterial() {
   diffuseColor.rgb *= 0.88 + 0.2 * n;
   // 雨だれの汚れ（上から下へ）
   diffuseColor.rgb *= 1.0 - 0.18 * smoothstep(0.55, 0.8, isl_noise(vec2(u * 1.5, y * 0.08)));
-  // 窓：横 1.8 m・高さ 1.2 m、1 階と 2 階（壁が縦向きのときだけ）
-  if (abs(vWn.y) < 0.5 && diffuseColor.r > 0.25) {
-    float cell = floor(u / 3.2);
-    float has = step(0.35, isl_hash(vec2(cell, floor(y / 2.9))));
-    vec2 q = vec2(fract(u / 3.2) * 3.2 - 1.6, mod(y - 0.2, 2.9) - 1.45);
-    float win = step(abs(q.x), 0.85) * step(abs(q.y - 0.15), 0.6) * has;
-    float frame = step(abs(q.x), 0.95) * step(abs(q.y - 0.15), 0.7) * has - win;
-    float bar = (1.0 - step(0.04, abs(q.x))) * win;
-    vec3 glass = mix(vec3(0.05, 0.07, 0.09), vec3(0.16, 0.2, 0.24), smoothstep(-0.6, 0.7, q.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, glass, win);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.36, 0.36), max(frame, bar));
-  }
+  // 横張りの板（サイディング）：0.45 m ごとの細い影の線
+  ${siding ? 'diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.05, fract(y / 0.45)));' : ''}
 }`,
     )
   }
-  m.customProgramCacheKey = () => 'isl-wall'
+  m.customProgramCacheKey = () => `isl-wall-${siding}`
   return m
 }
 
-function houseParts(h: House) {
-  const walls: THREE.BufferGeometry[] = []
-  const tiles: THREE.BufferGeometry[] = []
-  const metal: THREE.BufferGeometry[] = []
+type HouseGeo = { walls: THREE.BufferGeometry[]; siding: THREE.BufferGeometry[]; tiles: THREE.BufferGeometry[]; metal: THREE.BufferGeometry[]; trim: THREE.BufferGeometry[]; glass: THREE.BufferGeometry[] }
+
+/** 箱（中心 x,y,z、大きさ w,h,d）を色で塗って list へ */
+function box(list: THREE.BufferGeometry[], c: THREE.Color, x: number, y: number, z: number, w: number, h: number, d: number, rotY = 0) {
+  const g = new THREE.BoxGeometry(w, h, d)
+  if (rotY) g.rotateY(rotY)
+  list.push(paint(g.translate(x, y, z), c))
+}
+
+const ALUMI = new THREE.Color(0.42, 0.43, 0.44)
+const DARK = new THREE.Color(0.06, 0.065, 0.07)
+const CONCRETE = new THREE.Color(0.25, 0.25, 0.24)
+
+/** 壁の 1 面に窓を並べる。face：0 前(+z) 1 右(+x) 2 後ろ(-z) 3 左(-x)。L：面の長さ、off：中心から面までの距離 */
+function windows(o: HouseGeo, r: () => number, face: number, L: number, off: number, floorsY: number[], wallC: THREE.Color) {
+  const rot = [0, Math.PI / 2, Math.PI, -Math.PI / 2][face]
+  const nx = [0, 1, 0, -1][face]
+  const nz = [1, 0, -1, 0][face]
+  const tx = -nz
+  const tz = nx
+  const slots = Math.max(1, Math.floor((L - 1.2) / 2.5))
+  const shutterC = wallC.clone().multiplyScalar(0.82)
+  for (const fy of floorsY) {
+    for (let k = 0; k < slots; k++) {
+      if (r() < 0.3) continue
+      const u = -L / 2 + 0.6 + (k + 0.5) * ((L - 1.2) / slots)
+      const big = r() < 0.6
+      const w = big ? 1.65 : 0.8
+      const h = big ? 1.15 : 0.9
+      const cy = fy + (big ? 1.45 : 1.6)
+      const px = (t: number, n: number) => [tx * t + nx * (off + n), tz * t + nz * (off + n)]
+      // ガラス（少し奥）と、アルミの枠・真ん中の桟
+      const [gx, gz] = px(u, 0.02)
+      box(o.glass, DARK, gx, cy, gz, w, h, 0.02, rot)
+      for (const [du, dy, bw, bh] of [
+        [0, h / 2, w + 0.1, 0.07],
+        [0, -h / 2, w + 0.16, 0.08],
+        [-w / 2, 0, 0.07, h],
+        [w / 2, 0, 0.07, h],
+        [0, 0, 0.05, h],
+      ]) {
+        const [fx, fz] = px(u + du, 0.05)
+        box(o.trim, ALUMI, fx, cy + dy, fz, bw, bh, 0.06, rot)
+      }
+      // 窓の上の小さなひさし（霧よけ）
+      if (r() < 0.6) {
+        const [hx, hz] = px(u, 0.2)
+        box(o.trim, DARK, hx, cy + h / 2 + 0.22, hz, w + 0.3, 0.05, 0.4, rot)
+      }
+      // 雨戸の戸袋（窓の横の箱）
+      if (big && r() < 0.5) {
+        const [sx, sz] = px(u + (w / 2 + 0.5) * (r() < 0.5 ? 1 : -1), 0.08)
+        box(o.trim, shutterC, sx, cy, sz, 0.9, h + 0.2, 0.16, rot)
+      }
+    }
+  }
+}
+
+function houseParts(h: House): HouseGeo {
+  const o: HouseGeo = { walls: [], siding: [], tiles: [], metal: [], trim: [], glass: [] }
   const r = seeded(Math.round(h.x * 31 + h.z * 17))
   const base = Math.min(heightAt(h.x - h.w / 2, h.z - h.d / 2), heightAt(h.x + h.w / 2, h.z + h.d / 2), heightAt(h.x, h.z)) - 0.3
   const m = new THREE.Matrix4().makeRotationY(h.rot).setPosition(h.x, base, h.z)
-  // 壁の色：暖かいベージュ〜白っぽい灰
+  // 壁の色：暖かいベージュ〜白っぽい灰。半分くらいの家は横張りの板（サイディング）
   const beige = new THREE.Color().setRGB(0.42 + r() * 0.08, 0.39 + r() * 0.06, 0.33 + r() * 0.05)
+  const sidingWall = r() < 0.5
   if (h.kind === 'shed') {
     const H = 3.2
-    walls.push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, H / 2, 0), new THREE.Color(0.3, 0.32, 0.34)))
+    o.walls.push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, H / 2, 0), new THREE.Color(0.3, 0.32, 0.34)))
     const roof = gableRoof(h.w, h.d, 1.0, 0.35)
     roof.translate(0, H, 0)
-    metal.push(roof)
+    o.metal.push(roof)
+    // 大きな引き戸
+    box(o.trim, new THREE.Color(0.22, 0.23, 0.24), 0, 1.25, h.d / 2 + 0.04, h.w * 0.45, 2.5, 0.06)
   } else {
     const H = h.floors === 2 ? 5.8 : 3.0
     const foot = 0.5
-    walls.push(paint(new THREE.BoxGeometry(h.w + 0.1, foot, h.d + 0.1).translate(0, foot / 2, 0), new THREE.Color(0.24, 0.24, 0.24)))
-    walls.push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, foot + H / 2, 0), beige))
-    const roof = hipRoof(h.w, h.d, h.d * 0.32, 0.75)
+    box(o.walls, CONCRETE, 0, foot / 2, 0, h.w + 0.1, foot, h.d + 0.1)
+    ;(sidingWall ? o.siding : o.walls).push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, foot + H / 2, 0), beige))
+    const rh = h.d * 0.32
+    const roof = hipRoof(h.w, h.d, rh, 0.75)
     roof.translate(0, foot + H, 0)
-    tiles.push(roof)
+    o.tiles.push(roof)
+    // 棟（屋根のてっぺんの太い瓦）
+    const ridge = Math.max(0.4, h.w - h.d)
+    box(o.tiles, DARK, 0, foot + H + rh + 0.12, 0, ridge + 0.5, 0.32, 0.38)
+    // 軒の下の板（鼻隠し）：屋根のふちに厚み
+    for (const [w, d, z, x] of [
+      [h.w + 1.5, 0.08, h.d / 2 + 0.75, 0],
+      [h.w + 1.5, 0.08, -h.d / 2 - 0.75, 0],
+      [0.08, h.d + 1.5, 0, h.w / 2 + 0.75],
+      [0.08, h.d + 1.5, 0, -h.w / 2 - 0.75],
+    ]) box(o.trim, new THREE.Color(0.2, 0.2, 0.2), x, foot + H - 0.08, z, w, 0.16, d)
+    const floorsY = h.floors === 2 ? [foot, foot + 2.9] : [foot]
+    windows(o, r, 0, h.w, h.d / 2, floorsY, beige)
+    windows(o, r, 1, h.d, h.w / 2, floorsY, beige)
+    windows(o, r, 2, h.w, h.d / 2, floorsY, beige)
+    windows(o, r, 3, h.d, h.w / 2, floorsY, beige)
     if (h.floors === 2) {
       // 2 階の家：1 階の上に、まわりの小さな屋根（ひさし）
       const skirt = hipRoof(h.w + 0.2, h.d + 0.2, 0.55, 0.9)
       skirt.translate(0, foot + 2.9, 0)
-      tiles.push(skirt)
+      o.tiles.push(skirt)
+      // ベランダ（床・手すりの板・物干し）
+      if (r() < 0.75) {
+        const bw = h.w * (0.45 + r() * 0.25)
+        const bx = (r() - 0.5) * (h.w - bw)
+        const y = foot + 3.05
+        box(o.trim, new THREE.Color(0.5, 0.5, 0.48), bx, y, h.d / 2 + 1.0, bw, 0.15, 1.6)
+        box(o.trim, new THREE.Color(0.55, 0.55, 0.53), bx, y + 0.55, h.d / 2 + 1.78, bw, 0.95, 0.05)
+        for (const sx of [-1, 1]) box(o.trim, new THREE.Color(0.55, 0.55, 0.53), bx + (sx * bw) / 2, y + 0.55, h.d / 2 + 1.0, 0.05, 0.95, 1.6)
+        box(o.trim, ALUMI, bx, y + 1.6, h.d / 2 + 1.3, bw * 0.9, 0.03, 0.03)
+      }
     }
+    // 玄関：ドアと、小さな屋根
+    const ex = (r() - 0.5) * (h.w - 2.5)
+    box(o.trim, new THREE.Color(0.16, 0.12, 0.09), ex, foot + 1.0, h.d / 2 + 0.04, 0.95, 2.0, 0.06)
+    box(o.trim, DARK, ex, foot + 2.35, h.d / 2 + 0.5, 1.8, 0.06, 1.0)
+    box(o.walls, CONCRETE, ex, 0.15, h.d / 2 + 0.7, 1.6, 0.3, 1.2)
+    // エアコンの室外機（横の壁ぎわ）と、雨どい（角の縦の管）
+    const sx = r() < 0.5 ? 1 : -1
+    box(o.trim, new THREE.Color(0.6, 0.6, 0.57), sx * (h.w / 2 + 0.25), foot + 0.3, (r() - 0.5) * h.d * 0.6, 0.32, 0.58, 0.8)
+    for (const [cx, cz] of [
+      [h.w / 2 + 0.06, h.d / 2 + 0.06],
+      [-h.w / 2 - 0.06, -h.d / 2 - 0.06],
+    ]) box(o.trim, new THREE.Color(0.3, 0.29, 0.27), cx, foot + H / 2, cz, 0.08, H, 0.08)
   }
-  for (const g of [...walls, ...tiles, ...metal]) g.applyMatrix4(m)
-  return { walls, tiles, metal }
+  for (const list of Object.values(o)) for (const g of list) g.applyMatrix4(m)
+  return o
 }
 
 function Houses() {
   const parts = useMemo(() => {
-    const walls: THREE.BufferGeometry[] = []
-    const tiles: THREE.BufferGeometry[] = []
-    const metal: THREE.BufferGeometry[] = []
+    const all: HouseGeo = { walls: [], siding: [], tiles: [], metal: [], trim: [], glass: [] }
     for (const h of HOUSES) {
       const p = houseParts(h)
-      walls.push(...p.walls)
-      tiles.push(...p.tiles)
-      metal.push(...p.metal)
+      for (const k of Object.keys(all) as (keyof HouseGeo)[]) all[k].push(...p[k])
     }
+    // まとめる前に、どの形にも同じ属性（位置・法線・UV・色）をそろえる
+    const norm = (g0: THREE.BufferGeometry) => {
+      const g = g0.index ? g0.toNonIndexed() : g0
+      const n = g.attributes.position.count
+      if (!g.attributes.normal) g.computeVertexNormals()
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2))
+      if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3))
+      return g
+    }
+    const merge = (l: THREE.BufferGeometry[]) => (l.length ? mergeGeometries(l.map(norm))! : new THREE.BufferGeometry())
     return {
-      walls: mergeGeometries(walls)!,
-      tiles: mergeGeometries(tiles)!,
-      metal: mergeGeometries(metal)!,
-      wallMat: wallMaterial(),
+      walls: merge(all.walls),
+      siding: merge(all.siding),
+      tiles: merge(all.tiles),
+      metal: merge(all.metal),
+      trim: merge(all.trim),
+      glass: merge(all.glass),
+      wallMat: wallMaterial(false),
+      sidingMat: wallMaterial(true),
       tileMat: roofMaterial('tile'),
       metalMat: roofMaterial('metal'),
+      trimMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, envMapIntensity: 0.7 }),
+      glassMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.6 }),
     }
   }, [])
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts])
   return (
     <>
       <mesh geometry={parts.walls} material={parts.wallMat} castShadow receiveShadow />
+      <mesh geometry={parts.siding} material={parts.sidingMat} castShadow receiveShadow />
       <mesh geometry={parts.tiles} material={parts.tileMat} castShadow receiveShadow />
       <mesh geometry={parts.metal} material={parts.metalMat} castShadow receiveShadow />
+      <mesh geometry={parts.trim} material={parts.trimMat} castShadow receiveShadow />
+      <mesh geometry={parts.glass} material={parts.glassMat} receiveShadow />
     </>
   )
 }
@@ -216,7 +318,7 @@ function RoadSide() {
     const rail: THREE.BufferGeometry[] = []
     const posts: THREE.BufferGeometry[] = []
     const block: THREE.BufferGeometry[] = []
-    const galv = new THREE.Color(0.42, 0.44, 0.45)
+    const galv = new THREE.Color(0.3, 0.3, 0.29)
     const conc = new THREE.Color(0.36, 0.35, 0.32)
     // ガードレール（左：道の西）。波形の板を 1 m ごとの箱でつなぐ
     for (let i = 2; i < s.length - 30; i++) {
@@ -227,17 +329,17 @@ function RoadSide() {
       const y = heightAt(x, z)
       const yaw = Math.atan2(a.dir.x, a.dir.z)
       for (const [dy, hh] of [
-        [0.6, 0.12],
-        [0.71, 0.08],
-        [0.8, 0.12],
+        [0.62, 0.1],
+        [0.71, 0.06],
+        [0.79, 0.1],
       ]) {
-        const g = new THREE.BoxGeometry(0.05, hh, 1.02)
+        const g = new THREE.BoxGeometry(0.03, hh, 1.02)
         g.rotateY(yaw)
         g.translate(x, y + dy, z)
         rail.push(paint(g, galv))
       }
-      if (i % 2 === 0) {
-        const p = new THREE.CylinderGeometry(0.06, 0.06, 0.85, 8)
+      if (i % 4 === 0) {
+        const p = new THREE.CylinderGeometry(0.045, 0.045, 0.85, 8)
         p.translate(x - a.right.x * 0.12, y + 0.42, z - a.right.z * 0.12)
         posts.push(paint(p, galv))
       }
@@ -260,7 +362,7 @@ function RoadSide() {
     return mergeGeometries([...rail, ...posts, ...block])!
   }, [])
   const mat = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, envMapIntensity: 0.8 })
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.35 })
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBw = (modelMatrix * vec4(position, 1.0)).xyz;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBw;\n${GLSL_NOISE}`).replace(
@@ -376,7 +478,7 @@ function Crops() {
           const z = f.z + lx * s + lz * c
           o.position.set(x + (r() - 0.5) * 0.1, heightAt(x, z) - 0.05, z)
           o.rotation.set(0, r() * 6.28, 0)
-          o.scale.setScalar(0.7 + r() * 0.6)
+          o.scale.setScalar(1.0 + r() * 0.6)
           o.updateMatrix()
           items.push(o.matrix.clone())
         }
@@ -385,7 +487,7 @@ function Crops() {
     const m = new THREE.InstancedMesh(geo, mat, items.length)
     items.forEach((mm, i) => {
       m.setMatrixAt(i, mm)
-      m.setColorAt(i, new THREE.Color().setRGB(0.45 + r() * 0.15, 0.55 + r() * 0.15, 0.35))
+      m.setColorAt(i, new THREE.Color().setRGB(0.3 + r() * 0.12, 0.45 + r() * 0.15, 0.33 + r() * 0.08))
     })
     m.receiveShadow = true
     m.castShadow = true
@@ -442,13 +544,20 @@ function Museum() {
         <cylinderGeometry args={[R + 3, R + 3, 2.4, 64]} />
       </mesh>
       {/* 丸いガラスの館と枠 */}
-      <mesh position-y={2.4 + 6.5} material={mats.glass} castShadow>
-        <cylinderGeometry args={[R, R, 13, 64, 1, true]} />
+      <mesh position-y={2.4 + 3.1} material={mats.glass} castShadow>
+        <cylinderGeometry args={[R, R, 6.2, 64, 1, true]} />
+      </mesh>
+      {/* 2 階：外へ少し開いたガラス（上ほど広い）と、階の間の白い帯 */}
+      <mesh position-y={2.4 + 6.2 + 3.4} material={mats.glass} castShadow>
+        <cylinderGeometry args={[R + 1.6, R, 6.8, 64, 1, true]} />
+      </mesh>
+      <mesh position-y={2.4 + 6.2} material={mats.white} castShadow receiveShadow>
+        <cylinderGeometry args={[R + 2.2, R + 2.0, 0.9, 64]} />
       </mesh>
       <mesh position-y={2.4} geometry={frames} material={mats.frame} castShadow />
       {/* 白い輪の屋根と、ドーム */}
       <mesh position-y={2.4 + 13.6} material={mats.white} castShadow receiveShadow>
-        <cylinderGeometry args={[R + 4, R + 3, 1.6, 64]} />
+        <cylinderGeometry args={[R + 5, R + 3.5, 1.8, 64]} />
       </mesh>
       <mesh position-y={2.4 + 14.4} material={mats.white} castShadow>
         <cylinderGeometry args={[R * 0.6, R * 0.7, 1.2, 48]} />
@@ -475,10 +584,15 @@ function Museum() {
       <mesh position={[-R - 20, 3.4, 19.05]} material={mats.glass}>
         <planeGeometry args={[30, 3.6]} />
       </mesh>
-      {/* 入口のひさし */}
-      <mesh position={[0, 4.2, R + 7]} material={mats.white} castShadow>
-        <boxGeometry args={[18, 0.6, 9]} />
+      {/* 入口のひさしと柱 */}
+      <mesh position={[0, 5.2, R + 8]} material={mats.white} castShadow>
+        <boxGeometry args={[22, 0.7, 11]} />
       </mesh>
+      {[-9, -3, 3, 9].map((x) => (
+        <mesh key={x} position={[x, 2.6, R + 12.8]} material={mats.white} castShadow>
+          <cylinderGeometry args={[0.35, 0.35, 5.2, 12]} />
+        </mesh>
+      ))}
       {/* ロケットの塔（博物館の右奥に立つ記念の実物大の模型。形はこのアプリのオリジナル） */}
       <group position={[R + 10, 0, -14]}>
         <mesh position-y={10} material={mats.white} castShadow>

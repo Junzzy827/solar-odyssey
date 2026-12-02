@@ -98,6 +98,9 @@ ${
   c = mix(c, vec3(0.42, 0.43, 0.44), line * 0.4);
   c = mix(c, vec3(0.08, 0.1, 0.05), edge * 0.5 * smoothstep(0.4, 0.7, n3));`
 }
+  // 骨材の粒（2.5 cm）：近くだけ。遠くでは平均の色にもどす（ちらつかないように）
+  float grain = isl_hash(floor(p * 40.0)) * 0.6 + isl_hash(floor(p * 13.0) + 7.0) * 0.4;
+  c *= mix(0.86 + 0.28 * grain, 1.0, smoothstep(0.005, 0.014, max(fwidth(p.x), fwidth(p.y))));
   // 肩：土と砂利と草
   vec3 dirt = mix(vec3(0.13, 0.11, 0.08), vec3(0.06, 0.1, 0.03), smoothstep(0.35, 0.65, n3));
   c = mix(c, dirt, shoulder);

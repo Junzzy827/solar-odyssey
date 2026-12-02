@@ -303,7 +303,7 @@ export const CUTS: Record<IslandCut, CutCam> = {
   // 灯台の坂：坂道の下から灯台を見上げる。左に湾の海
   lighthouse: { pos: [CAPE_ROAD[8][0] + 1, 0, CAPE_ROAD[8][1]], look: [LIGHTHOUSE.x, -22, LIGHTHOUSE.z], fov: 44, eye: 1.7, turn: 0.36 },
   // 湾：岬の東の斜面から、左に崖と灯台、右の湾の向こうに発射場
-  bay: { pos: [930, 0, -268], look: [1500, -40, -2000], fov: 48, eye: 2.4, turn: 0.22 },
+  bay: { pos: [930, 0, -268], look: [1500, -40, -2000], fov: 32, eye: 2.4, turn: 0.17 },
   // 町の坂道：南の丘の上から北へ。遠くに発射場
   town: { pos: [ROADS_TOWN0[0], 0, ROADS_TOWN0[1]], look: [PADS[0].x, -190, PADS[0].z], fov: 40, eye: 1.6, turn: -0.02 },
   // 公園：芝生の南の端から、北の博物館を見る。左奥に西の山
@@ -323,6 +323,7 @@ export function cutPose(cut: IslandCut) {
 /** 町の畑（中心、幅、奥行き、向き rad） */
 export const FIELDS = [
   { x: -262, z: 2425, w: 70, d: 46, rot: 0.08 },
+  { x: -196, z: 2352, w: 44, d: 64, rot: 0.1 },
   { x: -300, z: 2350, w: 60, d: 50, rot: -0.05 },
   { x: -95, z: 2190, w: 55, d: 40, rot: 0.12 },
   { x: -330, z: 2250, w: 70, d: 45, rot: 0.02 },
