@@ -106,11 +106,9 @@ function Street() {
   )
 }
 
-/** 博物館の正面の段と、柱のあいだの旗（ロケット・月・土星・星の絵） */
+/** 博物館の前の広場の、柱の旗（ロケット・月・土星・星の絵） */
 function MuseumFront() {
   const m = MUSEUM
-  const W = m.x1 - m.x0
-  const porchZ = m.z1 + m.porch
   // 博物館の横断幕：落ち着いた色の布に、細い線の絵（線画）と、セリフ体の題と年。むかしの博物館の幕のように
   const banners = useMemo(() => {
     const words = ui().earthTown.world.banners
@@ -204,40 +202,27 @@ function MuseumFront() {
     ]
   }, [])
   useEffect(() => () => banners.forEach((b) => b.dispose()), [banners])
-  const stone = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e6dfd2', roughness: 0.9 }), [])
+  const steel = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3a3e44', metalness: 0.6, roughness: 0.4 }), [])
+  // 広場の街灯の柱に、たての旗（アメリカの博物館の前によくある、柱の旗）
   return (
     <group>
-      {/* 柱廊の前の、低い石の段 */}
-      <mesh position={[0, 0.035, porchZ + 0.9]} receiveShadow material={stone}>
-        <boxGeometry args={[W + 3, 0.07, 1.8]} />
-      </mesh>
-      {/* 旗（壁の前、柱のあいだ） */}
-      {[-19.5, -12, 12, 19.5].map((x, i) => (
-        <group key={x} position={[x, 0, m.z1 + 0.12]}>
-          <mesh position={[0, 6.2, 0]}>
-            <planeGeometry args={[2.3, 6.9]} />
-            <meshStandardMaterial map={banners[i]} roughness={0.9} />
+      {[-22, -13, 13, 22].map((x, i) => (
+        <group key={x} position={[x, 0, m.z1 + 9]}>
+          <mesh position={[0, 3.6, 0]} castShadow material={steel}>
+            <cylinderGeometry args={[0.08, 0.11, 7.2, 10]} />
           </mesh>
-          <mesh position={[0, 9.75, 0.03]}>
-            <boxGeometry args={[2.6, 0.12, 0.12]} />
-            <meshStandardMaterial color="#5b4a36" />
+          {[3.0, 6.7].map((y) => (
+            <mesh key={y} position={[0.42, y, 0]} rotation-z={Math.PI / 2} material={steel}>
+              <cylinderGeometry args={[0.025, 0.025, 0.85, 6]} />
+            </mesh>
+          ))}
+          <mesh position={[0.62, 4.85, 0]} castShadow>
+            <planeGeometry args={[1.2, 3.6]} />
+            <meshStandardMaterial map={banners[i]} roughness={0.9} side={THREE.DoubleSide} />
           </mesh>
-        </group>
-      ))}
-      {/* 入口のガラスのとびら（開いたまま）とわく */}
-      {[-1, 1].map((sd) => (
-        <group key={sd} position={[sd * (m.door / 2 - 0.05), 0, m.z1 + 0.05]} rotation-y={sd * -1.25}>
-          <mesh position={[sd * -0.75, 2.5, 0]}>
-            <boxGeometry args={[1.5, 4.9, 0.06]} />
-            <meshStandardMaterial color="#9fc4d8" transparent opacity={0.28} roughness={0.1} metalness={0.3} />
-          </mesh>
-          <mesh position={[sd * -0.75, 4.98, 0]}>
-            <boxGeometry args={[1.56, 0.1, 0.1]} />
-            <meshStandardMaterial color="#3d4350" />
-          </mesh>
-          <mesh position={[sd * -1.5, 2.5, 0]}>
-            <boxGeometry args={[0.08, 5, 0.1]} />
-            <meshStandardMaterial color="#3d4350" />
+          {/* 柱のてっぺんの灯 */}
+          <mesh position={[0, 7.3, 0]} material={steel}>
+            <cylinderGeometry args={[0.22, 0.12, 0.3, 12]} />
           </mesh>
         </group>
       ))}

@@ -313,6 +313,16 @@ async function shuttlePadScene(page, name) {
   await page.waitForFunction(() => window.__sv.shuttle.state.getState().phase === 'cabin', null, { timeout: 240000 })
 }
 
+/** 止まったときの地球の町のようす（どこで、何が開いていたか） */
+async function earthDump(page) {
+  return page.evaluate(async () => {
+    const s = window.__sv.earth.state.getState()
+    const pick = {}
+    for (const k of ['near', 'talk', 'card', 'hero', 'picking', 'scope', 'dusk', 'inside', 'garden', 'riding', 'night']) pick[k] = s[k]
+    return JSON.stringify({ ...pick, where: await window.__sv.earth.where?.() })
+  }).catch((e) => String(e))
+}
+
 /** 地球の町：着いて人が読み込まれ、アポロ17号の展示の前で説明のカードが開く */
 async function earthScene(page, name) {
   await page.evaluate(() => window.__sv.store.getState().updateSettings({ quality: 'low' }))
@@ -322,8 +332,11 @@ async function earthScene(page, name) {
   await page.click('.earth-hero-list button')
   await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
   await sleep(3000)
-  await page.evaluate(() => window.__sv.earth.tp(0, -33.5, 0))
-  await page.waitForFunction(() => window.__sv.earth.state.getState().near === 'apollo17', null, { timeout: 30000 })
+  await page.evaluate(() => window.__sv.earth.tp(13.5, -24, -Math.PI / 2))
+  // 博物館に入ると展示の大きなモデル（シャトル・アポロ・ISS）を読み、CI の SwiftShader では数十秒止まる
+  await page.waitForFunction(() => window.__sv.earth.state.getState().near === 'apollo17', null, { timeout: 150000, polling: 500 }).catch(() => {
+    throw new Error(`${name}: apollo17 exhibit not near`)
+  })
   // さわる：サターンV の 1 段目が切りはなされて、一言が出る
   await visibleButton(page, '.earth-use .touch')
   await page.click('.earth-use .touch')
@@ -345,10 +358,12 @@ async function earthScene(page, name) {
   await page.click('.walk-buttons button')
   await page.waitForSelector('.earth-book', { timeout: 10000 })
   await page.click('.earth-book > button')
-  await page.evaluate(() => window.__sv.earth.tp(14.5, -43.5, 0))
-  await page.waitForFunction(() => window.__sv.earth.state.getState().caseSeen === 1, null, { timeout: 30000 })
+  await page.evaluate(() => window.__sv.earth.tp(0, -98.5, 0))
+  await page.waitForFunction(() => window.__sv.earth.state.getState().caseSeen === 1, null, { timeout: 90000, polling: 500 }).catch(() => {
+    throw new Error(`${name}: display case not seen`)
+  })
   // ロケットの庭：サターンV の足もとで、大きさくらべが出る
-  await page.evaluate(() => window.__sv.earth.tp(28, -92, 0, -0.9, 4))
+  await page.evaluate(() => window.__sv.earth.tp(28, -146, 0, -0.9, 4))
   // （展示ケースの札も同じ形なので、庭に着いたことと、ロケットの札の両方を待つ）
   await page.waitForFunction(() => window.__sv.earth.state.getState().garden, null, { timeout: 30000 }).catch(() => {
     throw new Error(`${name}: garden not reached`)
@@ -356,14 +371,18 @@ async function earthScene(page, name) {
   await page.waitForSelector('.earth-rocket:not(.case)', { timeout: 30000 })
   // キックボードに乗る
   await page.evaluate(() => (window.__sv.earth.input.ride = true))
-  await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 })
+  await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 }).catch(async () => {
+    throw new Error(`${name}: not riding ${await earthDump(page)}`)
+  })
   await sleep(1500)
   // 天文台：望遠鏡のそばでボタンをおすと夜になり、木星へ向けると「見つけた」になって、手帳に残る
   await page.evaluate(() => window.__sv.earth.tp(186.2, 31.4, -2.2, 0.1, 4))
   await page.waitForSelector('.earth-use.scope', { timeout: 30000 })
   await visibleButton(page, '.earth-use.scope')
   await page.click('.earth-use.scope')
-  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 30000 })
+  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 90000, polling: 500 }).catch(async () => {
+    throw new Error(`${name}: telescope night not reached ${await earthDump(page)}`)
+  })
   await page.waitForSelector('.earth-scope-hint', { timeout: 10000 })
   await page.evaluate(() => window.__sv.earth.aim('jupiter'))
   await page.waitForSelector('.earth-scope-card', { timeout: 60000 }).catch(() => {
@@ -685,6 +704,11 @@ const SCENARIOS = {
       await sleep(3000)
       await page.evaluate(() => window.__sv.landing.skip())
       await page.waitForFunction(() => window.__sv.landing.state.getState().phase === 'surface' && window.__sv.landing.state.getState().ready, null, { timeout: 180000, polling: 500 })
+      // 着いた直後は地表の画面がまだ描かれていないことがある（CI で 2 回）。ボタンが出るまで待つ
+      await page.waitForSelector('.sky-flight-start', { timeout: 60000 }).catch(async () => {
+        const l = await page.evaluate(() => JSON.stringify(window.__sv.landing.state.getState(), (k, v) => (typeof v === 'object' && v && k ? undefined : v)))
+        throw new Error(`skyflight: no fly button ${l}`)
+      })
       await visibleButton(page, '.sky-flight-start')
       await page.evaluate(() => document.querySelector('.sky-flight-start').click())
       await page.waitForFunction(() => window.__sv.skyFlight.state.getState().phase === 'fly', null, { timeout: 60000, polling: 500 })
