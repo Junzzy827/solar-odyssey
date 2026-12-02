@@ -313,6 +313,16 @@ async function shuttlePadScene(page, name) {
   await page.waitForFunction(() => window.__sv.shuttle.state.getState().phase === 'cabin', null, { timeout: 240000 })
 }
 
+/** 止まったときの地球の町のようす（どこで、何が開いていたか） */
+async function earthDump(page) {
+  return page.evaluate(async () => {
+    const s = window.__sv.earth.state.getState()
+    const pick = {}
+    for (const k of ['near', 'talk', 'card', 'hero', 'picking', 'scope', 'dusk', 'inside', 'garden', 'riding', 'night']) pick[k] = s[k]
+    return JSON.stringify({ ...pick, where: await window.__sv.earth.where?.() })
+  }).catch((e) => String(e))
+}
+
 /** 地球の町：着いて人が読み込まれ、アポロ17号の展示の前で説明のカードが開く */
 async function earthScene(page, name) {
   await page.evaluate(() => window.__sv.store.getState().updateSettings({ quality: 'low' }))
@@ -361,14 +371,18 @@ async function earthScene(page, name) {
   await page.waitForSelector('.earth-rocket:not(.case)', { timeout: 30000 })
   // キックボードに乗る
   await page.evaluate(() => (window.__sv.earth.input.ride = true))
-  await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 })
+  await page.waitForFunction(() => window.__sv.earth.state.getState().riding, null, { timeout: 30000 }).catch(async () => {
+    throw new Error(`${name}: not riding ${await earthDump(page)}`)
+  })
   await sleep(1500)
   // 天文台：望遠鏡のそばでボタンをおすと夜になり、木星へ向けると「見つけた」になって、手帳に残る
   await page.evaluate(() => window.__sv.earth.tp(186.2, 31.4, -2.2, 0.1, 4))
   await page.waitForSelector('.earth-use.scope', { timeout: 30000 })
   await visibleButton(page, '.earth-use.scope')
   await page.click('.earth-use.scope')
-  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 30000 })
+  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 30000 }).catch(async () => {
+    throw new Error(`${name}: telescope night not reached ${await earthDump(page)}`)
+  })
   await page.waitForSelector('.earth-scope-hint', { timeout: 10000 })
   await page.evaluate(() => window.__sv.earth.aim('jupiter'))
   await page.waitForSelector('.earth-scope-card', { timeout: 60000 }).catch(() => {
