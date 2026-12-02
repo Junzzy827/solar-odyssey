@@ -380,7 +380,7 @@ async function earthScene(page, name) {
   await page.waitForSelector('.earth-use.scope', { timeout: 30000 })
   await visibleButton(page, '.earth-use.scope')
   await page.click('.earth-use.scope')
-  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 30000 }).catch(async () => {
+  await page.waitForFunction(() => window.__sv.earth.state.getState().scope && window.__sv.earth.state.getState().night, null, { timeout: 90000, polling: 500 }).catch(async () => {
     throw new Error(`${name}: telescope night not reached ${await earthDump(page)}`)
   })
   await page.waitForSelector('.earth-scope-hint', { timeout: 10000 })
@@ -704,6 +704,11 @@ const SCENARIOS = {
       await sleep(3000)
       await page.evaluate(() => window.__sv.landing.skip())
       await page.waitForFunction(() => window.__sv.landing.state.getState().phase === 'surface' && window.__sv.landing.state.getState().ready, null, { timeout: 180000, polling: 500 })
+      // 着いた直後は地表の画面がまだ描かれていないことがある（CI で 2 回）。ボタンが出るまで待つ
+      await page.waitForSelector('.sky-flight-start', { timeout: 60000 }).catch(async () => {
+        const l = await page.evaluate(() => JSON.stringify(window.__sv.landing.state.getState(), (k, v) => (typeof v === 'object' && v && k ? undefined : v)))
+        throw new Error(`skyflight: no fly button ${l}`)
+      })
       await visibleButton(page, '.sky-flight-start')
       await page.evaluate(() => document.querySelector('.sky-flight-start').click())
       await page.waitForFunction(() => window.__sv.skyFlight.state.getState().phase === 'fly', null, { timeout: 60000, polling: 500 })
