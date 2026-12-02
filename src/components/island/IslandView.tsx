@@ -108,6 +108,10 @@ function Look() {
 function World() {
   const cut = useIsland((s) => s.cut)
   const center = useMemo(() => cutCenter(cut), [cut])
+  const eye = useMemo((): [number, number] => {
+    const p = cutPose(cut).pos
+    return [p.x, p.z]
+  }, [cut])
   return (
     <>
       <Look />
@@ -115,7 +119,7 @@ function World() {
       <Sun center={center} />
       <IslandSky />
       <IslandSea />
-      <IslandTerrain center={center} />
+      <IslandTerrain center={center} eye={eye} />
       <IslandProps />
       <IslandPlants center={center} cut={cut} />
     </>

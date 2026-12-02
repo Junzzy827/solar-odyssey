@@ -15,20 +15,56 @@ const PATCH_STEP = 1.5
 /** 森の木の頭の高さ（遠くだけ持ち上げる量） */
 const canopy = (x: number, z: number, f: number) => f * (9 + 7 * Math.sin(x * 0.11 + Math.cos(z * 0.13) * 2) * Math.cos(z * 0.09 + x * 0.02))
 
-function buildGrid(x0: number, z0: number, nx: number, nz: number, step: number) {
+/** 木の頭のこぶ（m）：ゆがんだ格子に置いた半球。森の度合い f で高さが変わる */
+function crownBump(x: number, z: number, f: number) {
+  if (f < 0.05) return 0
+  const C = 7.5
+  const gx = Math.floor(x / C)
+  const gz = Math.floor(z / C)
+  let best = 0
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const cx = gx + i
+      const cz = gz + j
+      let hsh = Math.imul((cx * 73856093) ^ (cz * 19349663), 2654435761) >>> 0
+      const r1 = (hsh & 1023) / 1023
+      hsh = Math.imul(hsh ^ (hsh >>> 15), 2246822519) >>> 0
+      const r2 = (hsh & 1023) / 1023
+      const r3 = ((hsh >>> 10) & 1023) / 1023
+      const px = (cx + 0.15 + 0.7 * r1) * C
+      const pz = (cz + 0.15 + 0.7 * r2) * C
+      const R = C * (0.62 + 0.45 * r3)
+      const d = Math.hypot(x - px, z - pz) / R
+      if (d < 1) best = Math.max(best, (2.5 + 3.5 * r3) * Math.sqrt(1 - d * d))
+    }
+  }
+  return best * Math.min(1, f * 1.5)
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+/** eye：カットのカメラ（x, z）。本物の木を置かない遠く（190 m より先）の森は、木の頭のこぶを網の形にする（法線で日なたと影ができる） */
+function buildGrid(x0: number, z0: number, nx: number, nz: number, step: number, eye?: [number, number]) {
   const n = (nx + 1) * (nz + 1)
   const pos = new Float32Array(n * 3)
   const mask = new Float32Array(n * 4)
+  const wts = new Float32Array(n)
   let k = 0
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = x0 + i * step
       const z = z0 + j * step
-      const h = heightAt(x, z)
+      let h = heightAt(x, z)
+      const f = h > 1 ? forestAt(x, z) : 0
+      const w = eye ? smoothstep(185, 235, Math.hypot(x - eye[0], z - eye[1])) : 0
+      if (w > 0) h += w * (crownBump(x, z, f) + 0.5 * canopy(x, z, f))
       pos[k * 3] = x
       pos[k * 3 + 1] = h
       pos[k * 3 + 2] = z
-      const f = h > 1 ? forestAt(x, z) : 0
+      wts[k] = w
       mask[k * 4] = cliffness(x, z)
       mask[k * 4 + 1] = f
       mask[k * 4 + 2] = fieldAt(x, z) ? 1 : 0
@@ -58,7 +94,7 @@ function buildGrid(x0: number, z0: number, nx: number, nz: number, step: number)
   g.setIndex(new THREE.BufferAttribute(idx, 1))
   g.computeVertexNormals()
   const canopyH = new Float32Array(n)
-  for (let v = 0; v < n; v++) canopyH[v] = canopy(pos[v * 3], pos[v * 3 + 2], mask[v * 4 + 1])
+  for (let v = 0; v < n; v++) canopyH[v] = canopy(pos[v * 3], pos[v * 3 + 2], mask[v * 4 + 1]) * (1 - wts[v])
   g.setAttribute('islCanopy', new THREE.BufferAttribute(canopyH, 1))
   g.computeBoundingSphere()
   return g
@@ -109,9 +145,12 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   float slope = 1.0 - clamp(normalize(vIslN).y, 0.0, 1.0);
   // 急な斜面（崖）では、模様を横（x+z）と縦（y）で取る：上から写した模様が縦にのびないように
   float kV = smoothstep(0.35, 0.6, slope);
-  vec2 PV = vec2(W.x + W.z, W.y * 1.4);
-  #define TN(f) mix(isl_noise(W.xz * (f)), isl_noise(PV * (f)), kV)
-  float n1 = mix(isl_fbm(W.xz * 0.012), isl_fbm(PV * 0.012), kV);
+  // 縦の面は 2 方向から写して、面の向きでまぜる（1 方向だと、その向きに走る崖で模様が横すじになる）
+  vec2 PX = vec2(W.z, W.y * 1.4);
+  vec2 PZ = vec2(W.x, W.y * 1.4);
+  float bz = smoothstep(0.3, 0.7, abs(normalize(vIslN).z) / (abs(normalize(vIslN).x) + abs(normalize(vIslN).z) + 1e-4));
+  #define TN(f) mix(isl_noise(W.xz * (f)), mix(isl_noise(PX * (f)), isl_noise(PZ * (f)), bz), kV)
+  float n1 = mix(isl_fbm(W.xz * 0.012), mix(isl_fbm(PX * 0.012), isl_fbm(PZ * 0.012), bz), kV);
   float n2 = TN(0.21);
   float n3 = TN(1.9);
   float n4 = TN(7.0);
@@ -131,9 +170,9 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   vec3 fo = mix(vec3(0.006, 0.012, 0.005), vec3(0.045, 0.072, 0.022), smoothstep(0.38, 0.72, crown));
   fo = mix(fo, vec3(0.07, 0.09, 0.035), smoothstep(0.7, 0.9, n1) * 0.4);
   // 崖の岩：黄土〜茶の層（縦の割れ目）
-  float band = isl_noise(vec2(W.y * 0.28 + n2 * 2.0, (W.x + W.z) * 0.015));
-  float crack = smoothstep(0.42, 0.5, isl_noise(vec2((W.x - W.z) * 0.35, W.y * 0.05)));
-  vec3 rock = mix(vec3(0.1, 0.085, 0.05), vec3(0.24, 0.2, 0.12), band) * (0.75 + 0.4 * n3) * mix(0.7, 1.0, crack);
+  float band = isl_noise(vec2(W.y * 0.28 + n2 * 2.0, mix(W.z, W.x, bz) * 0.015));
+  float crack = smoothstep(0.42, 0.5, isl_noise(vec2(mix(W.z, W.x, bz) * 0.35, W.y * 0.05)));
+  vec3 rock = mix(vec3(0.12, 0.075, 0.04), vec3(0.3, 0.19, 0.1), band) * (0.75 + 0.4 * n3) * mix(0.7, 1.0, crack);
   // 砂・畑の土・海の底
   vec3 sand = mix(vec3(0.42, 0.37, 0.25), vec3(0.52, 0.47, 0.34), n3);
   vec3 soil = mix(vec3(0.14, 0.085, 0.05), vec3(0.2, 0.13, 0.075), n4);
@@ -157,7 +196,7 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   return m
 }
 
-export function IslandTerrain({ center }: { center: [number, number] }) {
+export function IslandTerrain({ center, eye }: { center: [number, number]; eye: [number, number] }) {
   const uniforms = useMemo(() => ({ camPos: { value: new THREE.Vector3() }, patch: { value: new THREE.Vector4() } }), [])
   const big = useMemo(() => {
     const nx = Math.round((BIG.x1 - BIG.x0) / BIG.step)
@@ -166,8 +205,8 @@ export function IslandTerrain({ center }: { center: [number, number] }) {
   }, [])
   const patch = useMemo(() => {
     const n = Math.round((PATCH_HALF * 2) / PATCH_STEP)
-    return buildGrid(center[0] - PATCH_HALF, center[1] - PATCH_HALF, n, n, PATCH_STEP)
-  }, [center])
+    return buildGrid(center[0] - PATCH_HALF, center[1] - PATCH_HALF, n, n, PATCH_STEP, eye)
+  }, [center, eye[0], eye[1]])
   const bigMat = useMemo(() => makeGroundMaterial(uniforms, false), [uniforms])
   const patchMat = useMemo(() => makeGroundMaterial(uniforms, true), [uniforms])
   useEffect(() => {

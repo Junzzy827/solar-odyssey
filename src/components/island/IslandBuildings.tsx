@@ -6,6 +6,7 @@ import { FIELDS, MUSEUM, ROADS, heightAt, seeded } from './islandLayout'
 import { HOUSES, POLES, type House } from './islandTown'
 import { leafClump } from './plantGeometry'
 import { roadSamples } from './IslandProps'
+import { islandSurfaces, metricBoxUv } from './islandTextures'
 
 // 島の動かない物（2）：町の家（瓦の寄棟屋根）・小屋（トタン）・ブロック塀・ガードレール・電柱と電線・畑、
 // 公園の宇宙の博物館（白とガラスの丸い館、ドーム、ロケットの塔）。形はこのアプリのオリジナル。
@@ -80,6 +81,11 @@ function gableRoof(w: number, d: number, rh: number, o: number) {
 /** 屋根の材質：瓦（青みの暗い灰、段の線）またはトタン（縦のすじ） */
 function roofMaterial(kind: 'tile' | 'metal') {
   const m = new THREE.MeshStandardMaterial({ roughness: kind === 'tile' ? 0.55 : 0.5, metalness: kind === 'metal' ? 0.3 : 0.05, envMapIntensity: 0.9, side: THREE.DoubleSide })
+  // 瓦の波と段の凹凸（焼いた高さの絵）。日の当たる山と、段の下の影ができる
+  if (kind === 'tile') {
+    m.bumpMap = islandSurfaces().kawara.bump
+    m.bumpScale = 3
+  }
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRf;\nvarying vec3 vRw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRf = uv;\nvRw = (modelMatrix * vec4(position, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vRf;\nvarying vec3 vRw;\n${GLSL_NOISE}`).replace(
@@ -110,7 +116,9 @@ ${
 
 /** 壁の材質：暖かいベージュのしっくい・板壁に、窓の段（シェーダーで面のメートル座標から） */
 function wallMaterial(siding: boolean) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, envMapIntensity: 0.6 })
+  // 焼いた絵：しっくいの吹きつけ、または横張りの板（色のむらと凹凸。日の向きで陰ができる）
+  const sf = siding ? islandSurfaces().siding : islandSurfaces().plaster
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, envMapIntensity: 0.6, map: sf.map, bumpMap: sf.bump, bumpScale: siding ? 2.2 : 1.2 })
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;\nvarying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.0)).xyz;\nvWn = normalize(mat3(modelMatrix) * normal);')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWw;\nvarying vec3 vWn;\n${GLSL_NOISE}`).replace(
@@ -125,8 +133,6 @@ function wallMaterial(siding: boolean) {
   diffuseColor.rgb *= 0.88 + 0.2 * n;
   // 雨だれの汚れ（上から下へ）
   diffuseColor.rgb *= 1.0 - 0.18 * smoothstep(0.55, 0.8, isl_noise(vec2(u * 1.5, y * 0.08)));
-  // 横張りの板（サイディング）：0.45 m ごとの細い影の線
-  ${siding ? 'diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.05, fract(y / 0.45)));' : ''}
 }`,
     )
   }
@@ -138,7 +144,7 @@ type HouseGeo = { walls: THREE.BufferGeometry[]; siding: THREE.BufferGeometry[];
 
 /** 箱（中心 x,y,z、大きさ w,h,d）を色で塗って list へ */
 function box(list: THREE.BufferGeometry[], c: THREE.Color, x: number, y: number, z: number, w: number, h: number, d: number, rotY = 0) {
-  const g = new THREE.BoxGeometry(w, h, d)
+  const g = metricBoxUv(new THREE.BoxGeometry(w, h, d), w, h, d)
   if (rotY) g.rotateY(rotY)
   list.push(paint(g.translate(x, y, z), c))
 }
@@ -202,7 +208,7 @@ function houseParts(h: House): HouseGeo {
   const sidingWall = r() < 0.5
   if (h.kind === 'shed') {
     const H = 3.2
-    o.walls.push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, H / 2, 0), new THREE.Color(0.3, 0.32, 0.34)))
+    o.walls.push(paint(metricBoxUv(new THREE.BoxGeometry(h.w, H, h.d), h.w, H, h.d).translate(0, H / 2, 0), new THREE.Color(0.3, 0.32, 0.34)))
     const roof = gableRoof(h.w, h.d, 1.0, 0.35)
     roof.translate(0, H, 0)
     o.metal.push(roof)
@@ -212,7 +218,7 @@ function houseParts(h: House): HouseGeo {
     const H = h.floors === 2 ? 5.8 : 3.0
     const foot = 0.5
     box(o.walls, CONCRETE, 0, foot / 2, 0, h.w + 0.1, foot, h.d + 0.1)
-    ;(sidingWall ? o.siding : o.walls).push(paint(new THREE.BoxGeometry(h.w, H, h.d).translate(0, foot + H / 2, 0), beige))
+    ;(sidingWall ? o.siding : o.walls).push(paint(metricBoxUv(new THREE.BoxGeometry(h.w, H, h.d), h.w, H, h.d).translate(0, foot + H / 2, 0), beige))
     const rh = h.d * 0.32
     const roof = hipRoof(h.w, h.d, rh, 0.75)
     roof.translate(0, foot + H, 0)
@@ -354,12 +360,19 @@ function RoadSide() {
       const z = a.p.z + a.right.z * off
       const y = heightAt(x, z)
       const hh = 1.2 + (Math.floor(i / 22) % 3) * 0.2
-      const g = new THREE.BoxGeometry(0.18, hh, 1.02)
+      const g = metricBoxUv(new THREE.BoxGeometry(0.18, hh, 1.02), 0.18, hh, 1.02)
+      // 塀の横の位置（m）を UV に足す：ブロックの並びが 1 m ごとに切れないように
+      const uvA = g.attributes.uv as THREE.BufferAttribute
+      for (let k = 0; k < uvA.count; k++) uvA.setX(k, uvA.getX(k) + i * 1.0)
       g.rotateY(Math.atan2(a.dir.x, a.dir.z))
       g.translate(x, y + hh / 2 - 0.1, z)
       block.push(paint(g, conc.clone().multiplyScalar(0.92 + r() * 0.1)))
     }
-    return mergeGeometries([...rail, ...posts, ...block])!
+    return { rails: mergeGeometries([...rail, ...posts])!, blocks: mergeGeometries(block)! }
+  }, [])
+  const blockMat = useMemo(() => {
+    const b = islandSurfaces().blocks
+    return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, envMapIntensity: 0.4, map: b.map, bumpMap: b.bump, bumpScale: 2.5 })
   }, [])
   const mat = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.35 })
@@ -370,7 +383,7 @@ function RoadSide() {
         `#include <color_fragment>
   // よごれ・さびの点（ブロック塀は目地）
   diffuseColor.rgb *= 0.85 + 0.25 * isl_noise(vBw.xz * 2.0 + vBw.y * 3.0);
-  if (diffuseColor.r < 0.5) diffuseColor.rgb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.03, abs(fract(vBw.y / 0.2) - 0.5) * 0.4));`,
+`,
       )
     }
     m.customProgramCacheKey = () => 'isl-roadside'
@@ -378,12 +391,19 @@ function RoadSide() {
   }, [])
   useEffect(
     () => () => {
-      geo.dispose()
+      geo.rails.dispose()
+      geo.blocks.dispose()
       mat.dispose()
+      blockMat.dispose()
     },
-    [geo, mat],
+    [geo, mat, blockMat],
   )
-  return <mesh geometry={geo} material={mat} castShadow receiveShadow />
+  return (
+    <>
+      <mesh geometry={geo.rails} material={mat} castShadow receiveShadow />
+      <mesh geometry={geo.blocks} material={blockMat} castShadow receiveShadow />
+    </>
+  )
 }
 
 /** 電柱と電線 */

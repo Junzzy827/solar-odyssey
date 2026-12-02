@@ -76,7 +76,7 @@ const WEST_SEA = { x: -650, z: -2150, r: 1250 }
 /** 灯台の岬（南の付け根 → 北の先） */
 export const CAPE = { ax: 360, az: -400, bx: 930, bz: -1000, r: 170 }
 /** 発射場の岬（湾の北、東の海へ突き出す） */
-export const LAUNCH_CAPE = { ax: 600, az: -2230, bx: 2350, bz: -2330, r: 210 }
+export const LAUNCH_CAPE = { ax: 1150, az: -2250, bx: 2350, bz: -2330, r: 210 }
 /** 灯台：坂道の終わりの先（岬の背の西寄り）。CAPE_ROAD の後で決める */
 export const LIGHTHOUSE = { x: 0, z: 0 }
 /** 発射台 2 つ（大きい塔と小さい塔） */
@@ -97,6 +97,8 @@ export function landDist(x: number, z: number) {
   s = Math.min(s, bay)
   // 北西の外海（灯台の坂の左と、町から見て左に海が広がる。発射場の岬は北の端からのびる鉤の形になる）
   s = Math.min(s, Math.hypot(x - WEST_SEA.x, z - WEST_SEA.z) - WEST_SEA.r)
+  // 北の端は海（灯台の坂の左は外海だけにする。発射場の岬は湾の北に浮かぶ細い岬）
+  s = Math.min(s, z + 2500)
   // 岬を足す
   const cape = CAPE.r - segDist(x, z, CAPE.ax, CAPE.az, CAPE.bx, CAPE.bz).d
   s = -smin(-s, -cape, 120)
