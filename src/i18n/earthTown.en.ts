@@ -154,6 +154,12 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       hayabusa2: ['HAYABUSA2', '2014 – 2020 · Brought back pieces of asteroid Ryugu'],
       cassini: ['CASSINI', '1997 – 2017 · Thirteen years around Saturn'],
     } as Record<'hubble' | 'voyager' | 'hayabusa2' | 'cassini', [string, string]>,
+    /** 館内の東の壁に下がる、時代の幕（英語：町の中の文字） */
+    eraBanners: [
+      ['APOLLO', '1961 – 1972', 'Twelve people walked on the Moon'],
+      ['SPACE SHUTTLE', '1981 – 2011', 'A spaceship that flew again and again'],
+      ['SPACE STATION', '2000 – today', 'People living in space, every day'],
+    ] as [string, string, string][],
     garden: 'ROCKET GARDEN',
     caseTitle: 'YOUR DISPLAY CASE',
     caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },
