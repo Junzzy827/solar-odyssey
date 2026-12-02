@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { IslandCut } from '../../state/island'
 import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
 import { PATCH_HALF } from './IslandTerrain'
-import { LIGHTHOUSE, ROADS, cutPose, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
+import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
 import { TOWN_TREES } from './islandTown'
 
 // 島の植物：草・風で傾いた低木・黒松・広葉樹・ヤシ。今のカットの細かい地面の上にだけ置く（遠くは地面の色と木の頭のでこぼこ）。
@@ -204,8 +204,13 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
     if (slopeAt(x, z) > 0.75) continue
     // 道ばたは長く伸びた草（不ぞろい）
     const k = lawn ? 2 : onRoad(x, z, 3) ? (r() < 0.6 ? 3 : 1) : Math.floor(r() * 4)
-    const s = lawn ? 0.2 + r() * 0.12 : cut === 'town' ? 0.25 + r() * 0.25 : cut === 'lighthouse' ? 0.35 + r() * 0.45 : 0.6 + r() * 0.6
-    grass[k].push({ x, y: h - 0.02, z, s, rot: r() * 6.28, col: tint(r, lawn ? [1.2, 1.25, 0.9] : [0.85, 0.85, 0.75], 0.35) })
+    // 長さはばらばら（短い株が多く、ときどき長い株）
+    const tall = Math.pow(r(), 2.2)
+    const s = lawn ? 0.2 + r() * 0.12 : cut === 'town' ? 0.18 + tall * 0.45 : cut === 'lighthouse' ? 0.22 + tall * 0.85 : 0.5 + tall * 0.9
+    // 色：青い草、オリーブ色、枯れた黄色の株がまざる（ひと色の壁に見えないように）
+    const kind = r()
+    const base: [number, number, number] = lawn ? [1.2, 1.25, 0.9] : kind < 0.18 ? [1.25, 1.05, 0.5] : kind < 0.4 ? [1.0, 0.92, 0.55] : [0.85, 0.85, 0.75]
+    grass[k].push({ x, y: h - 0.02, z, s, rot: r() * 6.28, col: tint(r, base, 0.35) })
   }
   // 低木・森の木（地面を 3 m ごとに見て、森の濃さで置く。カメラから 170 m まで）
   for (let gx = x0; gx < x0 + span; gx += 3.2) {
@@ -273,7 +278,9 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const off = 4.6 + Math.pow(r3(), 1.5) * 22
       const x = cx - (dz / L) * off
       const z = cz + (dx / L) * off
-      shrubs[Math.floor(r3() * 4)].push({ x, y: heightAt(x, z) - 0.3, z, s: 0.7 + r3() * 0.8, rot: (r3() - 0.5) * 0.4, col: tint(r3, [0.95, 1.1, 0.6], 0.3) })
+      // 道に近い所ほど大きな茂み（参照：石垣の上に、風で傾いた背の高い茂みが盛り上がる）
+      const big = off < 12 && r3() < 0.55
+      shrubs[Math.floor(r3() * 4)].push({ x, y: heightAt(x, z) - 0.3, z, s: big ? 1.5 + r3() * 1.0 : 0.7 + r3() * 0.8, rot: (r3() - 0.5) * 0.4, col: tint(r3, [0.95, 1.1, 0.6], 0.3) })
     }
     // カメラの左うしろの木：手前の道に木の影を落とす（参照の手前の影）
     const cam = cutPose('lighthouse').pos
@@ -318,6 +325,33 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const x = cam.x + dx
       const z = cam.z + dz
       bigTrees[Math.floor(r5() * 2)].push({ x, y: heightAt(x, z) - 0.2, z, s: s * 0.75, rot: r5() * 6.28, col: tint(r5, [0.6, 0.72, 0.5]) })
+    }
+  }
+  // 画面の外（太陽の側、カメラのうしろ）の木：手前の地面に木の影の帯を落とす（参照は手前の 3〜4 割が影）。
+  // 影を落としたい所 [前へ d m, 右へ l m] から、太陽の方へ（木の頭の高さ / tan 高度）ずらした所に木を置く
+  const casters: Partial<Record<IslandCut, [number, number][]>> = {
+    lighthouse: [[7, 4]],
+    park: [
+      [2, -9],
+      [4, 3],
+      [5, 15],
+      [3, -18],
+    ],
+  }
+  const cs = casters[cut]
+  if (cs) {
+    const cp = cutPose(cut)
+    const fwd = cp.look.clone().sub(cp.pos).setY(0).normalize()
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    const sunH = new THREE.Vector3(SUN_DIR.x, 0, SUN_DIR.z).normalize()
+    const back = 8 / Math.tan(Math.asin(SUN_DIR.y))
+    const r6 = seeded(66)
+    for (const [d, l] of cs) {
+      // 木がカメラの前に来ないように（前へ 1 m より先になる所は置かない）
+      if (fwd.dot(sunH) * back + d > -1) continue
+      const x = cp.pos.x + fwd.x * d + right.x * l + sunH.x * back
+      const z = cp.pos.z + fwd.z * d + right.z * l + sunH.z * back
+      bigTrees[Math.floor(r6() * 2)].push({ x, y: heightAt(x, z) - 0.2, z, s: 0.75 + r6() * 0.15, rot: r6() * 6.28, col: tint(r6, [0.6, 0.72, 0.5]) })
     }
   }
   // 町と公園の木（配置は islandTown の TOWN_TREES）

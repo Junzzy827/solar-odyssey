@@ -201,6 +201,8 @@ function rawHeight(x: number, z: number) {
   // 西の山並み（公園の左奥の丘）
   const mt = segDist(x, z, -1350, -900, -1100, 2600)
   h += 300 * Math.exp(-((mt.d / 620) ** 2)) * (0.75 + 0.35 * fbm(x / 500, z / 500, 3)) * smooth(0, 400, s)
+  // 公園から左奥（北西）に見える、かすんだ青い山
+  h += 230 * Math.exp(-((Math.hypot((x + 420) * 0.8, z + 560) / 480) ** 2)) * (0.8 + 0.3 * fbm(x / 400, z / 400, 3)) * smooth(0, 300, s)
   // 公園の西の森の尾根
   const rg = segDist(x, z, -800, 900, 300, 600)
   h += 40 * Math.exp(-((rg.d / 320) ** 2)) * smooth(0, 200, s)

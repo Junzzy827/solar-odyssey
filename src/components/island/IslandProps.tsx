@@ -427,6 +427,18 @@ function LatticeTower({ position }: { position: [number, number, number] }) {
   )
 }
 
+/** かすみを弱める（遠くの主役：発射場の塔や建物が、かすみに消えないように） */
+function lightFog<M extends THREE.Material>(m: M, k: number): M {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#if defined( USE_FOG ) && defined( FOG_EXP2 )
+  float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor * ${k.toFixed(2)} );
+#endif`)
+  }
+  m.customProgramCacheKey = () => `isl-lightfog-${k}`
+  return m
+}
+
 // ---- 発射場（湾の向こうの低い岬） ----
 function LaunchSite() {
   const parts = useMemo(() => {
@@ -437,10 +449,10 @@ function LaunchSite() {
   }, [])
   const mats = useMemo(
     () => ({
-      tower: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
-      white: new THREE.MeshStandardMaterial({ color: '#eceeee', roughness: 0.55 }),
+      tower: lightFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 0.55),
+      white: lightFog(new THREE.MeshStandardMaterial({ color: '#eceeee', roughness: 0.55 }), 0.55),
       orange: new THREE.MeshStandardMaterial({ color: '#c9864a', roughness: 0.6 }),
-      gray: new THREE.MeshStandardMaterial({ color: '#9aa0a4', roughness: 0.8 }),
+      gray: lightFog(new THREE.MeshStandardMaterial({ color: '#9aa0a4', roughness: 0.8 }), 0.55),
       pad: new THREE.MeshStandardMaterial({ color: '#8d8f8a', roughness: 0.95 }),
     }),
     [],
