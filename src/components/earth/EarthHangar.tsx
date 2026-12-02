@@ -92,20 +92,48 @@ const floorTex = () =>
     g.fillRect(0, 0, 512, 512)
     let s = 11
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '40,40,40'},${0.02 + rnd() * 0.035})`
-      const r = 6 + rnd() * 40
+    // むらはうすく大きく（強いと 6 m ごとのくり返しが目立つ）
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '40,40,40'},${0.01 + rnd() * 0.018})`
+      const r = 30 + rnd() * 90
       g.beginPath()
       g.arc(rnd() * 512, rnd() * 512, r, 0, 7)
       g.fill()
     }
-    for (let i = 0; i < 2500; i++) {
-      g.fillStyle = `rgba(30,30,30,${0.05 + rnd() * 0.12})`
-      g.fillRect(rnd() * 512, rnd() * 512, 1.4, 1.4)
+    // みがいて出た細かい骨材（白と黒の粒）
+    for (let i = 0; i < 4000; i++) {
+      g.fillStyle = rnd() < 0.6 ? `rgba(30,30,30,${0.06 + rnd() * 0.12})` : `rgba(235,232,225,${0.08 + rnd() * 0.14})`
+      g.fillRect(rnd() * 512, rnd() * 512, 1.2, 1.2)
     }
     g.fillStyle = 'rgba(40,40,40,0.55)'
     g.fillRect(0, 0, 512, 3)
     g.fillRect(0, 0, 3, 512)
+  })
+
+/** 中の横の壁：たての断熱パネル（1 枚 = 幅 1 m、高さ 8 m）。下 1.2 m は傷よけの濃い腰板と、アルミの見切り */
+const innerWallTex = () =>
+  canvasTex(64, 512, (g) => {
+    g.fillStyle = '#353a42'
+    g.fillRect(0, 0, 64, 512)
+    // パネルの中の、ゆるい明るさの差（上ほど少し明るい）
+    const grd = g.createLinearGradient(0, 0, 0, 512)
+    grd.addColorStop(0, 'rgba(255,255,255,0.05)')
+    grd.addColorStop(1, 'rgba(0,0,0,0.04)')
+    g.fillStyle = grd
+    g.fillRect(0, 0, 64, 512)
+    // 継ぎ目（影と光）
+    g.fillStyle = '#22262c'
+    g.fillRect(0, 0, 2, 512)
+    g.fillStyle = 'rgba(255,255,255,0.08)'
+    g.fillRect(2, 0, 1, 512)
+    // 横の継ぎ目（4 m）
+    g.fillStyle = 'rgba(20,22,26,0.6)'
+    g.fillRect(0, 255, 64, 1)
+    // 腰板と見切り
+    g.fillStyle = '#23272d'
+    g.fillRect(0, 512 - 77, 64, 77)
+    g.fillStyle = '#9aa0a6'
+    g.fillRect(0, 512 - 79, 64, 2)
   })
 
 /** 天井の裏（デッキプレートの細かいすじ。1 枚 = 幅 1.2 m） */
@@ -244,6 +272,8 @@ export function Hangar() {
     const fl = floorTex()
     fl.repeat.set((MUSEUM_IN.x1 - MUSEUM_IN.x0) / 6, (MUSEUM_IN.z1 - MUSEUM_IN.z0) / 6)
     const deck = deckTex()
+    const side = innerWallTex()
+    side.repeat.set(L - m.wall * 2, 1)
     return {
       roof: new THREE.MeshStandardMaterial({ map: seam, color: '#dfe3e7', metalness: 0.55, roughness: 0.42 }),
       wall: new THREE.MeshStandardMaterial({ map: corr, color: '#d7dbe0', metalness: 0.45, roughness: 0.5 }),
@@ -251,6 +281,7 @@ export function Hangar() {
       floor: new THREE.MeshStandardMaterial({ map: fl, color: '#8e8e8a', roughness: 0.3, metalness: 0, envMapIntensity: 0.5 }),
       ceiling: new THREE.MeshStandardMaterial({ map: deck, color: '#9aa2ad', roughness: 0.8, side: THREE.BackSide, envMapIntensity: INDOOR_ENV }),
       inWall: new THREE.MeshStandardMaterial({ color: '#2d3138', roughness: 0.85, envMapIntensity: INDOOR_ENV }),
+      sideWall: new THREE.MeshStandardMaterial({ map: side, roughness: 0.7, metalness: 0.15, envMapIntensity: INDOOR_ENV }),
       steel: new THREE.MeshStandardMaterial({ color: '#e4e7ea', roughness: 0.45, metalness: 0.25, envMapIntensity: 0.5 }),
       dark: new THREE.MeshStandardMaterial({ color: '#2a2e33', roughness: 0.55, metalness: 0.4 }),
       glass: new THREE.MeshStandardMaterial({ color: '#4c6272', metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.42, depthWrite: false }),
@@ -353,7 +384,7 @@ export function Hangar() {
       </mesh>
       <mesh geometry={geos.roofIn} material={mats.ceiling} />
       {[-1, 1].map((sx) => (
-        <mesh key={sx} position={[sx * (MUSEUM_IN.x1 - 0.01), m.h / 2, (m.z0 + m.z1) / 2]} rotation-y={-sx * Math.PI / 2} material={mats.inWall}>
+        <mesh key={sx} position={[sx * (MUSEUM_IN.x1 - 0.01), m.h / 2, (m.z0 + m.z1) / 2]} rotation-y={-sx * Math.PI / 2} material={mats.sideWall}>
           <planeGeometry args={[L - m.wall * 2, m.h]} />
         </mesh>
       ))}
@@ -369,6 +400,7 @@ export function Hangar() {
       <pointLight position={[8, 19, -92]} intensity={240} distance={60} decay={1.3} color="#fff8f0" />
       <Skywalk steel={mats.steel} glass={mats.glass} dark={mats.dark} />
       <Timeline />
+      <Banners />
     </group>
   )
 }
@@ -646,6 +678,49 @@ export function HungExhibits() {
             <HungModel h={h} />
           </Suspense>
         ))}
+    </group>
+  )
+}
+
+/** 東の壁の、時代の幕（布。上の竿から下がり、下に重りの竿）。展示のそばに：アポロ・シャトル・宇宙ステーション */
+const BANNER_Z = [-32, -56, -80]
+function Banners() {
+  const texs = useMemo(
+    () =>
+      ui().earthTown.world.eraBanners.map(([title, years, line]) =>
+        signTexture(
+          [
+            { text: title, size: 96, track: 0.06, gap: 0.6 },
+            { text: years, size: 52, color: '#c9a45a', track: 0.16, gap: 0.9 },
+            { text: line, size: 36, color: '#cfc8b8', track: 0.01 },
+          ],
+          640,
+          1280,
+          '#1b2640',
+          '#efe7d6',
+          { serif: true, ruleAfter: 0, ruleColor: '#c9a45a', grain: 0.6 },
+        ),
+      ),
+    [],
+  )
+  useEffect(() => () => texs.forEach((t) => t.dispose()), [texs])
+  const x = MUSEUM_IN.x1 - 0.35
+  return (
+    <group>
+      {BANNER_Z.map((z, i) => (
+        <group key={z} position={[x, 0, z]} rotation-y={-Math.PI / 2}>
+          <mesh position={[0, 4.9, 0]}>
+            <planeGeometry args={[2.6, 5.2]} />
+            <meshStandardMaterial map={texs[i]} roughness={0.95} envMapIntensity={INDOOR_ENV} side={THREE.DoubleSide} />
+          </mesh>
+          {[7.52, 2.28].map((y) => (
+            <mesh key={y} position={[0, y, 0.02]} rotation-z={Math.PI / 2}>
+              <cylinderGeometry args={[0.03, 0.03, 2.8, 8]} />
+              <meshStandardMaterial color="#9aa0a6" metalness={0.7} roughness={0.35} envMapIntensity={INDOOR_ENV} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   )
 }

@@ -6,6 +6,7 @@ import { EXHIBITS, earthGoal, earthNow, useEarthTown, type ExhibitId } from '../
 import { ui } from '../../i18n'
 import { CASE, DIORAMA, ISS_LINE, ORBITER, ROCKETS, archY, caseSpot, goalAt, groundAt } from './townLayout'
 import { INDOOR_ENV, indoor, museumModels } from './EarthHangar'
+import { lowMemory } from '../../state/quality'
 import { setLegs, useCraft } from '../moonMission/craft'
 import { signTexture } from './earthSigns'
 
@@ -14,6 +15,12 @@ import { signTexture } from './earthSigns'
 
 const base = import.meta.env.BASE_URL
 const ORBITER_URL = `${base}models/shuttle-orbiter.glb`
+/** NASA 3D Resources の写真の絵つきオービター（発射の場面と同じファイル）。外板だけ使う */
+const STACK_URL = `${base}models/shuttle-stack.glb`
+/** 自作の模型の外板（NASA の外板に置きかえる所） */
+const OWN_SKIN = /^(nose|mid_skin|aft_body|wing_|fin|rudder|body_flap|elevon_|oms_pod_|oms_[lr]$|ssme_|sill_)/
+/** NASA のモデルの座標（機首 +y、背中 −x、左 −z）→ 自作の模型の座標（機首 −z、背中 +y、左 −x） */
+const NASA_TO_OWN = new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, -7.21, 0, -1, 0, 31.0, 0, 0, 0, 1)
 
 const ease = (cur: number, to: number, dt: number, k = 4) => cur + (to - cur) * (1 - Math.exp(-k * dt))
 
@@ -53,10 +60,72 @@ const DOOR_OPEN = THREE.MathUtils.degToRad(165)
 const ORBITER_TILT = THREE.MathUtils.degToRad(43.21)
 /** いちばん低い所（翼の先）の床からの高さ（本物：2.3 m） */
 const ORBITER_LOW = 2.4
+/**
+ * 腹の黒い耐熱タイル（HRSI、1 枚 約 15 cm 角）。NASA の絵は腹が一色の黒なので、形の座標から目地と 1 枚ずつの色むら・
+ * 大きなすすけを描く。本物の腹は真っ黒ではなく、すすけた炭の色で、タイルごとに少しずつ色がちがう
+ */
+function bellyTiles(m: THREE.MeshStandardMaterial) {
+  m.map = null
+  m.color.set('#ffffff')
+  m.roughness = 0.85
+  m.metalness = 0
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTile;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTile = position;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTile;\nfloat tHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // NASA の座標：y が機首の向き、z が翼の向き。腹は +x を向く
+        vec2 tp = vTile.yz / 0.152;
+        vec2 cell = floor(tp);
+        vec2 f = fract(tp);
+        float h = tHash(cell);
+        // 遠くでタイルが画面の 1 点より小さくなると模様がちらつくので、目地と色むらを消していく
+        float tAa = clamp(1.6 - length(fwidth(tp)) * 3.0, 0.0, 1.0);
+        float grout = (1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)))) * tAa;
+        h = mix(0.5, h, tAa);
+        // 大きなすすけ（大気圏に入るときの熱の流れにそって、前から後ろへのびる）
+        float soot = 0.5 + 0.5 * sin(vTile.y * 0.35 + sin(vTile.z * 0.8) * 1.6) * sin(vTile.z * 0.55 + 0.7);
+        vec3 tile = vec3(0.085, 0.085, 0.09) * (0.72 + 0.6 * h) * (0.8 + 0.4 * soot);
+        // ところどころ、取りかえた新しいタイル（少し明るい）
+        tile = mix(tile, vec3(0.16, 0.16, 0.165), step(0.985, h));
+        diffuseColor.rgb = mix(tile, vec3(0.2, 0.2, 0.2), grout * 0.55);`,
+      )
+  }
+  m.customProgramCacheKey = () => 'belly-tiles'
+  m.needsUpdate = true
+}
+
 function OrbiterModel() {
   const g = useGLTF(ORBITER_URL)
+  const nasa = useGLTF(STACK_URL)
   const { obj, arm } = useMemo(() => {
     const o = indoor(g.scene.clone(true))
+    // 外板は NASA の写真の絵つきのもの。荷物室の中・扉・アームは自作のまま（扉を開けて見せるため）
+    const hide: THREE.Object3D[] = []
+    o.traverse((c) => {
+      if (OWN_SKIN.test(c.name) && !OWN_SKIN.test(c.parent?.name ?? '')) hide.push(c)
+    })
+    hide.forEach((c) => c.removeFromParent())
+    const skin = new THREE.Group()
+    skin.matrixAutoUpdate = false
+    skin.matrix.copy(NASA_TO_OWN)
+    for (const name of ['Orbiter', 'SSME_1', 'SSME_2', 'SSME_3', 'OMS_L', 'OMS_R']) {
+      const n = nasa.scene.getObjectByName(name)
+      if (n) skin.add(n.clone(true))
+    }
+    o.add(indoor(skin))
+    skin.traverse((c) => {
+      const m = c as THREE.Mesh
+      if (!m.isMesh) return
+      const mats = Array.isArray(m.material) ? m.material : [m.material]
+      mats.forEach((mm) => {
+        if (/^belly/.test(mm.name)) bellyTiles(mm as THREE.MeshStandardMaterial)
+      })
+    })
     o.traverse((c) => {
       // 素材が 2 つある扉は「組＋中の形」になる。組だけを回す（components/shuttle/ShuttleWorld.tsx と同じ）
       if (c.name.startsWith('door_') && !c.parent?.name.startsWith('door_')) c.rotation.z = (c.name.includes('port') ? 1 : -1) * DOOR_OPEN
@@ -123,6 +192,8 @@ export function OrbiterExhibit() {
           <meshStandardMaterial color="#3a3e44" metalness={0.5} roughness={0.45} envMapIntensity={INDOOR_ENV} />
         </mesh>
       ))}
+      {/* 下からのあかり（床に置いた投光器）：黒い腹のタイルが見えるように */}
+      <pointLight position={[ORBITER.x + 2, 1.0, ORBITER.z]} intensity={70} distance={18} decay={1.5} color="#ffe9cc" />
       {/* ガラスのさく（低い） */}
       <GlassRail x0={r.x0} x1={r.x1} z0={r.z0} z1={r.z1} />
       <ExhibitPlate id="shuttle" x={ORBITER.x + 3.4} z={r.z1 + 0.8} yaw={0} />
@@ -199,6 +270,32 @@ function moonGroundTexture() {
   return t
 }
 
+const LRV_URL = `${base}models/lrv.glb`
+
+/** 月面車 LRV（アポロ 17 号も使った。全長 3.1 m）。月着陸船のそば、見る人のほうへ向けて */
+function MuseumLrv() {
+  const { scene } = useGLTF(LRV_URL)
+  const obj = useMemo(() => indoor(scene.clone(true), 0.4), [scene])
+  return <primitive object={obj} position={[-1.2, DIORAMA.h, -3.9]} rotation-y={1.15} />
+}
+
+/** でこぼこの岩（正二十面体の頂点を、まとまった向きにずらす。サイコロに見えないように） */
+function rockGeometry(seed: number) {
+  const g = new THREE.IcosahedronGeometry(1, 1)
+  const p = g.attributes.position
+  const v = new THREE.Vector3()
+  const a = Math.sin(seed * 12.9898) * 43758.5453
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    const n = Math.sin(v.x * 2.1 + a) * Math.sin(v.y * 2.7 + a * 0.7) * Math.sin(v.z * 1.9 + a * 1.3)
+    v.multiplyScalar(0.82 + n * 0.3)
+    v.y *= 0.62
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
 function ApolloModels() {
   const craft = useCraft()
   const ascent = useMemo(() => craft.lm.getObjectByName('LMAscent') ?? null, [craft])
@@ -228,6 +325,7 @@ function ApolloModels() {
 export function ApolloExhibit() {
   const heroShown = useEarthTown(museumModels)
   const ground = useMemo(() => moonGroundTexture(), [])
+  const rockGeos = useMemo(() => [1, 2, 3, 4, 5].map(rockGeometry), [])
   useEffect(() => () => ground.dispose(), [ground])
   const rocks = useMemo(() => {
     const out: [number, number, number, number][] = []
@@ -236,7 +334,13 @@ export function ApolloExhibit() {
     for (let i = 0; i < 18; i++) {
       const a = rnd() * Math.PI * 2
       const r = 2.5 + rnd() * (DIORAMA.r - 3)
-      out.push([Math.cos(a) * r, Math.sin(a) * r, 0.08 + rnd() * 0.3, rnd() * 3])
+      const x = Math.cos(a) * r
+      const z = Math.sin(a) * r
+      const size = 0.08 + rnd() * 0.3
+      const ang = rnd() * 3
+      // 月面車の下には置かない
+      if (Math.hypot(x + 1.2, z + 3.9) < 2.4) continue
+      out.push([x, z, size, ang])
     }
     return out
   }, [])
@@ -252,9 +356,8 @@ export function ApolloExhibit() {
         <meshStandardMaterial map={ground} color="#d6d2ca" roughness={1} envMapIntensity={0.25} />
       </mesh>
       {rocks.map(([x, z, r, a], i) => (
-        <mesh key={i} position={[x, DIORAMA.h + r * 0.4, z]} rotation={[a, a * 2, 0]}>
-          <dodecahedronGeometry args={[r, 0]} />
-          <meshStandardMaterial color="#7a7670" roughness={1} envMapIntensity={0.25} flatShading />
+        <mesh key={i} geometry={rockGeos[i % rockGeos.length]} position={[x, DIORAMA.h + r * 0.25, z]} rotation-y={a} scale={r}>
+          <meshStandardMaterial color="#77736c" roughness={1} envMapIntensity={0.25} />
         </mesh>
       ))}
       {/* ジオラマの上のスポットライトの光（月の昼の、強い一方からの光） */}
@@ -262,6 +365,7 @@ export function ApolloExhibit() {
       {heroShown && (
         <Suspense fallback={null}>
           <ApolloModels />
+          {!lowMemory() && <MuseumLrv />}
         </Suspense>
       )}
       <ExhibitPlate id="apollo17" x={-DIORAMA.r - 0.9} z={2.6} yaw={-Math.PI / 2} />
@@ -275,37 +379,76 @@ type Mod = { name: string; len: number; d: number; tint: string; glow?: number }
 /** 太陽電池の翼を立てる角度（水平から） */
 const ARRAY_UP = THREE.MathUtils.degToRad(63)
 const MODS: Mod[] = [
-  { name: 'zvezda', len: 13.1, d: 4.15, tint: '#d3d7de', glow: 2 },
-  { name: 'zarya', len: 12.6, d: 4.1, tint: '#d3d7de', glow: 4 },
-  { name: 'unity', len: 5.5, d: 4.57, tint: '#d3d7de' },
-  { name: 'destiny', len: 8.5, d: 4.27, tint: '#d3d7de', glow: 1 },
-  { name: 'harmony', len: 7.2, d: 4.4, tint: '#d3d7de', glow: 3 },
+  { name: 'zvezda', len: 13.1, d: 4.15, tint: '#eceae6', glow: 2 },
+  { name: 'zarya', len: 12.6, d: 4.1, tint: '#eceae6', glow: 4 },
+  { name: 'unity', len: 5.5, d: 4.57, tint: '#eceae6' },
+  { name: 'destiny', len: 8.5, d: 4.27, tint: '#eceae6', glow: 1 },
+  { name: 'harmony', len: 7.2, d: 4.4, tint: '#eceae6', glow: 3 },
 ]
+/**
+ * モジュールの外側（1 枚 = まわり 4 m × 長さ 4 m）：宇宙ごみよけの板（バンパー）が、大きさの少しちがう四角で並ぶ。
+ * 板は白い布張りで、ふちが少し沈み、1 枚ずつ色がちがう（新しい白〜日に焼けたクリーム色）。
+ * 長さの向きに黄色い手すり（船外活動でつかまる）が、短い足で板から浮いて通る
+ */
 function panelTexture() {
+  const S = 512
   const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 256
+  c.width = S
+  c.height = S
   const g = c.getContext('2d')!
-  g.fillStyle = '#cfd0cf'
-  g.fillRect(0, 0, 512, 256)
+  g.fillStyle = '#b9bab8'
+  g.fillRect(0, 0, S, S)
   let seed = 3
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  // 板（たて 4 × よこ 8）。少しずつ色がちがう
-  for (let j = 0; j < 4; j++)
-    for (let i = 0; i < 8; i++) {
-      const v = 226 + rnd() * 12
-      g.fillStyle = `rgb(${v},${v},${v})`
-      g.fillRect(i * 64 + 2, j * 64 + 2, 60, 60)
-      // 板の中のボルト
-      g.fillStyle = 'rgba(120,120,120,0.3)'
+  // 長さの向きに 5 段。段ごとに、まわりの向きの分け方を変える
+  const rows = [0, 0.22, 0.41, 0.6, 0.8, 1].map((v) => v * S)
+  for (let r = 0; r < 5; r++) {
+    const y0 = rows[r]
+    const y1 = rows[r + 1]
+    const n = 3 + Math.floor(rnd() * 3)
+    let x = 0
+    for (let k = 0; k < n; k++) {
+      const w = k === n - 1 ? S - x : (S / n) * (0.8 + rnd() * 0.4)
+      const warm = rnd()
+      const v = 222 + rnd() * 18
+      const base = `rgb(${v},${v - warm * 6},${v - warm * 16})`
+      // 布張りのふくらみ：まん中が明るく、ふちが沈む
+      const grd = g.createRadialGradient(x + w / 2, (y0 + y1) / 2, 4, x + w / 2, (y0 + y1) / 2, Math.max(w, y1 - y0) * 0.7)
+      grd.addColorStop(0, base)
+      grd.addColorStop(1, `rgb(${v - 12},${v - 13 - warm * 6},${v - 15 - warm * 16})`)
+      g.fillStyle = grd
+      g.fillRect(x + 1.5, y0 + 1.5, w - 3, y1 - y0 - 3)
+      // 縫い目（布の継ぎ）とボルト
+      g.fillStyle = 'rgba(90,90,90,0.18)'
+      g.fillRect(x + 2, (y0 + y1) / 2, w - 4, 1)
+      g.fillStyle = 'rgba(70,70,70,0.45)'
       for (const [bx, by] of [
-        [6, 6],
-        [56, 6],
-        [6, 56],
-        [56, 56],
+        [x + 7, y0 + 7],
+        [x + w - 9, y0 + 7],
+        [x + 7, y1 - 9],
+        [x + w - 9, y1 - 9],
       ])
-        g.fillRect(i * 64 + bx, j * 64 + by, 2, 2)
+        g.fillRect(bx, by, 2.5, 2.5)
+      // ところどころ、小さな汚れ・こすれ
+      if (rnd() < 0.35) {
+        g.fillStyle = `rgba(120,110,90,${0.05 + rnd() * 0.08})`
+        g.beginPath()
+        g.ellipse(x + rnd() * w, y0 + rnd() * (y1 - y0), 6 + rnd() * 18, 3 + rnd() * 8, rnd() * 3, 0, 7)
+        g.fill()
+      }
+      x += w
     }
+  }
+  // 黄色い手すり（長さの向き）。影・足
+  const hx = S * 0.31
+  g.fillStyle = 'rgba(30,30,30,0.28)'
+  g.fillRect(hx + 4, 0, 6, S)
+  g.fillStyle = '#d6a43e'
+  g.fillRect(hx, 0, 6, S)
+  g.fillStyle = '#f0c766'
+  g.fillRect(hx + 1, 0, 2, S)
+  g.fillStyle = '#9c7428'
+  for (let y = 24; y < S; y += 128) g.fillRect(hx - 3, y, 12, 8)
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.colorSpace = THREE.SRGBColorSpace
