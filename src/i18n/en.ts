@@ -54,6 +54,7 @@ import { suitWalkEn } from './suitWalk.en'
 import { waterCupEn } from './waterCup.en'
 import { shuttleEn } from './shuttle.en'
 import { earthTownEn } from './earthTown.en'
+import { islandEn } from './island.en'
 import { sunriseEn } from './sunrise.en'
 import { crewRoverEn } from './crewRover.en'
 import { apolloEvaEn } from './apolloEva.en'
@@ -229,6 +230,7 @@ export const en: Translation<typeof ja> = {
   waterCup: waterCupEn,
   shuttle: shuttleEn,
   earthTown: earthTownEn,
+  island: islandEn,
   sunrise: sunriseEn,
   crewRover: crewRoverEn,
   apolloEva: apolloEvaEn,

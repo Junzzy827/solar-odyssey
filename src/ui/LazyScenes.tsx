@@ -11,6 +11,7 @@ import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
 import { useShuttle } from '../state/shuttle'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
 import { EARTH_SAMPLE, awardStamp, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
+import { ISLAND_SAMPLE, closeIsland, openIsland, useIsland } from '../state/island'
 import { ui } from '../i18n'
 import { useLang } from '../i18n/lang'
 
@@ -27,6 +28,8 @@ const loadIss = () => import('../components/iss/IssView')
 const loadShuttle = () => import('../components/shuttle/ShuttleView')
 // 地球の町も試しの URL（?earth=sample）のときだけ
 const loadEarth = () => import('../components/earth/EarthTownView')
+// 島の町（見た目の試作）も試しの URL（?island=sample）のときだけ
+const loadIsland = () => import('../components/island/IslandView')
 
 const SurfaceView = lazy(() => loadSurface().then((m) => ({ default: m.SurfaceView })))
 const EvaView = lazy(() => loadEva().then((m) => ({ default: m.EvaView })))
@@ -35,6 +38,7 @@ const MoonMissionView = lazy(() => loadMoonMission().then((m) => ({ default: m.M
 const IssView = lazy(() => loadIss().then((m) => ({ default: m.IssView })))
 const ShuttleView = lazy(() => loadShuttle().then((m) => ({ default: m.ShuttleView })))
 const EarthTownView = lazy(() => loadEarth().then((m) => ({ default: m.EarthTownView })))
+const IslandView = lazy(() => loadIsland().then((m) => ({ default: m.IslandView })))
 
 /** 起動してからこの秒数たったら、場面のプログラムを先読みする（起動の読み込みと重ならないように） */
 const PREFETCH_AFTER = 12
@@ -81,6 +85,30 @@ function useEarthSample() {
   useEffect(() => {
     if (EARTH_SAMPLE && lang !== null) openEarthTown()
   }, [lang])
+}
+
+/** ?island=sample：言葉を選んだら、島の町に入る */
+function useIslandSample() {
+  const lang = useStore((s) => s.settings.lang)
+  useEffect(() => {
+    if (ISLAND_SAMPLE && lang !== null) openIsland()
+  }, [lang])
+}
+
+/** 試しの URL のときだけ出す、島の町へ入るボタン */
+function IslandEntry() {
+  useLang()
+  const open = useIsland((s) => s.open)
+  if (!ISLAND_SAMPLE || open) return null
+  return (
+    <button
+      style={{ position: 'fixed', left: 12, bottom: 240, zIndex: 40, padding: '8px 14px', borderRadius: 16, border: '1px solid rgba(160,210,255,0.6)', background: 'rgba(14,24,34,0.85)', color: '#e6f2ff', cursor: 'pointer' }}
+      title={ui().island.enterTip}
+      onClick={() => openIsland()}
+    >
+      {ui().island.enter}
+    </button>
+  )
 }
 
 /** アポロ17号：地球を回る軌道に乗ったあと（ここまで来たら、手帳のスタンプがもらえる） */
@@ -148,8 +176,10 @@ export function LazyScenes() {
   usePrefetch()
   useIssSample()
   useEarthSample()
+  useIslandSample()
   useEarthReturn()
   const earth = useEarthTown((s) => s.phase !== 'none')
+  const island = useIsland((s) => s.open)
   const landing = useLanding((l) => l.phase !== 'idle') || labEnabled()
   const eva = useEva((e) => e.phase !== 'none')
   const walk = useWalk((w) => w.phase !== 'none')
@@ -184,6 +214,11 @@ export function LazyScenes() {
         <Suspense fallback={null}>{earth && <EarthTownView />}</Suspense>
       </SceneBoundary>
       <EarthEntry />
+      {/* 島の町（見た目の試作。試しの URL ?island=sample のときだけ） */}
+      <SceneBoundary name="island" onBack={closeIsland}>
+        <Suspense fallback={null}>{island && <IslandView />}</Suspense>
+      </SceneBoundary>
+      <IslandEntry />
     </>
   )
 }

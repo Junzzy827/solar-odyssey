@@ -7,3 +7,7 @@ tools/mobs/.rocketbox_stage/
 smoke-shots
 smoke-shots-firefox
 tools/forest/raw
+
+# 島の参照写真（見るだけ。公開リポジトリには入れない。原本は project-files/island/refs）
+refs/**/*.png
+refs/**/*.jpg
