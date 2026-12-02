@@ -3,8 +3,8 @@ import * as THREE from 'three'
 // 島の町の色と、シェーダーで共通に使うノイズ。色の目安は refs/OBSERVATIONS.md の「空と大気」。
 
 const srgb = (hex: string) => new THREE.Color(hex)
-/** 天頂（#539cf8〜#5c9def の間） */
-export const SKY_ZENITH = srgb('#4f97f2')
+/** 天頂（午後の濃い青。地平線へ白っぽくなる差を強く） */
+export const SKY_ZENITH = srgb('#2a74e6')
 /** 地平線（#aad1fc〜#d4e7fb：ほぼ白に近い水色） */
 export const SKY_HORIZON = srgb('#cfe4fa')
 /** 遠くのかすみ（地平線の空と同じ色に溶ける） */
