@@ -85,7 +85,7 @@ function Sun({ center }: { center: [number, number] }) {
   return (
     <>
       <primitive object={target} />
-      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1.5} />
+      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1} />
       <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />
     </>
   )
@@ -108,6 +108,10 @@ function Look() {
 function World() {
   const cut = useIsland((s) => s.cut)
   const center = useMemo(() => cutCenter(cut), [cut])
+  const eye = useMemo((): [number, number] => {
+    const p = cutPose(cut).pos
+    return [p.x, p.z]
+  }, [cut])
   return (
     <>
       <Look />
@@ -115,7 +119,7 @@ function World() {
       <Sun center={center} />
       <IslandSky />
       <IslandSea />
-      <IslandTerrain center={center} />
+      <IslandTerrain center={center} eye={eye} />
       <IslandProps />
       <IslandPlants center={center} cut={cut} />
     </>

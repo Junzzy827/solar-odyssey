@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { islandSurfaces } from './islandTextures'
 import { GLSL_NOISE } from './islandLook'
 import { LIGHTHOUSE, PADS, ROADS, fbm, heightAt, seeded, type Road } from './islandLayout'
 import { IslandBuildings } from './IslandBuildings'
@@ -50,13 +51,16 @@ function roadGeometry(road: Road) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setAttribute('roadUv', new THREE.Float32BufferAttribute(uv, 2))
+  // 焼いた絵（骨材のつぶと凹凸）用の UV：メートル
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
   return g
 }
 
 function roadMaterial(kind: Road['kind'], w: number) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  const sf = kind === 'concrete' ? islandSurfaces().concrete : islandSurfaces().asphalt
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: sf.map, bumpMap: sf.bump, bumpScale: 1.0 })
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 roadUv;\nvarying vec2 vRoad;')
@@ -98,11 +102,10 @@ ${
   c = mix(c, vec3(0.42, 0.43, 0.44), line * 0.4);
   c = mix(c, vec3(0.08, 0.1, 0.05), edge * 0.5 * smoothstep(0.4, 0.7, n3));`
 }
-  // 骨材の粒（2.5 cm）：近くだけ。遠くでは平均の色にもどす（ちらつかないように）
-  float grain = isl_hash(floor(p * 40.0)) * 0.6 + isl_hash(floor(p * 13.0) + 7.0) * 0.4;
-  c *= mix(0.86 + 0.28 * grain, 1.0, smoothstep(0.005, 0.014, max(fwidth(p.x), fwidth(p.y))));
   // 肩：土と砂利と草
   vec3 dirt = mix(vec3(0.13, 0.11, 0.08), vec3(0.06, 0.1, 0.03), smoothstep(0.35, 0.65, n3));
+  // 焼いた絵の色のむら（骨材のつぶ・しみ）をかける。絵の平均はおよそ 0.85
+  c *= mix(diffuseColor.rgb * 1.18, vec3(1.0), shoulder);
   c = mix(c, dirt, shoulder);
   diffuseColor.rgb = c;
 }`,
