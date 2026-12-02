@@ -15,10 +15,10 @@ export const FOG_DENSITY = 0.0003
 /** 太陽の光（午後の少し暖かい白）と、空からの光（青）・地面からの照り返し（緑がかった土色）。
  * three.js の光は拡散面で 1/π になるので、晴れた昼の明るさになるよう π 倍くらいにしてある（日なた：日かげ ≈ 4：1） */
 export const SUN_COLOR = srgb('#fff3e2')
-export const SUN_INTENSITY = 9.6
-export const HEMI_SKY = srgb('#9cc4f5')
+export const SUN_INTENSITY = 11
+export const HEMI_SKY = srgb('#8fb8f8')
 export const HEMI_GROUND = srgb('#6f7458')
-export const HEMI_INTENSITY = 1.9
+export const HEMI_INTENSITY = 1.3
 
 export const GLSL_NOISE = /* glsl */ `
 float isl_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

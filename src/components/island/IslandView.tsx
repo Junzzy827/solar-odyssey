@@ -85,7 +85,7 @@ function Sun({ center }: { center: [number, number] }) {
   return (
     <>
       <primitive object={target} />
-      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1.5} />
+      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1} />
       <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />
     </>
   )
