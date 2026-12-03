@@ -7,7 +7,7 @@ Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy�
 1. `faceproj.py`（bpy）… 顔を正面から見た絵と、その画素ごとの UV（`out/faceproj-*.png`, `faceuv-*.npy`）
 2. `eyefix.py`（python3）… 男の子の目を女の子の白目・黒目のバランスで描き直してテクスチャに書き戻す。
    2 人とも目のまわりの法線マップを平らにし、目をつやのある所にする（`out/color-boy-fixed.png`, `normal-*-fixed.png`, `eyegloss-*.npy`）
-3. `rig_hero.py`（bpy, `WHO=boy|girl`）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
+3. `rig_hero.py`（bpy, `WHO=boy|girl LEG=1.12`：足首〜腰を 1.12 倍にのばす。junji さん「足短い」）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
    （髪・顔の塊は頭だけ、女の子のかばんは腰、男の子の胴と一体のかばんは腰と背骨、左右の手足は混ぜない）
 4. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
 

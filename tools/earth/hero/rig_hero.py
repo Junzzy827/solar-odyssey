@@ -9,6 +9,14 @@ def load():
     bpy.ops.import_scene.fbx(filepath=glob.glob(f'{S}/in/{WHO}/*.fbx')[0])
     o=[x for x in bpy.data.objects if x.type=='MESH'][0]
     o.name='Body'; o.data.name='Body'
+    # 脚を少し長く（LEG 倍）：足首より上・腰より下だけをのばし、全体を高さ 1 にもどす（靴・上半身の形はそのまま）
+    k=float(os.environ.get('LEG','1'))
+    if k!=1:
+        P=np.array([v.co[:] for v in o.data.vertices]); z=P[:,2]
+        za=0.075; zw=float(os.environ.get('WAIST','0.45'))
+        z2=np.where(z<za,z,np.where(z<zw,za+(z-za)*k,z+(zw-za)*(k-1)))
+        P[:,2]=z2; P/=z2.max()
+        o.data.vertices.foreach_set('co',P.ravel()); o.data.update()
     return o
 
 def landmarks(o):
@@ -158,14 +166,22 @@ def weights(o,r,L):
     for k,b in rigid.items():
         m=comp==k; allow[m]=False; allow[m,idx[b]]=True
     print('rigid parts',{k:(b,int((comp==k).sum())) for k,b in rigid.items()})
-    Wt=np.where(allow,1.0/(D**4+1e-9),0)
+    Wt=np.where(allow,1.0/(D**float(os.environ.get('WPOW','8'))+1e-30),0)
     Wt/=Wt.sum(1,keepdims=True)
     # なめらかに：となりの頂点と平均（許された骨の中で）
     deg=np.bincount(E.ravel(),minlength=n).astype(float)+1
-    for it in range(int(os.environ.get('SMOOTH','12'))):
+    for it in range(int(os.environ.get('SMOOTH','4'))):
         acc=Wt.copy()
         np.add.at(acc,E[:,0],Wt[E[:,1]]); np.add.at(acc,E[:,1],Wt[E[:,0]])
         Wt=np.where(allow,acc/deg[:,None],0); Wt/=Wt.sum(1,keepdims=True)
+    # 胴（背骨・肩・首）はなめらかに曲がるよう、胴の骨が主な頂点だけさらに平らに（手足の関節はくっきりのまま）
+    tor=[idx[k] for k in ['hips','spine','chest','upperChest','neck','leftShoulder','rightShoulder']]
+    for it in range(int(os.environ.get('TSMOOTH','12'))):
+        rows=Wt[:,tor].sum(1)>0.6
+        acc=Wt.copy()
+        np.add.at(acc,E[:,0],Wt[E[:,1]]); np.add.at(acc,E[:,1],Wt[E[:,0]])
+        nw=np.where(allow,acc/deg[:,None],0); nw/=nw.sum(1,keepdims=True)
+        Wt[rows]=nw[rows]
     # 4 本まで
     o4=np.argsort(-Wt,1)[:,4:]; np.put_along_axis(Wt,o4,0,1); Wt/=Wt.sum(1,keepdims=True)
     for k in names: o.vertex_groups.new(name=k)
