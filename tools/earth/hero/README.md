@@ -7,9 +7,17 @@ Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy�
 1. `faceproj.py`（bpy）… 顔を正面から見た絵と、その画素ごとの UV（`out/faceproj-*.png`, `faceuv-*.npy`）
 2. `eyefix.py`（python3）… 男の子の目を女の子の白目・黒目のバランスで描き直してテクスチャに書き戻す。
    2 人とも目のまわりの法線マップを平らにし、目をつやのある所にする（`out/color-boy-fixed.png`, `normal-*-fixed.png`, `eyegloss-*.npy`）
-3. `rig_hero.py`（bpy, `WHO=boy|girl LEG=1.12`：足首〜腰を 1.12 倍にのばす。junji さん「足短い」）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
+3. `face_lm.py`（python3, 引数に HERO_WORK）… 目のまぶたの線・口の位置を測って `out/face-lm.json` に（口の値は 2 人分を手で決めて書いてある）
+   顔の口まわりの絵は `TAG=m ZT=… ZB=… faceproj.py` で撮る
+4. `rig_hero.py`（bpy, `WHO=boy|girl LEG=1.12`：足首〜腰を 1.12 倍にのばす。junji さん「足短い」）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
    （髪・顔の塊は頭だけ、女の子のかばんは腰、男の子の胴と一体のかばんは腰と背骨、左右の手足は混ぜない）
-4. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
+   `EXPR=1` で `expr_hero.py` が表情の形（シェイプキー）12 個を作る：EyeBlinkLeft/Right、Mouth_Open、Smile、Sad、Angry、Surprised、Vowel_A/I/U/E/O。
+   顔の皮膚だけ細かく割り、唇の合わせ目で切って口が開くように。合わせ目の頂点色を暗くして口の中に見せる（glb の COLOR_0）。
+   口角は唇の外側 1/3 といっしょにそっと上げ、どれも控えめ。
+5. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
 
 骨の名前は VRM の名前そのまま（hips, spine, …, leftUpperArm …）。アプリは `loadHeroPeople()`（src/components/walk/trialPeople.ts）で読み、
 公園の人と同じ動き（public/walk/motions.json）を焼き直して使う。動きの確認は `view.html`（vite で開く）。
+
+表情：瞬き（EyeBlinkLeft/Right）は公園の人と同じく自動。ほかは `VrmPerson.face({ Smile: 0.6 })` のように 0〜1 で。
+view.html の `?cam=face&only=1` と `window.__face({...})` で確かめられる。

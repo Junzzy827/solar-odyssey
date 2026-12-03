@@ -1,5 +1,6 @@
 # 主人公（Tripo の子ども）に人の骨を付ける。高さ 1 に正規化された A ポーズ、前が -Y、左が +X。
 import bpy, bmesh, glob, os, sys, math, json, numpy as np
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 S=__import__('os').environ.get('HERO_WORK','/tmp/hero-work')
 WHO=os.environ.get('WHO','boy')
@@ -9,6 +10,10 @@ def load():
     bpy.ops.import_scene.fbx(filepath=glob.glob(f'{S}/in/{WHO}/*.fbx')[0])
     o=[x for x in bpy.data.objects if x.type=='MESH'][0]
     o.name='Body'; o.data.name='Body'
+    global CHIN
+    CHIN=None
+    if os.environ.get('EXPR','1')=='1':
+        import expr_hero; expr_hero.S=S; lm=expr_hero.load_lm(WHO); expr_hero.build(o,lm); CHIN=lm['chin']
     # 脚を少し長く（LEG 倍）：足首より上・腰より下だけをのばし、全体を高さ 1 にもどす（靴・上半身の形はそのまま）
     k=float(os.environ.get('LEG','1'))
     if k!=1:
@@ -16,7 +21,24 @@ def load():
         za=0.075; zw=float(os.environ.get('WAIST','0.45'))
         z2=np.where(z<za,z,np.where(z<zw,za+(z-za)*k,z+(zw-za)*(k-1)))
         P[:,2]=z2; P/=z2.max()
-        o.data.vertices.foreach_set('co',P.ravel()); o.data.update()
+        o.data.vertices.foreach_set('co',P.ravel())
+        M=z2.max()
+        if o.data.shape_keys:
+            for kb in o.data.shape_keys.key_blocks:
+                Q=np.empty(len(o.data.vertices)*3); kb.data.foreach_get('co',Q); Q=Q.reshape(-1,3); z=Q[:,2]
+                Q[:,2]=np.where(z<za,z,np.where(z<zw,za+(z-za)*k,z+(zw-za)*(k-1))); Q/=M
+                kb.data.foreach_set('co',Q.ravel())
+        o.data.update()
+        if CHIN is not None: CHIN=(CHIN+(zw-za)*(k-1))/M
+    # 顔は覚えておいたなめらかな法線を使う（それ以外は今の形の法線）
+    if 'n0' in o.data.attributes and CHIN is not None:
+        n=len(o.data.vertices); N=np.empty(n*3); o.data.attributes['n0'].data.foreach_get('vector',N); N=N.reshape(-1,3)
+        N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-12
+        P=np.array([v.co[:] for v in o.data.vertices]); C=np.array([v.normal[:] for v in o.data.vertices])
+        face=(P[:,2]>CHIN-0.03)
+        C[face]=N[face]
+        o.data.normals_split_custom_set_from_vertices([tuple(x) for x in C])
+        o.data.attributes.remove(o.data.attributes['n0'])
     return o
 
 def landmarks(o):
@@ -134,6 +156,9 @@ def weights(o,r,L):
     # 胴より下の手首から先は手だけ（腰に手が付かないように距離で決まる）
     # 首より上（髪・顔）は頭と首だけ
     hi=P[:,2]>neckz+0.02
+    if CHIN is not None:
+        # 顔（あごより上の前側）は頭だけ：表情のために細かく割った所で重みがまだらになり、しわ・しみに見えたため
+        hi|=(P[:,2]>CHIN-0.012)&(P[:,1]<L['head'][1]-0.02)
     allow[hi]=False; allow[hi,idx['head']]=True; allow[hi,idx['neck']]=True
     # 塊（つながった部品）：首より上にある塊はまるごと頭。かばんは腰
     bm=bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
