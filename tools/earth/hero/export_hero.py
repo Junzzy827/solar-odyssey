@@ -23,7 +23,7 @@ o.data.materials.clear(); o.data.materials.append(m)
 # 口の中（歯・舌・袋）は絵を使わない別の材質：色は頂点色、両面
 if 'mpart' in o.data.attributes:
     mm=bpy.data.materials.new(f'hero_{WHO}_mouth'); mm.use_nodes=True; b2=mm.node_tree.nodes['Principled BSDF']
-    b2.inputs['Base Color'].default_value=(1,1,1,1); b2.inputs['Roughness'].default_value=0.45; mm.use_backface_culling=False
+    b2.inputs['Base Color'].default_value=(0.78,0.78,0.78,1); b2.inputs['Roughness'].default_value=0.75; b2.inputs['Specular IOR Level'].default_value=0.15   # 口の中は少し暗く、反射をおさえる; mm.use_backface_culling=False
     o.data.materials.append(mm)
     A=np.zeros(len(o.data.vertices),int); o.data.attributes['mpart'].data.foreach_get('value',A)
     MI=np.zeros(len(o.data.polygons),int); o.data.attributes['mface'].data.foreach_get('value',MI); o.data.polygons.foreach_set('material_index',MI)
