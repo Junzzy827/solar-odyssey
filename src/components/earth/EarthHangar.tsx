@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useMemo } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -6,6 +7,7 @@ import { ui } from '../../i18n'
 import { useEarthTown } from '../../state/earthTown'
 import { ARCH_CY, ARCH_R, CANOPY, CANOPY_POSTS, HUNG, MUSEUM, MUSEUM_IN, SKYWALK, archY, plaqueAt, skywalkH, type Hung } from './townLayout'
 import { SERIF, signTexture } from './earthSigns'
+import { hallDim } from './oldRoomLight'
 
 // 宇宙の博物館（格納庫）：スミソニアンの Udvar-Hazy センターやケネディ宇宙センターのアトランティス館のような、
 // 丸い屋根の大きな格納庫。外は銀色の金属の屋根とたての波板、正面はガラスの壁とひさし。
@@ -395,13 +397,29 @@ export function Hangar() {
       <mesh geometry={geos.purlin} material={mats.steel} />
       {/* 天井の照明（丸い灯具）と、光 */}
       <primitive object={lampMesh} />
-      <pointLight position={[2, 21, -30]} intensity={260} distance={70} decay={1.3} color="#fff8f0" />
-      <pointLight position={[4, 22, -62]} intensity={340} distance={80} decay={1.3} color="#fff8f0" />
-      <pointLight position={[8, 19, -92]} intensity={240} distance={60} decay={1.3} color="#fff8f0" />
+      <HallLights />
       <Skywalk steel={mats.steel} glass={mats.glass} dark={mats.dark} />
       <Timeline />
       <Banners />
     </group>
+  )
+}
+
+/** 天井の光（昔の天文台の部屋に入ると、hallDim で落とす） */
+const HALL_LIGHTS: { p: [number, number, number]; i: number; d: number }[] = [
+  { p: [2, 21, -30], i: 260, d: 70 },
+  { p: [4, 22, -62], i: 340, d: 80 },
+  { p: [8, 19, -92], i: 240, d: 60 },
+]
+function HallLights() {
+  const refs = useRef<(THREE.PointLight | null)[]>([])
+  useFrame(() => HALL_LIGHTS.forEach((l, i) => { const p = refs.current[i]; if (p) p.intensity = l.i * hallDim.k }))
+  return (
+    <>
+      {HALL_LIGHTS.map((l, i) => (
+        <pointLight key={i} ref={(p) => { refs.current[i] = p }} position={l.p} intensity={l.i} distance={l.d} decay={1.3} color="#fff8f0" />
+      ))}
+    </>
   )
 }
 

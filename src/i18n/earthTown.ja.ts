@@ -7,7 +7,10 @@ export const earthTownJa = {
   loading: '地球の町へ…',
   // 舞台：フロリダの海辺の町（架空の町コーラルポイント。近くに発射場がある）
   town: 'コーラルポイント',
-  area: { beach: '海辺', street: '通り', museum: '宇宙の博物館', garden: 'ロケットの庭', observatory: '天文台' },
+  area: { beach: '海辺', street: '通り', museum: '宇宙の博物館', garden: 'ロケットの庭', observatory: '天文台', oldRoom: '宇宙の博物館・昔の天文台', future: '宇宙の博物館・未来のコーナー' },
+  /** 未来のコーナーの模型の前：この船に乗って宇宙へ */
+  flyShip: (name: string) => `🚀 ${name}で宇宙へ`,
+  flyShipTip: 'この船に乗りかえて、町から宇宙へ飛び立ちます',
   saveName: '地球の町',
   back: '宇宙へ',
   backTip: '町を出て、宇宙の自由探索へ',
@@ -163,6 +166,28 @@ export const earthTownJa = {
       hayabusa2: ['HAYABUSA2', '2014 – 2020 · Brought back pieces of asteroid Ryugu'],
       cassini: ['CASSINI', '1997 – 2017 · Thirteen years around Saturn'],
     } as Record<'hubble' | 'voyager' | 'hayabusa2' | 'cassini', [string, string]>,
+    /** 昔の天文台の部屋（英語：町の中の文字） */
+    oldRoom: {
+      sign: 'THE OLD OBSERVATORY',
+      signSub: 'A sky-watcher’s room, around 1600',
+      labelTitle: 'BEFORE THE TELESCOPE',
+      label1: 'Astronomers measured stars by eye with giant brass instruments,',
+      label2: 'like the wall quadrant inside. In 1609 the telescope changed everything.',
+      chartTitle: 'Systema Mundi Tychonicum',
+    },
+    /** 未来のコーナー（英語：町の中の文字） */
+    future: {
+      kicker: 'NEXT',
+      title: 'Your Voyage',
+      sub: 'The ships of tomorrow — and the one you will fly.',
+    },
+    futureShips: {
+      sv01: ['SOLAR VOYAGER', 'Survey vessel · 640 m · Your first ship'],
+      heron: ['WHITE HERON', 'Exploration carrier · 400 m'],
+      sorakaze: ['SORAKAZE', 'Light-sail courier · 150 m · Pushed by sunlight'],
+      meguri: ['MEGURI', 'Ring ship · Spins to make gravity'],
+      amatsu: ['AMATSUKAZE', 'Observation ship · 270 m'],
+    } as Record<'sv01' | 'heron' | 'sorakaze' | 'meguri' | 'amatsu', [string, string]>,
     /** 館内の東の壁に下がる、時代の幕（英語：町の中の文字） */
     eraBanners: [
       ['APOLLO', '1961 – 1972', 'Twelve people walked on the Moon'],

@@ -8,7 +8,9 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   enterTip: 'Walk a town on Earth today and visit the Museum of Space',
   loading: 'To the Earth town…',
   town: 'Coral Point',
-  area: { beach: 'Beach', street: 'Street', museum: 'Museum of Space', garden: 'Rocket Garden', observatory: 'Observatory' },
+  area: { beach: 'Beach', street: 'Street', museum: 'Museum of Space', garden: 'Rocket Garden', observatory: 'Observatory', oldRoom: 'Museum · The Old Observatory', future: 'Museum · Your Voyage' },
+  flyShip: (name: string) => `🚀 Fly the ${name}`,
+  flyShipTip: 'Switch to this ship and take off from town into space',
   saveName: 'Earth town',
   back: 'To space',
   backTip: 'Leave the town for free flight',
@@ -154,6 +156,28 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       hayabusa2: ['HAYABUSA2', '2014 – 2020 · Brought back pieces of asteroid Ryugu'],
       cassini: ['CASSINI', '1997 – 2017 · Thirteen years around Saturn'],
     } as Record<'hubble' | 'voyager' | 'hayabusa2' | 'cassini', [string, string]>,
+    /** 昔の天文台の部屋（英語：町の中の文字） */
+    oldRoom: {
+      sign: 'THE OLD OBSERVATORY',
+      signSub: 'A sky-watcher’s room, around 1600',
+      labelTitle: 'BEFORE THE TELESCOPE',
+      label1: 'Astronomers measured stars by eye with giant brass instruments,',
+      label2: 'like the wall quadrant inside. In 1609 the telescope changed everything.',
+      chartTitle: 'Systema Mundi Tychonicum',
+    },
+    /** 未来のコーナー（英語：町の中の文字） */
+    future: {
+      kicker: 'NEXT',
+      title: 'Your Voyage',
+      sub: 'The ships of tomorrow — and the one you will fly.',
+    },
+    futureShips: {
+      sv01: ['SOLAR VOYAGER', 'Survey vessel · 640 m · Your first ship'],
+      heron: ['WHITE HERON', 'Exploration carrier · 400 m'],
+      sorakaze: ['SORAKAZE', 'Light-sail courier · 150 m · Pushed by sunlight'],
+      meguri: ['MEGURI', 'Ring ship · Spins to make gravity'],
+      amatsu: ['AMATSUKAZE', 'Observation ship · 270 m'],
+    } as Record<'sv01' | 'heron' | 'sorakaze' | 'meguri' | 'amatsu', [string, string]>,
     /** 館内の東の壁に下がる、時代の幕（英語：町の中の文字） */
     eraBanners: [
       ['APOLLO', '1961 – 1972', 'Twelve people walked on the Moon'],
