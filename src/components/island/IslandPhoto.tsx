@@ -4,6 +4,7 @@ import { Environment, useTexture } from '@react-three/drei'
 import { EffectComposer, N8AO, ToneMapping, BrightnessContrast, HueSaturation, SMAA } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
+import { GLSL_NOISE } from './islandLook'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 // 島の「写真の質感」試作（?island=sample&look=photo）。作り方を変える試し：
@@ -39,6 +40,7 @@ const frag = /* glsl */ `
 uniform sampler2D map;
 uniform float yaw;
 varying vec3 vDir;
+${GLSL_NOISE}
 #define PI 3.141592653589793
 void main() {
   vec3 d = normalize(vDir);
@@ -46,8 +48,21 @@ void main() {
   float v = asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5;
   // 写真は上から 54% まで（地平線の少し下）を切り出し、明るさを 1/3 にしてある
   float row = min((1.0 - v) / 0.54, 0.999);
-  vec3 c = texture2D(map, vec2(fract(u), 1.0 - row)).rgb;
-  gl_FragColor = vec4(c * 3.0, 1.0);
+  vec3 c = texture2D(map, vec2(fract(u), 1.0 - row)).rgb * 3.0;
+  // 写真の空は雲がほとんどない：参照のような薄いすじ雲（巻雲）と、地平線寄りの小さな雲を足す
+  if (d.y > 0.01) {
+    vec2 p = d.xz / (d.y + 0.08);
+    vec2 q = mat2(0.94, 0.34, -0.34, 0.94) * p;
+    float ci = isl_fbm(vec2(q.x * 0.55, q.y * 2.6) + 3.0);
+    ci = smoothstep(0.55, 0.88, ci) * smoothstep(0.35, 0.75, isl_fbm(p * 0.35 + 9.0));
+    float fine = isl_noise(vec2(q.x * 3.0, q.y * 14.0));
+    ci *= 0.6 + 0.6 * fine;
+    float cu = isl_fbm(p * 1.7 + 21.0);
+    cu = smoothstep(0.66, 0.82, cu) * smoothstep(0.35, 0.1, d.y) * smoothstep(0.5, 0.7, isl_fbm(p * 0.4 - 4.0));
+    float a = clamp(ci * 0.5 + cu * 0.7, 0.0, 0.8) * smoothstep(0.01, 0.08, d.y);
+    c = mix(c, vec3(0.92, 0.95, 1.0) * 1.05, a);
+  }
+  gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -148,6 +163,13 @@ export function usePhotoGrass() {
         const h = geo.boundingBox!.max.y
         // 高さ 1 にそろえる（置くときの大きさ s = 株の高さ m）
         geo.scale(1 / h, 1 / h, 1 / h)
+        // 葉の向きを上向きに寄せる：裏から見た葉が真っ黒にならず、草むら全体が日なたの明るさになる（本物の葉は光を透かす）
+        const nrm = geo.attributes.normal as THREE.BufferAttribute
+        const v = new THREE.Vector3()
+        for (let i = 0; i < nrm.count; i++) {
+          v.fromBufferAttribute(nrm, i).multiplyScalar(0.35).add(new THREE.Vector3(0, 0.65, 0)).normalize()
+          nrm.setXYZ(i, v.x, v.y, v.z)
+        }
         geos.push(geo)
         if (!mat) {
           const src = m.material as THREE.MeshStandardMaterial
@@ -164,6 +186,16 @@ export function usePhotoGrass() {
     // 写真の株は暗めに写っている：日なたの黄緑（参照の草）に近づける
     m.color.setRGB(1.85, 2.1, 1.05)
     m.vertexColors = false
+    // 法線の絵は使わない（上向きに寄せた法線をそのまま使う）
+    m.normalMap = null
     return { geos, mat: m }
   }, [a, b])
+}
+
+/** 写真の葉の束（Poly Haven island_tree_01 の葉を重ねた絵）。今までの葉の束の絵と同じ使い方 */
+export function photoLeafTexture() {
+  const t = new THREE.TextureLoader().load(PH + 'leaf_spray.png')
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
 }
