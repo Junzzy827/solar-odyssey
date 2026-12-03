@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ui } from '../../i18n'
+import { lowMemory } from '../../state/quality'
 import { radialGlowTexture } from '../radialGlow'
 import { earthWalker } from './EarthActors'
 import { INDOOR_ENV } from './EarthHangar'
@@ -40,14 +41,16 @@ const BASE = import.meta.env.BASE_URL + 'earth/oldobs/'
 // ---- 写真の素材 ------------------------------------------------------------------------------
 
 /** 写真の素材（色・凹凸・粗さ）を、くり返し rx × ry で */
-function usePhoto(name: 'stone' | 'copper' | 'plaster' | 'floor', rx: number, ry: number) {
-  const [map, normalMap, arm] = useTexture([`${BASE}${name}_diff.jpg`, `${BASE}${name}_nor.jpg`, `${BASE}${name}_arm.jpg`])
+function usePhoto(name: 'stone' | 'wall' | 'copper' | 'plaster' | 'floor', rx: number, ry: number) {
+  // 外の壁の石づみは、パソコンでは 2k（近くで見てもぼやけない）
+  const hi = name === 'wall' && !lowMemory() ? '_2k' : ''
+  const [map, normalMap, arm] = useTexture([`${BASE}${name}_diff${hi}.jpg`, `${BASE}${name}_nor${hi}.jpg`, `${BASE}${name}_arm${hi}.jpg`])
   return useMemo(() => {
     const out = [map, normalMap, arm].map((t) => {
       const c = t.clone()
       c.wrapS = c.wrapT = THREE.RepeatWrapping
       c.repeat.set(rx, ry)
-      c.anisotropy = 8
+      c.anisotropy = 16
       c.needsUpdate = true
       return c
     })
@@ -664,6 +667,7 @@ function Tripod({ mat, brass }: { mat: THREE.Material; brass: THREE.Material }) 
 
 function useMats() {
   const stone = usePhoto('stone', 1, 1)
+  const wall = usePhoto('wall', 1, 1)
   const copper = usePhoto('copper', 1, 1)
   const plaster = usePhoto('plaster', 1, 1)
   const floorT = usePhoto('floor', 1, 1)
@@ -678,7 +682,8 @@ function useMats() {
     }
     return {
       // 外：石の壁（2.4 m で 1 枚）、緑青の銅（ドームの帯）
-      stone: new THREE.MeshStandardMaterial({ ...stone, color: '#c2bcb0', envMapIntensity: INDOOR_ENV, normalScale: new THREE.Vector2(1.2, 1.2) }),
+      // 石づみ（medieval_blocks_05）：ひとつひとつの石が見える。暖かい砂色
+      stone: new THREE.MeshStandardMaterial({ ...wall, color: '#dedad2', envMapIntensity: INDOOR_ENV, normalScale: new THREE.Vector2(1.5, 1.5) }),
       stoneDark: new THREE.MeshStandardMaterial({ ...rep(stone, 1, 1), color: '#8c8070', envMapIntensity: INDOOR_ENV }),
       trim: new THREE.MeshStandardMaterial({ ...rep(stone, 0.6, 0.25), color: '#efe4cc', envMapIntensity: INDOOR_ENV }),
       copper: new THREE.MeshStandardMaterial({ ...rep(copper, 6, 2), color: '#9fb2aa', metalness: 0.35, envMapIntensity: 0.45 }),
@@ -713,7 +718,7 @@ function useMats() {
       lantern: new THREE.MeshBasicMaterial({ color: '#ffc27a', toneMapped: false }),
       iron: new THREE.MeshStandardMaterial({ color: '#26231f', roughness: 0.6, metalness: 0.5, envMapIntensity: INDOOR_ENV }),
     }
-  }, [stone, copper, plaster, floorT])
+  }, [stone, wall, copper, plaster, floorT])
 }
 
 export function OldObservatoryRoom() {
@@ -847,23 +852,58 @@ export function OldObservatoryRoom() {
     return new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: false })
   }, [])
   const doorMat = useMemo(() => {
+    // 濃いくるみ色の板：板ごとに色がちがい、木目のすじ・節・鉄のびょうがある
     const c = document.createElement('canvas')
-    c.width = 128
-    c.height = 256
+    c.width = 512
+    c.height = 1024
     const g = c.getContext('2d')!
-    g.fillStyle = '#5a3920'
-    g.fillRect(0, 0, 128, 256)
-    for (let i = 0; i < 5; i++) {
-      g.fillStyle = i % 2 ? '#523319' : '#61401f'
-      g.fillRect(i * 26, 0, 24, 256)
-      g.fillStyle = '#2c1a0c'
-      g.fillRect(i * 26 + 24, 0, 2, 256)
+    let seed = 41
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    const N = 5
+    const pw = 512 / N
+    for (let i = 0; i < N; i++) {
+      const l = 22 + rnd() * 9
+      g.fillStyle = `hsl(${22 + rnd() * 6}, ${42 + rnd() * 10}%, ${l}%)`
+      g.fillRect(i * pw, 0, pw, 1024)
+      // 木目：たてのすじ（少しうねる）
+      for (let k = 0; k < 70; k++) {
+        const x0 = i * pw + rnd() * pw
+        const w = 0.6 + rnd() * 1.6
+        g.strokeStyle = rnd() < 0.6 ? `rgba(20,10,4,${0.12 + rnd() * 0.22})` : `rgba(190,140,90,${0.05 + rnd() * 0.1})`
+        g.lineWidth = w
+        g.beginPath()
+        const amp = rnd() * 5
+        const ph = rnd() * 6
+        for (let y = 0; y <= 1024; y += 32) {
+          const x = Math.min(i * pw + pw - 2, Math.max(i * pw + 2, x0 + Math.sin(y / 170 + ph) * amp))
+          if (y === 0) g.moveTo(x, y)
+          else g.lineTo(x, y)
+        }
+        g.stroke()
+      }
+      // 節
+      if (rnd() < 0.7) {
+        const [kx, ky] = [i * pw + pw * (0.3 + rnd() * 0.4), rnd() * 1024]
+        for (let q = 5; q > 0; q--) {
+          g.strokeStyle = `rgba(18,8,3,${0.14 + q * 0.05})`
+          g.lineWidth = 1.5
+          g.beginPath()
+          g.ellipse(kx, ky, q * 3.2, q * 5.5, 0, 0, Math.PI * 2)
+          g.stroke()
+        }
+      }
+      // 板のすきま（暗い溝と、となりの明るい角）
+      g.fillStyle = '#120a05'
+      g.fillRect(i * pw + pw - 5, 0, 5, 1024)
+      g.fillStyle = 'rgba(210,160,110,0.18)'
+      g.fillRect(i * pw, 0, 3, 1024)
     }
     const t = new THREE.CanvasTexture(c)
     t.colorSpace = THREE.SRGBColorSpace
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(1, 0.4)
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.65, side: THREE.DoubleSide, envMapIntensity: INDOOR_ENV })
+    t.anisotropy = 8
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: INDOOR_ENV * 1.4 })
   }, [])
   useEffect(() => () => (doorLeaf.dispose(), doorMat.map?.dispose(), doorMat.dispose()), [doorLeaf, doorMat])
   const label = useMemo(() => {

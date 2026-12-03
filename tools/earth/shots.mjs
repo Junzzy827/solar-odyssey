@@ -1,4 +1,4 @@
-// 地球の町の確認画像。node tools/earth/shots.mjs <outDir> '<JSON list>' [phone]
+// 地球の町の確認画像。QUALITY=high で画質を固定（自動だと、遅い確認用の機械では粗くなる）。node tools/earth/shots.mjs <outDir> '<JSON list>' [phone]
 // list: [{ name, at?: 'street'|'museum', tp?: [x, z, yaw, pitch, dist], wait?: secs, js?: '...' }]
 import { chromium, devices } from 'playwright'
 import fs from 'fs'
@@ -7,13 +7,13 @@ const list = JSON.parse(listJson)
 fs.mkdirSync(out, { recursive: true })
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const ctx = await b.newContext(phone === 'portrait' ? { ...devices['iPhone 13'] } : phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, isLandscape: true } : { viewport: { width: 1280, height: 720 } })
-await ctx.addInitScript(() => {
+await ctx.addInitScript((q) => {
   try {
-    localStorage.setItem('solar-voyager:settings', JSON.stringify({ lang: 'ja', music: false, muted: true }))
+    localStorage.setItem('solar-voyager:settings', JSON.stringify({ lang: 'ja', music: false, muted: true, ...(q ? { quality: q } : {}) }))
     localStorage.setItem('solar-voyager:start-mode', JSON.stringify('free'))
     localStorage.setItem('solar-voyager:new-content-seen', JSON.stringify(['apollo17']))
   } catch {}
-})
+}, process.env.QUALITY ?? '')
 const p = await ctx.newPage()
 p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text().slice(0, 300)) })
 p.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 300)))
