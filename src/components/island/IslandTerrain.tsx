@@ -163,6 +163,18 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   g *= 0.82 + 0.3 * n3 + 0.12 * n4;
   // 刈った芝（公園）：明るく、むらが少ない
   vec3 lawn = mix(vec3(0.17, 0.225, 0.03), vec3(0.1, 0.165, 0.026), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
+  // 近くの芝：細かい葉のむら（黄緑の葉先と、根元の濃い緑）。遠くは画素より細かいので消す
+  {
+    vec2 bp = W.xz * vec2(38.0, 52.0);
+    float fade = 1.0 - smoothstep(0.25, 0.9, length(fwidth(bp)));
+    float b1 = isl_noise(bp);
+    float b2 = isl_noise(bp * 2.3 + 7.0);
+    float blade = b1 * 0.6 + b2 * 0.4;
+    vec3 tip = vec3(0.23, 0.27, 0.05);
+    vec3 lawnN = lawn * (0.78 + 0.4 * blade);
+    lawnN = mix(lawnN, tip, smoothstep(0.62, 0.85, blade) * 0.45);
+    lawn = mix(lawn, lawnN, fade);
+  }
   g = mix(g, lawn, vIslMask.w);
   // 森：暗い緑。木の頭の明るい所と、すき間の暗い所
   float crown = TN(0.16) * 0.6 + TN(0.55) * 0.4;

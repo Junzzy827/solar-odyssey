@@ -27,7 +27,7 @@ void main() {
   vec3 d = normalize(vDir);
   float up = max(d.y, 0.0);
   // 地平線の近くで急に白くなる（明るさ 150 → 200〜230）
-  float t = 1.0 - pow(1.0 - smoothstep(0.0, 0.62, up), 1.0) ;
+  float t = 1.0 - pow(1.0 - smoothstep(0.0, 0.45, up), 1.0) ;
   t = pow(t, 0.55);
   vec3 c = mix(horizon, zenith, t);
   // 太陽のまわりの明るさ（後ろにあることが多いので弱め）

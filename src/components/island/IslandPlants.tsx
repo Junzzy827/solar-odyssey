@@ -4,8 +4,8 @@ import * as THREE from 'three'
 import type { IslandCut } from '../../state/island'
 import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
 import { PATCH_HALF, canopy } from './IslandTerrain'
-import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
-import { TOWN_TREES } from './islandTown'
+import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fbm, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
+import { HOUSES, TOWN_TREES } from './islandTown'
 
 // 島の植物：草・風で傾いた低木・黒松・広葉樹・ヤシ。今のカットの細かい地面の上にだけ置く（遠くは地面の色と木の頭のでこぼこ）。
 // 緑は最低 3 種類（観察メモ 3）：草の黄緑・低木の緑・松の濃い緑・森の暗い緑。株ごとに色と大きさを変える。
@@ -274,8 +274,14 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
         }
         const inPatch = Math.abs(x - center[0]) < PATCH_HALF - 6 && Math.abs(z - center[1]) < PATCH_HALF - 6
         const lift = inPatch ? 0 : canopy(x, z, f)
+        // 木の大きさは場所ごとにまとまってばらつく（大木の森、若い木の帯）。遠いほど青みがかって色がうすい（空気のかすみ）
+        // fbm はおよそ -0.7〜0.7：0〜1 にならす
+        const grove = Math.min(1, Math.max(0, 0.5 + fbm(x / 45, z / 45, 2) * 1.2))
+        if (grove < 0.2 && rb() < 0.4) continue
         const t = rb()
-        const item = { x, y: h - 0.5 + lift * 0.8, z, s: 1.3 + rb() * 0.8, rot: rb() * 6.28, col: tint(rb, [0.55, 0.68, 0.45], 0.35) }
+        const haze = Math.min(1, Math.max(0, (d - 230) / 450)) * 0.7
+        const col = tint(rb, [0.55 + 0.2 * haze, 0.68 + 0.1 * haze, 0.45 + 0.4 * haze], 0.35)
+        const item = { x, y: h - 0.5 + lift * 0.8, z, s: 0.9 + 1.2 * grove + rb() * 0.3, rot: rb() * 6.28, col }
         if (t < 0.2) pines[Math.floor(rb() * 4)].push(item)
         else trees[Math.floor(rb() * 4)].push(item)
       }
@@ -393,6 +399,68 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const x = cp.pos.x + fwd.x * d + right.x * l + sunH.x * back
       const z = cp.pos.z + fwd.z * d + right.z * l + sunH.z * back
       bigTrees[Math.floor(r6() * 2)].push({ x, y: heightAt(x, z) - 0.2, z, s: 0.75 + r6() * 0.15, rot: r6() * 6.28, col: tint(r6, [0.6, 0.72, 0.5]) })
+    }
+  }
+  // 公園：カメラの近く（20 m まで）の芝を密に。日なたの葉先は黄緑（参照の手前の芝）
+  if (cut === 'park') {
+    const rl = seeded(515)
+    for (let i = 0; i < 40000; i++) {
+      const a = rl() * Math.PI * 2
+      const d = 0.8 + Math.pow(rl(), 1.3) * 20
+      const x = pos.x + Math.cos(a) * d
+      const z = pos.z + Math.sin(a) * d
+      if (!lawnAt(x, z)) continue
+      grass[2].push({ x, y: heightAt(x, z) - 0.02, z, s: 0.22 + rl() * 0.2, rot: rl() * 6.28, col: tint(rl, rl() < 0.35 ? [1.45, 1.4, 0.75] : [1.2, 1.25, 0.9], 0.3) })
+    }
+  }
+  // 町の坂：道ばたの雑草（ふちに沿って密に、長さも色もばらばら）
+  if (cut === 'town') {
+    const rv = seeded(313)
+    const road = ROADS[1]
+    for (let i = 0; i < 5000; i++) {
+      const t = rv()
+      const k = Math.min(road.pts.length - 2, Math.floor(t * (road.pts.length - 1)))
+      const f = t * (road.pts.length - 1) - k
+      const a = road.pts[k]
+      const b = road.pts[k + 1]
+      const dx = b[0] - a[0]
+      const dz = b[1] - a[1]
+      const L = Math.hypot(dx, dz)
+      const side = rv() < 0.5 ? -1 : 1
+      const off = road.w / 2 + 0.25 + Math.pow(rv(), 1.6) * 2.6
+      const x = a[0] + dx * f + (dz / L) * off * side
+      const z = a[1] + dz * f - (dx / L) * off * side
+      if (near(x, z) > 70 || onRoad(x, z, 0.1)) continue
+      const kind = rv()
+      const base: [number, number, number] = kind < 0.2 ? [1.25, 1.05, 0.5] : kind < 0.45 ? [1.0, 0.92, 0.55] : [0.85, 0.9, 0.7]
+      grass[rv() < 0.6 ? 3 : 1].push({ x, y: heightAt(x, z) - 0.02, z, s: 0.3 + Math.pow(rv(), 1.5) * 0.6, rot: rv() * 6.28, col: tint(rv, base, 0.35) })
+    }
+  }
+  // 家の前の生け垣と庭木（家が地面から生えたように見えないように、足元に緑のかたまり）
+  if (cut === 'town') {
+    for (const hs of HOUSES) {
+      if (hs.kind !== 'house') continue
+      if (Math.abs(hs.x - center[0]) > PATCH_HALF || Math.abs(hs.z - center[1]) > PATCH_HALF) continue
+      const rh = seeded(Math.round(hs.x * 5 + hs.z * 11))
+      const c = Math.cos(hs.rot)
+      const sn = Math.sin(hs.rot)
+      // 前（+z）と横（±x）のどちらかに、低い茂みの列
+      for (const side of [0, rh() < 0.5 ? 1 : 3]) {
+        if (rh() < 0.25) continue
+        const L = side === 0 ? hs.w + 2 : hs.d + 2
+        const n = Math.max(3, Math.round(L / 1.6))
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n - 0.5
+          let lx = t * L
+          let lz = hs.d / 2 + 2.2
+          if (side === 1) [lx, lz] = [hs.w / 2 + 2.0, t * L]
+          if (side === 3) [lx, lz] = [-hs.w / 2 - 2.0, t * L]
+          const x = hs.x + lx * c + lz * sn
+          const z = hs.z - lx * sn + lz * c
+          if (onRoad(x, z, 0.6)) continue
+          shrubs[Math.floor(rh() * 4)].push({ x, y: heightAt(x, z) - 0.25, z, s: 0.38 + rh() * 0.18, rot: rh() * 6.28, col: tint(rh, [0.55, 0.72, 0.42], 0.25) })
+        }
+      }
     }
   }
   // 町と公園の木（配置は islandTown の TOWN_TREES）

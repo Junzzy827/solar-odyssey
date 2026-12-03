@@ -80,7 +80,7 @@ function gableRoof(w: number, d: number, rh: number, o: number) {
 
 /** 屋根の材質：瓦（青みの暗い灰、段の線）またはトタン（縦のすじ） */
 function roofMaterial(kind: 'tile' | 'metal') {
-  const m = new THREE.MeshStandardMaterial({ roughness: kind === 'tile' ? 0.55 : 0.5, metalness: kind === 'metal' ? 0.3 : 0.05, envMapIntensity: 0.9, side: THREE.DoubleSide })
+  const m = new THREE.MeshStandardMaterial({ roughness: kind === 'tile' ? 0.55 : 0.5, metalness: kind === 'metal' ? 0.3 : 0.05, envMapIntensity: 0.9, side: THREE.DoubleSide, vertexColors: kind === 'tile' })
   // 瓦の波と段の凹凸（焼いた高さの絵）。日の当たる山と、段の下の影ができる
   if (kind === 'tile') {
     m.bumpMap = islandSurfaces().kawara.bump
@@ -100,7 +100,10 @@ ${
   float wave = 0.5 + 0.5 * sin(vRf.x / 0.3 * 6.2831);
   vec3 c = vec3(0.055, 0.065, 0.09) * (0.85 + 0.3 * wave) * (0.9 + 0.2 * n);
   c *= mix(0.55, 1.0, smoothstep(0.0, 0.12, row));
-  c = mix(c, vec3(0.1, 0.1, 0.1), smoothstep(0.7, 0.9, isl_noise(vRw.xz * 0.25)) * 0.3);`
+  c = mix(c, vec3(0.1, 0.1, 0.1), smoothstep(0.7, 0.9, isl_noise(vRw.xz * 0.25)) * 0.3);
+#ifdef USE_COLOR
+  c *= vColor.rgb;
+#endif`
     : `  // トタン：縦のすじ、さび
   float rib = 0.5 + 0.5 * sin(vRf.x / 0.12 * 6.2831);
   vec3 c = vec3(0.2, 0.22, 0.25) * (0.8 + 0.3 * rib) * (0.9 + 0.2 * n);
@@ -220,12 +223,16 @@ function houseParts(h: House): HouseGeo {
     box(o.walls, CONCRETE, 0, foot / 2, 0, h.w + 0.1, foot, h.d + 0.1)
     ;(sidingWall ? o.siding : o.walls).push(paint(metricBoxUv(new THREE.BoxGeometry(h.w, H, h.d), h.w, H, h.d).translate(0, foot + H / 2, 0), beige))
     const rh = h.d * 0.32
-    const roof = hipRoof(h.w, h.d, rh, 0.75)
+    // 瓦の色は家ごとに：青みの灰（いちばん多い）、黒っぽい灰、茶色（シェーダーの色にかける）
+    const rk = r()
+    const roofC = rk < 0.5 ? new THREE.Color(1, 1, 1) : rk < 0.8 ? new THREE.Color(1.25, 1.12, 0.85) : new THREE.Color(2.3, 1.45, 0.82)
+    roofC.multiplyScalar(0.9 + r() * 0.2)
+    const roof = paint(hipRoof(h.w, h.d, rh, 0.75), roofC)
     roof.translate(0, foot + H, 0)
     o.tiles.push(roof)
     // 棟（屋根のてっぺんの太い瓦）
     const ridge = Math.max(0.4, h.w - h.d)
-    box(o.tiles, DARK, 0, foot + H + rh + 0.12, 0, ridge + 0.5, 0.32, 0.38)
+    box(o.tiles, roofC.clone().multiplyScalar(0.75), 0, foot + H + rh + 0.12, 0, ridge + 0.5, 0.32, 0.38)
     // 軒の下の板（鼻隠し）：屋根のふちに厚み
     for (const [w, d, z, x] of [
       [h.w + 1.5, 0.08, h.d / 2 + 0.75, 0],
@@ -240,7 +247,7 @@ function houseParts(h: House): HouseGeo {
     windows(o, r, 3, h.d, h.w / 2, floorsY, beige)
     if (h.floors === 2) {
       // 2 階の家：1 階の上に、まわりの小さな屋根（ひさし）
-      const skirt = hipRoof(h.w + 0.2, h.d + 0.2, 0.55, 0.9)
+      const skirt = paint(hipRoof(h.w + 0.2, h.d + 0.2, 0.55, 0.9), roofC)
       skirt.translate(0, foot + 2.9, 0)
       o.tiles.push(skirt)
       // ベランダ（床・手すりの板・物干し）
@@ -421,6 +428,11 @@ function Poles() {
         [10.2, 1.2],
       ]) {
         parts.push(paint(new THREE.BoxGeometry(w, 0.1, 0.1).translate(x, y + h, z), c.clone().multiplyScalar(0.8)))
+      }
+      // ところどころの柱に、変圧器（灰色の筒 2 つ）
+      if (POLES.indexOf(POLES.find((q) => q[0] === x && q[1] === z)!) % 2 === 1) {
+        for (const k of [-0.32, 0.32]) parts.push(paint(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 10).translate(x + k, y + 8.6, z + 0.38), new THREE.Color(0.5, 0.51, 0.5)))
+        parts.push(paint(new THREE.BoxGeometry(1.1, 0.08, 0.5).translate(x, y + 8.1, z + 0.3), c.clone().multiplyScalar(0.8)))
       }
       tops.push([-0.7, 0, 0.7].map((k) => new THREE.Vector3(x + k, y + 11.45, z)))
       tops[tops.length - 1].push(new THREE.Vector3(x, y + 10.3, z))
