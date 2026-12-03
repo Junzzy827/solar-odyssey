@@ -17,13 +17,22 @@ import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick }
 // 自分は子ども 4 人から選ぶ（Rocketbox の子ども）。町の人は公園と同じ人。案内役は Business_Female_02（junji さんに見せた候補 A。仮）
 // 町に入ってすぐ、町はずれの発射台からロケットが上がる：カメラが空を追い、みんなが見上げ、近所の子が「庭に、もっと大きいのがあるよ」と教える。
 
-/** 主人公にできる子ども（public/walk/mobs/rocketbox/<file>.glb）。絵は public/earth/hero-<n>.webp */
-export const HEROES = [
+/** 主人公にできる子ども。絵は public/earth/hero-<n>.webp。はじめの 2 人（HERO_COUNT）が選べる主人公で、
+ *  tripo：junji さんの Tripo の子（public/earth/heroes/<file>.glb、2026-12-03 から主人公）。
+ *  それ以外は Rocketbox（public/walk/mobs/rocketbox/<file>.glb）で、近所の子（主人公の番号 + 2） */
+export const HEROES: { file: string; height: number; tripo?: boolean }[] = [
+  { file: 'girl', height: 1.36, tripo: true },
+  { file: 'boy', height: 1.38, tripo: true },
   { file: 'Female_Child_01', height: 1.36 },
   { file: 'Male_Child_01', height: 1.38 },
-  { file: 'Female_Child_02', height: 1.3 },
-  { file: 'Male_Child_02', height: 1.3 },
 ]
+const heroUrl = (base: string, h: (typeof HEROES)[number]) => (h.tripo ? `${base}earth/heroes/${h.file}.glb` : `${base}walk/mobs/rocketbox/${h.file}.glb`)
+/** 子どもを 1 人読む（Tripo の主人公か Rocketbox の子） */
+export async function loadKid(base: string, motions: MotionData, h: (typeof HEROES)[number]) {
+  const tp = await import('../walk/trialPeople')
+  const [m] = h.tripo ? await tp.loadHeroPeople(base, motions, [h]) : await tp.loadRocketboxPeople(base, motions, [{ ...h, age: 'child' as const }])
+  return m
+}
 
 /** 案内役の素材（public/walk/mobs/rocketbox/<file>.glb）と身長 */
 export const GUIDE_MODEL = { file: 'Business_Female_02', height: 1.66 }
@@ -119,7 +128,7 @@ export function EarthActors() {
     let loadedHero = -1
     // 主人公を選ぶ画面のあいだに、選べる子と動きのデータを先に取っておく（選んだらすぐ出る）
     if (s0.hero === null) {
-      for (const h of HEROES.slice(0, HERO_COUNT)) void fetch(`${base}walk/mobs/rocketbox/${h.file}.glb`).catch(() => {})
+      for (const h of HEROES.slice(0, HERO_COUNT)) void fetch(heroUrl(base, h)).catch(() => {})
       void fetch(`${base}walk/motions.json`).catch(() => {})
     }
     // 主人公をいちばん先に読む（町の人 10 人以上の読み込みを待たない。前は全員を読み終えるまで棒人間のままだった）
@@ -131,9 +140,8 @@ export function EarthActors() {
       loadedHero = hero
       await prepareVrmClone()
       motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
-      const { loadRocketboxPeople } = await import('../walk/trialPeople')
       const pick = [HEROES[hero], HEROES[(hero + 2) % HEROES.length]]
-      const [me] = await loadRocketboxPeople(base, motions, [{ ...pick[0], age: 'child' as const }])
+      const me = await loadKid(base, motions, pick[0])
       if (dead || loadedHero !== hero) return
       const old = st.me
       st.me = new VrmPerson(me, seeded(77), 1, true)
@@ -145,7 +153,7 @@ export function EarthActors() {
       useEarthTown.setState({ heroShown: true })
       heroReady()
       // 近所の子は主人公のあと
-      const [kid] = await loadRocketboxPeople(base, motions, [{ ...pick[1], age: 'child' as const }])
+      const kid = await loadKid(base, motions, pick[1])
       if (dead || loadedHero !== hero) return
       st.kid?.dispose()
       st.kid = new VrmPerson(kid, seeded(31))

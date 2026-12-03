@@ -9,7 +9,8 @@ p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text().s
 p.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 300)))
 await p.goto('http://127.0.0.1:5173/tools/earth/portraits.html')
 await p.waitForFunction(() => window.shoot, null, { timeout: 120000 })
-for (let i = 0; i < 4; i++) {
+// 選べる主人公（はじめの 2 人）だけ
+for (let i = 0; i < 2; i++) {
   const d = await p.evaluate((i) => window.shoot(i), i)
   fs.writeFileSync(`${out}hero-${i}.webp`, Buffer.from(d.split(',')[1], 'base64'))
   console.log('ok', i)
