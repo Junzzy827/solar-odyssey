@@ -70,6 +70,39 @@ export const EXHIBIT_AT: Record<ExhibitId, ExhibitSpot> = {
   iss: { x: (ISS_LINE.x0 + ISS_LINE.x1) / 2, z: ISS_LINE.z + 2.5, r: 0, yaw: 0, zone: { x0: ISS_LINE.x0, x1: ISS_LINE.x1, z0: ISS_LINE.z, z1: ISS_LINE.z + 2.5 }, reach: 0.8 },
   // （ISS の奥の半分の下は「きみの展示ケース」の前なので、近くにしない）
 }
+/**
+ * 昔の天文台の部屋（junji 2026-12-03：格納庫の隅に、そこだけノスタルジックな薄暗い一角）。
+ * 西の通路の下の壁にくっつけた、木と漆喰の小さな部屋。年表の先（北）。入口は南の壁（年表のほうから入る）。
+ * 中は 1600 年ごろの、望遠鏡が生まれたころの観測室：壁の四分儀、夜の窓、机の星図、天球儀、ろうそく
+ */
+export const OLD_ROOM = { x0: SKYWALK.x1, x1: -13, z0: -66, z1: -54, h: 4.4, wall: 0.25, door: { x: -16.2, half: 1.1, h: 2.9 } }
+export const inOldRoom = (x: number, z: number) => x > OLD_ROOM.x0 + OLD_ROOM.wall && x < OLD_ROOM.x1 - OLD_ROOM.wall && z > OLD_ROOM.z0 + OLD_ROOM.wall && z < OLD_ROOM.z1 - OLD_ROOM.wall
+/** 部屋の中の家具（当たり）：机・望遠鏡の三脚・天球儀・渾天儀・本棚 */
+export const OLD_FURNITURE = {
+  table: { x: -18.2, z: -59.6, w: 2.4, d: 1.3, yaw: 0 },
+  scope: { x: -22.0, z: -57.0, r: 0.55 },
+  globe: { x: -14.5, z: -63.6, r: 0.6 },
+  armillary: { x: -14.6, z: -56.4, r: 0.5 },
+}
+/**
+ * 未来のコーナー（東の壁ぞい、シャトルの右）：このアプリの宇宙船の模型。「ここから先は、きみが飛ぶ番」。
+ * 低い台（まるい角の四角）の上に、まん中の SV-01 と、まわりの 4 そう。台の前に立つと「宇宙へ」
+ */
+export const FUTURE = { x: 23.4, z: -67, half: 5.6, depth: 7.4, h: 0.22 }
+export const inFuture = (x: number, z: number) => Math.abs(x - FUTURE.x) < FUTURE.half + 1.6 && Math.abs(z - FUTURE.z) < FUTURE.depth + 1.2
+/** 模型の台（x, z、模型の長さ m、台の高さ m、向き） */
+export const FUTURE_SHIPS: { id: 'sv01' | 'heron' | 'sorakaze' | 'meguri' | 'amatsu'; x: number; z: number; len: number; ped: number; yaw: number }[] = [
+  { id: 'sv01', x: FUTURE.x + 1.2, z: FUTURE.z, len: 4.4, ped: 1.25, yaw: -Math.PI / 2 - 0.45 },
+  { id: 'heron', x: FUTURE.x + 2.6, z: FUTURE.z - 5.0, len: 3.0, ped: 1.0, yaw: -Math.PI / 2 - 0.3 },
+  { id: 'amatsu', x: FUTURE.x + 2.6, z: FUTURE.z + 5.0, len: 3.0, ped: 1.0, yaw: -Math.PI / 2 - 0.6 },
+  { id: 'meguri', x: FUTURE.x - 2.8, z: FUTURE.z - 3.4, len: 1.8, ped: 0.95, yaw: -Math.PI / 2 + 0.3 },
+  { id: 'sorakaze', x: FUTURE.x - 2.8, z: FUTURE.z + 3.4, len: 2.3, ped: 0.95, yaw: -Math.PI / 2 - 0.2 },
+]
+/** 未来のコーナーの低い台の上か */
+export const onFutureDais = (x: number, z: number) => Math.abs(x - FUTURE.x) < FUTURE.half && Math.abs(z - FUTURE.z) < FUTURE.depth
+/** 模型の台の半径（当たり） */
+export const PED_R = 0.55
+
 /** 展示に近いか：近さ（0 以下は中）。遠ければ Infinity */
 export function exhibitDist(e: ExhibitSpot, x: number, z: number) {
   if (e.zone) {
@@ -339,6 +372,23 @@ export function walls(): Box[] {
     const zb = SKYWALK.rampZ1 + ((SKYWALK.rampZ0 - SKYWALK.rampZ1) * (i + 1)) / 4
     out.push({ x0: SKYWALK.x0, x1: SKYWALK.x1, z0: za, z1: zb, h: Math.max(0.2, skywalkH(zb) - 0.1), y0: 0 })
   }
+  // 昔の天文台の部屋：壁（南は入口をあける）と天井（カメラが抜けないように）
+  {
+    const o = OLD_ROOM
+    const t = o.wall
+    out.push({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z0 + t, h: o.h + 0.3 })
+    out.push({ x0: o.x1 - t, x1: o.x1, z0: o.z0, z1: o.z1, h: o.h + 0.3 })
+    out.push({ x0: o.x0, x1: o.door.x - o.door.half, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3 })
+    out.push({ x0: o.door.x + o.door.half, x1: o.x1, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3 })
+    out.push({ x0: o.door.x - o.door.half, x1: o.door.x + o.door.half, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3, y0: o.door.h })
+    out.push({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, h: o.h + 0.35, y0: o.h })
+    const tb = OLD_FURNITURE.table
+    out.push({ x0: tb.x - tb.w / 2, x1: tb.x + tb.w / 2, z0: tb.z - tb.d / 2, z1: tb.z + tb.d / 2, h: 0.95 })
+    // 西の壁ぞいの本棚
+    out.push({ x0: o.x0, x1: o.x0 + 0.75, z0: o.z0 + 1.2, z1: o.z0 + 5.2, h: 3.2 })
+  }
+  // 未来のコーナーのうしろの壁（星空の幕）
+  out.push({ x0: MUSEUM_IN.x1 - 0.9, x1: MUSEUM_IN.x1, z0: FUTURE.z - FUTURE.depth, z1: FUTURE.z + FUTURE.depth, h: 5 })
   // 天文台のドームの建物
   out.push({ x0: OBS.x - OBS.r * 0.8, x1: OBS.x + OBS.r * 0.8, z0: OBS.z - OBS.r * 0.8, z1: OBS.z + OBS.r * 0.8, h: OBS.h + OBS.r })
   for (const h of houses()) {
@@ -371,6 +421,8 @@ export function posts(): Circle[] {
   out.push({ x: KID.x, z: KID.z, r: 0.3 })
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
   out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
+  for (const k of ['scope', 'globe', 'armillary'] as const) out.push(OLD_FURNITURE[k])
+  for (const k of FUTURE_SHIPS) out.push({ x: k.x, z: k.z, r: PED_R })
   out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })
   out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
   out.push({ x: ASTRO.x, z: ASTRO.z, r: 0.35 })
@@ -387,6 +439,7 @@ export function groundAt(x: number, z: number) {
   const SOLE = 0.012
   if (insideMuseum(x, z)) {
     if (onSkywalkStrip(x, z)) return 0.1 + skywalkH(z) + SOLE
+    if (onFutureDais(x, z)) return 0.1 + FUTURE.h + SOLE
     return 0.1 + SOLE
   }
   if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r) return 0.12 + SOLE
