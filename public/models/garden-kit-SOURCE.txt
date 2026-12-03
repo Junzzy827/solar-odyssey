@@ -1,0 +1,3 @@
+# garden-kit.glb
+
+Poly Haven (CC0, https://polyhaven.com): potted_plant_01, potted_plant_02, periwinkle_plant, flower_gazania, flower_ursinia, planter_pot_clay. Reduced with tools/earth/garden-bake.mjs.

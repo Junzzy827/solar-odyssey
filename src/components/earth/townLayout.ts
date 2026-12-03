@@ -92,6 +92,61 @@ export const OLD_FURNITURE = {
   armillary: { x: -15.0, z: -57.6, r: 0.5 },
 }
 /**
+ * 天文台のまわりの庭（junji 2026-12-03 夜：「浮いてるので、周囲を庭園風に」。建物が主役）。
+ * 石の床の丸い広場、塔をかこむ石の縁の花だん（南の扉と東に切れ目）、外まわりの鉢植え、南へ続く石だたみの道、
+ * 花だんの角に日時計と古い望遠鏡。西は高い通路の下の壁なので、花だんはそこで切れる。a は towerAt と同じ角度（0 = 南、+ = 東）
+ */
+export const OLD_GARDEN = {
+  r: 9.5,
+  curb: 0.5,
+  /** 花だん：r0〜r1 の輪の、a0〜a1 の扇。内の輪は塔をかこみ、外の輪は道の両わき（日時計と望遠鏡） */
+  beds: [
+    { r0: 6.9, r1: 8.9, a0: -0.64, a1: -0.22 },
+    { r0: 6.9, r1: 8.9, a0: 0.22, a1: 1.3 },
+    { r0: 6.9, r1: 8.9, a0: 1.84, a1: Math.PI + 0.64 },
+    { r0: 10.3, r1: 12.6, a0: -0.42, a1: -0.15 },
+    { r0: 10.3, r1: 12.6, a0: 0.15, a1: 0.72 },
+  ],
+  /** 南へ続く道：幅の半分と、南のはし */
+  path: { half: 1.3, z1: -40 },
+}
+const gAt = (a: number, r: number) => towerAt(a, r)
+/** 道の両わきの花だんの、石の台の上の日時計と古い望遠鏡 */
+export const GARDEN_SUNDIAL = { ...gAt(0.34, 11.45), r: 0.5 }
+export const GARDEN_SCOPE = { ...gAt(-0.29, 11.45), r: 0.55 }
+/** 花だんの木（高さ 6〜8 m） */
+export const GARDEN_TREES = [
+  ...[gAt(0.98, 7.95), gAt(2.2, 7.9), gAt(2.86, 7.9), gAt(3.5, 7.95)].map((p) => ({ ...p, s: 0.74, yard: false })),
+  { ...gAt(0.6, 11.5), s: 0.6, yard: false },
+]
+/** 外まわりの鉢植え（東はシャトルのさくに近いので置かない。道の両わきは花だん）と、道の入口の鉢 */
+export const GARDEN_POTS: { x: number; z: number; kind: 0 | 1 }[] = [
+  ...[-0.55, 0.95, 2.3, 2.62, 2.94, 3.26, 3.56].map((a, i) => ({ ...gAt(a, 9.95), kind: (i % 2) as 0 | 1 })),
+  ...[-1, 1].map((s, i) => ({ x: OLD_TOWER.x + s * 2.35, z: -41.2, kind: i as 0 | 1 })),
+]
+/** 道のわきのベンチ（道のほうを向く） */
+export const GARDEN_BENCHES = [-1, 1].map((s) => ({ x: OLD_TOWER.x + s * 2.75, z: -44.0, yaw: -s * (Math.PI / 2) }))
+/** 足もとの灯り：道の両わきと、広場のふち */
+export const GARDEN_BOLLARDS: { x: number; z: number }[] = [
+  ...[-1, 1].flatMap((s) => [-52, -48.3, -44.6, -40.9].map((z) => ({ x: OLD_TOWER.x + s * 1.6, z }))),
+  ...[0.95, 1.6, 2.24, 3.0, 3.7].map((a) => gAt(a, 9.25)),
+]
+/** ガラスの屋根（庭の上と、日が差しこむ南東の側）：屋根の西半分の、z0〜z1 */
+export const SKYLIGHT = { z0: -74, z1: -26 }
+/** 庭の花だんの上か（当たり・植える場所） */
+export function inGardenBed(x: number, z: number, pad = 0) {
+  const dx = x - OLD_TOWER.x
+  const dz = z - OLD_TOWER.z
+  const r = Math.hypot(dx, dz)
+  const a = Math.atan2(dx, dz)
+  const pa = pad / Math.max(1, r)
+  return OLD_GARDEN.beds.some((b) => {
+    if (r < b.r0 - pad || r > b.r1 + pad) return false
+    const aa = a < b.a0 - pa - 0.01 ? a + Math.PI * 2 : a
+    return aa > b.a0 - pa && aa < b.a1 + pa
+  })
+}
+/**
  * 未来のコーナー（東の壁ぞい、シャトルの右）：このアプリの宇宙船の模型。「ここから先は、きみが飛ぶ番」。
  * 低い台（まるい角の四角）の上に、まん中の SV-01 と、まわりの 4 そう。台の前に立つと「宇宙へ」
  */
@@ -442,6 +497,23 @@ export function posts(): Circle[] {
     const a = OLD_FURNITURE.shelfA
     const p = towerAt(a, OLD_TOWER.r - OLD_TOWER.wall - 0.55)
     out.push({ x: p.x + Math.cos(a) * d, z: p.z - Math.sin(a) * d, r: 0.55 })
+  }
+  // 天文台の庭：花だん（縁にそって丸い当たりを並べる）、鉢、ベンチ、灯り
+  {
+    for (const b of OLD_GARDEN.beds) {
+      const mid = (b.r0 + b.r1) / 2
+      const rr = (b.r1 - b.r0) / 2
+      // はしの丸が花だんの外（道）にはみ出さないように、はしから半径ぶん内側に
+      const e = (rr * 0.85) / mid
+      const n = Math.max(1, Math.ceil(((b.a1 - b.a0 - 2 * e) * mid) / (rr * 0.9)))
+      for (let i = 0; i <= n; i++) {
+        const p = towerAt(b.a0 + e + ((b.a1 - b.a0 - 2 * e) * i) / n, mid)
+        out.push({ ...p, r: rr })
+      }
+    }
+    for (const p of GARDEN_POTS) out.push({ x: p.x, z: p.z, r: 0.42 })
+    for (const b of GARDEN_BENCHES) for (const dz of [-0.5, 0.5]) out.push({ x: b.x, z: b.z + dz, r: 0.5 })
+    for (const b of GARDEN_BOLLARDS) out.push({ ...b, r: 0.12 })
   }
   for (const k of FUTURE_SHIPS) out.push({ x: k.x, z: k.z, r: PED_R })
   out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })

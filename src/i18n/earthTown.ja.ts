@@ -175,6 +175,15 @@ export const earthTownJa = {
       label2: 'like the wall quadrant inside. In 1609 the telescope changed everything.',
       chartTitle: 'Systema Mundi Tychonicum',
     },
+    /** 天文台の庭の説明板（英語：町の中の文字） */
+    oldGarden: {
+      sundialTitle: 'SUNDIAL',
+      sundial1: 'The oldest clock: the gnomon’s shadow points to the hour.',
+      sundial2: 'Sky-watchers set their days by the Sun long before clocks.',
+      scopeTitle: 'THE FIRST TELESCOPES',
+      scope1: 'In 1609 Galileo turned a small spyglass to the night sky',
+      scope2: 'and saw moons around Jupiter and mountains on the Moon.',
+    },
     /** 未来のコーナー（英語：町の中の文字） */
     future: {
       kicker: 'NEXT',
