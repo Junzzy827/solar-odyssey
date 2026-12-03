@@ -18,6 +18,8 @@ type TrialModel = MobModel & { src: string; tone?: [number, number, number]; hai
 
 const RB = 'walk/mobs/rocketbox/'
 const QT = 'walk/mobs/trial/quaternius/'
+/** 主人公の子ども（Tripo で作った人に、tools/earth/hero/rig_hero.py で骨を付けたもの）。骨の名前は VRM と同じ */
+const HERO = 'earth/heroes/'
 
 const LIST: Record<'rocketbox' | 'quaternius', TrialModel[]> = {
   rocketbox: [
@@ -103,6 +105,9 @@ const BONES: Record<'rocketbox' | 'quaternius', Record<string, string>> = {
   },
 }
 
+/** 主人公は骨の名前が VRM の名前そのまま */
+const HERO_BONES: Record<string, string> = Object.fromEntries(Object.keys(BONES.rocketbox).map((k) => [k, k]))
+
 const v1 = new THREE.Vector3()
 const v2 = new THREE.Vector3()
 const qa = new THREE.Quaternion()
@@ -177,8 +182,8 @@ function stand(obj: THREE.Object3D, raw: (n: string) => THREE.Object3D | null, h
   return outer
 }
 
-function names(set: 'rocketbox' | 'quaternius', root: THREE.Object3D) {
-  const map = BONES[set]
+function names(set: 'rocketbox' | 'quaternius' | 'hero', root: THREE.Object3D) {
+  const map = set === 'hero' ? HERO_BONES : BONES[set]
   const cache = new Map<string, THREE.Object3D | null>()
   return (n: string) => {
     if (!cache.has(n)) cache.set(n, map[n] ? (root.getObjectByName(map[n]) ?? null) : null)
@@ -188,7 +193,8 @@ function names(set: 'rocketbox' | 'quaternius', root: THREE.Object3D) {
 
 let gltfLoader: Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null = null
 const loadGltf = async (url: string) => {
-  gltfLoader ??= import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => new m.GLTFLoader())
+  // 主人公の glb は meshopt で圧縮してある（tools/glb/compress.mjs）
+  gltfLoader ??= Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js')]).then(([m, { MeshoptDecoder }]) => new m.GLTFLoader().setMeshoptDecoder(MeshoptDecoder))
   return (await gltfLoader).loadAsync(url)
 }
 
@@ -262,6 +268,21 @@ async function loadRocketbox(base: string, info: TrialModel) {
   })
   if (MOB_TOON) toonify(root)
   const raw0 = names('rocketbox', root)
+  return { scene: stand(root, raw0, info.height), raw: raw0 }
+}
+
+async function loadHero(base: string, info: TrialModel) {
+  const gltf = await loadGltf(`${base}${info.src}${info.file}.glb`)
+  const root = gltf.scene
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    mesh.frustumCulled = false
+  })
+  // 見た目は junji さんの気に入った元のまま（トゥーンにしない）
+  const raw0 = names('hero', root)
   return { scene: stand(root, raw0, info.height), raw: raw0 }
 }
 
@@ -340,8 +361,13 @@ export function loadRocketboxPeople(base: string, motions: MotionData, people: {
   return Promise.all(people.map((p) => buildModel(base, motions, { file: p.file, src: RB, age: p.age ?? 'adult', height: p.height }, 'rocketbox')))
 }
 
-async function buildModel(base: string, motions: MotionData, info: TrialModel, set: 'rocketbox' | 'quaternius'): Promise<VrmModel> {
-  const { scene, raw } = set === 'rocketbox' ? await loadRocketbox(base, info) : await loadQuaternius(base, info)
+/** 主人公の子ども（public/earth/heroes/<file>.glb） */
+export function loadHeroPeople(base: string, motions: MotionData, people: { file: string; height: number }[]) {
+  return Promise.all(people.map((p) => buildModel(base, motions, { file: p.file, src: HERO, age: 'child', height: p.height }, 'hero')))
+}
+
+async function buildModel(base: string, motions: MotionData, info: TrialModel, set: 'rocketbox' | 'quaternius' | 'hero'): Promise<VrmModel> {
+  const { scene, raw } = set === 'rocketbox' ? await loadRocketbox(base, info) : set === 'hero' ? await loadHero(base, info) : await loadQuaternius(base, info)
   const tp = tPose(scene, raw)
   const { clips, hipsHeight } = bakeClips(scene, raw, motions, tp)
   const nm = (n: string) => raw(n)?.name ?? ''

@@ -1,0 +1,15 @@
+# 主人公の子ども（Tripo のモデル）に骨を付ける
+
+junji さんが Tripo で作った男の子（boy4）・女の子（girl6）の FBX を、アプリで歩ける glb にする手順。
+作業フォルダ `HERO_WORK`（例 `/tmp/hero-work`）に `in/boy/…fbx(+.fbm)`、`in/girl/…` を置き、`out/` を作っておく。
+Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy（ふつうの python3）。
+
+1. `faceproj.py`（bpy）… 顔を正面から見た絵と、その画素ごとの UV（`out/faceproj-*.png`, `faceuv-*.npy`）
+2. `eyefix.py`（python3）… 男の子の目を女の子の白目・黒目のバランスで描き直してテクスチャに書き戻す。
+   2 人とも目のまわりの法線マップを平らにし、目をつやのある所にする（`out/color-boy-fixed.png`, `normal-*-fixed.png`, `eyegloss-*.npy`）
+3. `rig_hero.py`（bpy, `WHO=boy|girl`）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
+   （髪・顔の塊は頭だけ、女の子のかばんは腰、男の子の胴と一体のかばんは腰と背骨、左右の手足は混ぜない）
+4. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
+
+骨の名前は VRM の名前そのまま（hips, spine, …, leftUpperArm …）。アプリは `loadHeroPeople()`（src/components/walk/trialPeople.ts）で読み、
+公園の人と同じ動き（public/walk/motions.json）を焼き直して使う。動きの確認は `view.html`（vite で開く）。
