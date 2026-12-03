@@ -208,8 +208,10 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
     const tall = Math.pow(r(), 2.2)
     const s = lawn ? 0.2 + r() * 0.12 : cut === 'town' ? 0.18 + tall * 0.45 : cut === 'lighthouse' ? 0.22 + tall * 0.85 : 0.5 + tall * 0.9
     // 色：青い草、オリーブ色、枯れた黄色の株がまざる（ひと色の壁に見えないように）
-    const kind = r()
-    const base: [number, number, number] = lawn ? [1.2, 1.25, 0.9] : kind < 0.18 ? [1.25, 1.05, 0.5] : kind < 0.4 ? [1.0, 0.92, 0.55] : [0.85, 0.85, 0.75]
+    // 10〜30 m のまだら：乾いた所は麦わら色、湿った所は濃いオリーブ
+    const patch = Math.min(1, Math.max(0, 0.5 + fbm(x / 22, z / 22, 2) * 1.4))
+    const kind = r() * 0.5 + (1 - patch) * 0.5
+    const base: [number, number, number] = lawn ? [1.2, 1.25, 0.9] : kind < 0.3 ? [1.45, 1.15, 0.45] : kind < 0.5 ? [1.05, 0.95, 0.5] : kind > 0.78 ? [0.55, 0.62, 0.42] : [0.85, 0.85, 0.72]
     grass[k].push({ x, y: h - 0.02, z, s, rot: r() * 6.28, col: tint(r, base, 0.35) })
   }
   // 低木・森の木（地面を 3 m ごとに見て、森の濃さで置く。カメラから 170 m まで）
@@ -228,6 +230,8 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const roll = r()
       // 町の坂：カメラの前 45 m は木で景色をふさがない（低い草だけ）
       if (cut === 'town' && d < 45) continue
+      // 湾の手前 25 m は大きな葉の茂みを置かない（細かい葉の木の頭で埋めてある）
+      if (cut === 'bay' && d < 25) continue
       if (f > 0.25 && roll < f * 0.5) {
         // 森：広葉樹と低木が混ざる、ときどき松
         const t = r()
@@ -347,18 +351,18 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
     const cam = cutPose('bay')
     const fwd = cam.look.clone().sub(cam.pos).setY(0).normalize()
     const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
-    for (let i = 0; i < 260; i++) {
-      // 下の方だけに見える低い茂み（カメラの目より上に出ないように、斜面の下へ）
-      const d = 2.5 + Math.pow(r4(), 1.4) * 26
-      const l = (r4() - 0.6) * (d + 4) * 1.5
+    for (let i = 0; i < 620; i++) {
+      // 下の 1/3 を細かい葉の木の頭でぎっしり埋める（すき間から海が見えないように）
+      const d = 2.5 + Math.pow(r4(), 1.15) * 38
+      const l = (r4() - 0.58) * (d + 5) * 1.8
       const x = cam.pos.x + fwd.x * d + side.x * l
       const z = cam.pos.z + fwd.z * d + side.z * l
       const y = heightAt(x, z)
-      const sc = d < 9 ? 0.45 + r4() * 0.3 : 0.7 + r4() * 0.5
-      if (d > 9 && y + 3.2 * sc > cam.pos.y - 0.3 - d * 0.1) continue
-      // 茂み（大きな葉）と、沈めた低い木の頭（細かい葉）を半々にまぜる
-      if (r4() < 0.5) trees[Math.floor(r4() * 4)].push({ x, y: y - 3.4 * sc, z, s: sc * 0.5, rot: r4() * 6.28, col: tint(r4, [0.62, 0.78, 0.5], 0.35) })
-      else shrubs[Math.floor(r4() * 4)].push({ x, y: y - 0.4, z, s: sc, rot: r4() * 6.28, col: tint(r4, [0.55, 0.72, 0.45], 0.35) })
+      const sc = d < 9 ? 0.5 + r4() * 0.3 : 0.75 + r4() * 0.5
+      if (d > 9 && y + 3.4 * sc > cam.pos.y - 0.3 - d * 0.075) continue
+      // 中は暗い青緑、上（日なた）は黄緑：色の幅を大きめに
+      const sun = r4() < 0.35
+      trees[Math.floor(r4() * 4)].push({ x, y: y - 2.9 * sc, z, s: sc * 0.58, rot: r4() * 6.28, col: tint(r4, sun ? [0.75, 0.88, 0.45] : [0.42, 0.58, 0.46], 0.3) })
     }
   }
   if (cut === 'town') {
