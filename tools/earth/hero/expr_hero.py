@@ -145,7 +145,11 @@ def mouth_parts(bm,lm):
     LO=max(0,lowBack-2.5*MM)   # 下の歯・舌をこれだけ奥へ
     # 唇の裏：切り口から奥へまるく折り返す帯（紙のように薄く見えないように）。合わせ目の頂点につなぐので唇といっしょに動く。
     # 帯の奥のはしは口の袋の中まで入れて、唇と口の中のあいだにすき間ができないようにする。口角に向かって短く（丸い弧）
-    ROLL=((0.5,0.35,(0.60,0.32,0.30)),(1.4,0.75,(0.42,0.18,0.17)),(2.8,0.95,(0.26,0.08,0.08)),(4.6,1.0,(0.15,0.04,0.04)))
+    # 唇と口の中の境目をくっきりさせない：手前の2段は唇の絵（テクスチャ）をそのまま続け、頂点色でだんだん暗く。奥の2段から口の中の材質
+    ROLL=((0.5,0.35,(0.88,0.80,0.78)),(1.4,0.75,(0.62,0.42,0.40)),(2.8,0.95,(0.34,0.14,0.13)),(4.6,1.0,(0.16,0.045,0.04)))
+    UVL=bm.loops.layers.uv.active
+    def uvof(v):
+        return tuple(v.link_loops[0][UVL].uv) if v.link_loops else (0.0,0.0)
     for vs,sg in ((up_v,1),(lo_v,-1)):
         row0=sorted([v for v in vs if abs(v.co.x-xm)<0.86*hw],key=lambda v:v.co.x)
         if len(row0)<3: continue
@@ -153,7 +157,16 @@ def mouth_parts(bm,lm):
             u=abs(v.co.x-xm)/(0.86*hw); t=max(0.0,1-u*u)**0.8; dx=(xm-v.co.x)*0.6; n=np.hypot(dx,1.0)
             return (v.co.x+dx/n*d*t,v.co.y+1.0/n*d*t,v.co.z+sg*dz*t)
         rows=[row0]+[[V(inward(v,d*MM,dz*MM),c,0,5) for v in row0] for d,dz,c in ROLL]
-        grid(rows)
+        uv0=[uvof(v) for v in row0]
+        for i in range(len(rows)-1):
+            for j in range(len(row0)-1):
+                q=(rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j])
+                if i<2:   # 唇の絵のまま（同じ列の唇のふちの UV）
+                    f=bm.faces.new(q)
+                    for lp in f.loops:
+                        jj=j if lp.vert in (rows[i][j],rows[i+1][j]) else j+1
+                        lp[UVL].uv=uv0[jj]
+                else: F(q)
     # 口の袋：ふちは唇の裏（上は浅く、下はあごといっしょに動く所まで深く）
     rx=hw*0.97; rzu=3.2*MM; rzd=12*MM; DEP=17*MM; NT=28
     rings=[]
@@ -335,7 +348,7 @@ def build(o,lm):
     col=o.data.color_attributes.new('Col','FLOAT_COLOR','POINT')
     C4=np.ones((len(P),4)); xm=(cl+cr)/2; hw=(cr-cl)/2
     f=np.clip(1-((P[seamv,0]-xm)/hw)**2,0,1)**0.7                     # 口角に向かって元の色にもどす（閉じた口角に黒い点が出ないように）
-    C4[seamv,:3]=1-f[:,None]*(1-np.array([0.22,0.07,0.07]))
+    C4[seamv,:3]=1-f[:,None]*(1-np.array([0.95,0.90,0.89]))   # 唇のふちに暗い線を引かない（折り返しで奥へ暗くする）
     if parts is not None:
         C4[parts['idx'],:3]=parts['col']
     if parts is not None and os.environ.get('DBGCOL'):   # 確かめ用：部品ごとに色分け
