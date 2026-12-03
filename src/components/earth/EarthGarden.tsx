@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useTexture } from '@react-three/drei'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ui } from '../../i18n'
 import { lowMemory } from '../../state/quality'
 import { useEarthTown } from '../../state/earthTown'
@@ -10,7 +11,7 @@ import { earthWalker } from './EarthActors'
 import { INDOOR_ENV } from './EarthHangar'
 import { OakTrees } from './EarthOldTown'
 import { signTexture } from './earthSigns'
-import { GARDEN_BENCHES, GARDEN_BOLLARDS, GARDEN_POTS, GARDEN_SCOPE, GARDEN_SUNDIAL, GARDEN_TREES, OLD_GARDEN, OLD_TOWER, inGardenBed, towerAt } from './townLayout'
+import { GARDEN_ARMILLARY, GARDEN_BENCHES, GARDEN_BOLLARDS, GARDEN_POTS, GARDEN_SCOPE, GARDEN_SUNDIAL, GARDEN_TREES, OLD_GARDEN, OLD_TOWER, inGardenBed, towerAt } from './townLayout'
 
 // 昔の天文台のまわりの庭（junji 2026-12-03 夜）。建物が主役：
 // 石の床の丸い広場、塔をかこむ石の縁の花だん（花と木）、外まわりの鉢植え、南へ続く石だたみの道、
@@ -23,7 +24,7 @@ const BASE = import.meta.env.BASE_URL
 const rand = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 
 /** 写真の材質（色・凹凸・ざらつき）。一辺 tile m で 1 枚 */
-function usePhoto(name: 'plaza' | 'path' | 'stone', tile: number) {
+function usePhoto(name: 'plaza' | 'stone', tile: number) {
   const [map, normalMap, arm] = useTexture([`${BASE}earth/oldobs/${name}_diff.jpg`, `${BASE}earth/oldobs/${name}_nor.jpg`, `${BASE}earth/oldobs/${name}_arm.jpg`])
   return useMemo(() => {
     const out = [map, normalMap, arm].map((t) => {
@@ -184,7 +185,6 @@ export function Lectern({ tex, x, z, yaw }: { tex: THREE.Texture; x: number; z: 
 export function ObservatoryGarden() {
   const small = lowMemory()
   const plaza = usePhoto('plaza', 2.6)
-  const path = usePhoto('path', 1.6)
   const stone = usePhoto('stone', 2.4)
   const mats = useMemo(() => {
     const grass = new THREE.TextureLoader().load(`${BASE}textures/park/grass.jpg`)
@@ -192,19 +192,22 @@ export function ObservatoryGarden() {
     grass.repeat.set(1 / 2.5, 1 / 2.5)
     grass.colorSpace = THREE.SRGBColorSpace
     return {
-      plaza: new THREE.MeshStandardMaterial({ ...plaza, color: '#e8dcc6', roughness: 0.7, envMapIntensity: INDOOR_ENV * 1.6 }),
-      path: new THREE.MeshStandardMaterial({ ...path, color: '#e2d9cb', envMapIntensity: INDOOR_ENV }),
-      curb: new THREE.MeshStandardMaterial({ ...stone, color: '#d6cdbd', envMapIntensity: INDOOR_ENV }),
-      soil: new THREE.MeshStandardMaterial({ map: grass, color: '#8fa06a', roughness: 1, envMapIntensity: INDOOR_ENV }),
+      // 敷石：明るい石。少しつやがあって、ガラスの屋根の空と灯りが映る
+      plaza: new THREE.MeshStandardMaterial({ ...plaza, color: '#f1e6d2', roughness: 0.5, envMapIntensity: 0.75 }),
+      curb: new THREE.MeshStandardMaterial({ ...stone, color: '#e2d8c6', envMapIntensity: INDOOR_ENV }),
+      soil: new THREE.MeshStandardMaterial({ map: grass, color: '#9db56c', roughness: 1, envMapIntensity: INDOOR_ENV }),
       bronze: new THREE.MeshStandardMaterial({ color: '#8a6a38', metalness: 0.85, roughness: 0.38, envMapIntensity: 0.7 }),
       brass: new THREE.MeshStandardMaterial({ color: '#c9a050', metalness: 0.92, roughness: 0.26, envMapIntensity: 0.8 }),
+      gold: new THREE.MeshStandardMaterial({ color: '#e2b24a', metalness: 1, roughness: 0.22, envMapIntensity: 1.3 }),
+      door: new THREE.MeshStandardMaterial({ color: '#4a2e1c', roughness: 0.6, envMapIntensity: INDOOR_ENV }),
+      banner: new THREE.MeshStandardMaterial({ map: bannerTex(), roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: INDOOR_ENV }),
       wood: new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.55, envMapIntensity: INDOOR_ENV }),
       dial: new THREE.MeshStandardMaterial({ map: dialTex(), metalness: 0.6, roughness: 0.45, envMapIntensity: 0.6 }),
       iron: new THREE.MeshStandardMaterial({ color: '#1f2226', roughness: 0.55, metalness: 0.5, envMapIntensity: INDOOR_ENV }),
       slat: new THREE.MeshStandardMaterial({ color: '#8a5f3a', roughness: 0.7, envMapIntensity: INDOOR_ENV }),
       lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }),
     }
-  }, [plaza, path, stone])
+  }, [plaza, stone])
   useEffect(() => () => Object.values(mats).forEach((m) => ((m as THREE.MeshStandardMaterial).map?.dispose?.(), m.dispose())), [mats])
 
   const geos = useMemo(() => {
@@ -217,39 +220,30 @@ export function ObservatoryGarden() {
         soil: sectorTop(r0 + rim, r1 - rim, a0 + rim / r0, a1 - rim / r0, G.curb + 0.012, seg),
       }
     })
-    // 道：扉の前から南へ
-    const z0 = T.z + T.r - 0.1
-    const len = G.path.z1 - z0
-    const pathGeo = new THREE.PlaneGeometry(G.path.half * 2, len)
-    pathGeo.rotateX(-Math.PI / 2)
-    pathGeo.translate(0, 0, (z0 + G.path.z1) / 2 - T.z)
-    const puv = pathGeo.attributes.uv
-    for (let i = 0; i < puv.count; i++) puv.setXY(i, puv.getX(i) * G.path.half * 2, puv.getY(i) * len)
     // 広場は塔の外だけ（塔の中の板の床をおおわないように、輪にする）
     const plazaGeo = new THREE.RingGeometry(T.r - 0.15, G.r, 96, 2)
     plazaGeo.rotateX(-Math.PI / 2)
     const pp = plazaGeo.attributes.position
     const uv = plazaGeo.attributes.uv
     for (let i = 0; i < uv.count; i++) uv.setXY(i, pp.getX(i), -pp.getZ(i))
-    // 南の前庭：道の両わきの花だんとベンチのある所も、同じ敷石に（西は高い通路の下の壁まで）
-    const fx0 = -24 - T.x
-    const fx1 = -9.7 - T.x
-    const fz0 = T.r - 0.15
-    const fz1 = -37.5 - T.z
-    const front = new THREE.PlaneGeometry(fx1 - fx0, fz1 - fz0)
-    front.rotateX(-Math.PI / 2)
-    front.translate((fx0 + fx1) / 2, 0, (fz0 + fz1) / 2)
-    const fp = front.attributes.position
-    const fuv = front.attributes.uv
-    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fp.getX(i), -fp.getZ(i))
+    // 前庭と塔の北：西の壁（高い通路の下）からシャトルのさくの手前まで、同じ敷石に。塔の所はあける
+    const rect = (x0: number, x1: number, z0: number, z1: number) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0)
+      g.rotateX(-Math.PI / 2)
+      g.translate((x0 + x1) / 2 - T.x, 0, (z0 + z1) / 2 - T.z)
+      const fp = g.attributes.position
+      const fuv = g.attributes.uv
+      for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fp.getX(i), -fp.getZ(i))
+      return g
+    }
+    const front = mergeGeometries([rect(-24, -9.7, T.z + T.r - 0.15, -36.5), rect(-24, -9.7, -71.5, T.z - T.r + 0.15)])
     // 広場のふちの帯（濃い石）
     const ring = new THREE.RingGeometry(G.r - 0.25, G.r, 96)
     ring.rotateX(-Math.PI / 2)
-    return { beds, path: pathGeo, plaza: plazaGeo, front, ring }
+    return { beds, plaza: plazaGeo, front, ring }
   }, [])
   useEffect(() => () => {
     for (const b of geos.beds) (b.curb.dispose(), b.soil.dispose())
-    geos.path.dispose()
     geos.plaza.dispose()
     geos.front.dispose()
     geos.ring.dispose()
@@ -257,17 +251,20 @@ export function ObservatoryGarden() {
 
   const plaques = useMemo(() => {
     const t = ui().earthTown.world.oldGarden
-    return { sundial: plaqueTex(t.sundialTitle, t.sundial1, t.sundial2), scope: plaqueTex(t.scopeTitle, t.scope1, t.scope2) }
+    return { sundial: plaqueTex(t.sundialTitle, t.sundial1, t.sundial2), scope: plaqueTex(t.scopeTitle, t.scope1, t.scope2), arm: plaqueTex(t.armTitle, t.arm1, t.arm2) }
   }, [])
-  useEffect(() => () => (plaques.sundial.dispose(), plaques.scope.dispose()), [plaques])
+  useEffect(() => () => (plaques.sundial.dispose(), plaques.scope.dispose(), plaques.arm.dispose()), [plaques])
   const glow = useMemo(() => radialGlowTexture([[0, 1, 0.85, 0.6, 0.9], [0.4, 1, 0.7, 0.4, 0.25], [1, 1, 0.6, 0.3, 0]]), [])
   useEffect(() => () => glow.dispose(), [glow])
 
-  const zPathEnd = T.z + T.r - 0.1
-  const pathLen = G.path.z1 - zPathEnd
-  // 日時計と望遠鏡の説明板：道のわき、花だんの手前（道を来る人のほうを向く）
-  const sundialPlaque = { x: T.x + 2.55, z: -47.1 }
-  const scopePlaque = { x: T.x - 2.55, z: -47.1 }
+  // 説明板：前庭の花だんのかど（前庭を来る人のほうを向く）と、扉の右
+  const armPlaque = towerAt(-0.165, 12.9)
+  const scopePlaque = towerAt(0.165, 12.9)
+  const sundialPlaque = towerAt(0.2, 7.75)
+  // 光だまり（足もとの灯りの下の床と、植えこみの中）
+  const pool = useMemo(() => radialGlowTexture([[0, 1, 0.82, 0.55, 0.55], [0.45, 1, 0.75, 0.45, 0.2], [1, 1, 0.7, 0.4, 0]]), [])
+  useEffect(() => () => pool.dispose(), [pool])
+  const inside = useEarthTown((st) => st.inside)
 
   return (
     <group>
@@ -278,13 +275,6 @@ export function ObservatoryGarden() {
         <mesh geometry={geos.ring} position-y={0.116} receiveShadow>
           <meshStandardMaterial color="#5b544a" roughness={0.8} envMapIntensity={INDOOR_ENV} />
         </mesh>
-        {/* 石だたみの道と、両わきの縁石 */}
-        <mesh name="garden-path" geometry={geos.path} position-y={0.12} material={mats.path} receiveShadow />
-        {[-1, 1].map((s) => (
-          <mesh key={s} position={[s * (G.path.half + 0.08), 0.14, zPathEnd - T.z + pathLen / 2]} material={mats.curb} receiveShadow>
-            <boxGeometry args={[0.16, 0.06, pathLen]} />
-          </mesh>
-        ))}
         {/* 花だん：石の縁と芝 */}
         {geos.beds.map((b, i) => (
           <group key={i}>
@@ -295,8 +285,26 @@ export function ObservatoryGarden() {
       </group>
       <Sundial mats={mats} />
       <OldScope mats={mats} />
-      <Lectern tex={plaques.sundial} x={sundialPlaque.x} z={sundialPlaque.z} yaw={-0.7} />
-      <Lectern tex={plaques.scope} x={scopePlaque.x} z={scopePlaque.z} yaw={0.7} />
+      <Armillary mats={mats} />
+      <Lectern tex={plaques.arm} x={armPlaque.x} z={armPlaque.z} yaw={0.7} />
+      <Lectern tex={plaques.scope} x={scopePlaque.x} z={scopePlaque.z} yaw={-0.7} />
+      <Lectern tex={plaques.sundial} x={sundialPlaque.x} z={sundialPlaque.z} yaw={-0.35} />
+      <GardenBanners mats={mats} />
+      {/* 光だまり：足もとの灯りの下の床（足し算の光） */}
+      {GARDEN_BOLLARDS.map((b, i) => (
+        <mesh key={i} position={[b.x, 0.125, b.z]} rotation-x={-Math.PI / 2} renderOrder={1}>
+          <planeGeometry args={[3.4, 3.4]} />
+          <meshBasicMaterial map={pool} transparent opacity={0.42} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </mesh>
+      ))}
+      {/* 植えこみを下から照らす暖かい光（館の中にいるときだけ。スマホでは点けない） */}
+      {inside && !small && (
+        <>
+          <pointLight position={[T.x - 3.4, 1.6, T.z + 11.6]} intensity={26} distance={11} decay={1.6} color="#ffc98a" />
+          <pointLight position={[T.x + 4.4, 1.6, T.z + 11.4]} intensity={30} distance={12} decay={1.6} color="#ffc98a" />
+          <pointLight position={[T.x, 2.6, T.z + 7.4]} intensity={22} distance={10} decay={1.6} color="#ffd29a" />
+        </>
+      )}
       {GARDEN_BENCHES.map((b, i) => (
         <Bench key={i} {...b} mats={mats} />
       ))}
@@ -307,7 +315,128 @@ export function ObservatoryGarden() {
   )
 }
 
-type Mats = { bronze: THREE.Material; brass: THREE.Material; wood: THREE.Material; dial: THREE.Material; iron: THREE.Material; slat: THREE.Material; lamp: THREE.Material; curb: THREE.Material }
+type Mats = { gold: THREE.Material; door: THREE.Material; banner: THREE.Material; bronze: THREE.Material; brass: THREE.Material; wood: THREE.Material; dial: THREE.Material; iron: THREE.Material; slat: THREE.Material; lamp: THREE.Material; curb: THREE.Material }
+
+/** 小さな旗の絵：紺の地に金の星と輪（文字なし） */
+function bannerTex() {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 384
+  const g = c.getContext('2d')!
+  const gr = g.createLinearGradient(0, 0, 0, 384)
+  gr.addColorStop(0, '#1c2c55')
+  gr.addColorStop(1, '#0f1a3a')
+  g.fillStyle = gr
+  g.fillRect(0, 0, 128, 384)
+  g.strokeStyle = '#d9b560'
+  g.lineWidth = 3
+  g.strokeRect(8, 8, 112, 368)
+  g.beginPath()
+  g.arc(64, 130, 34, 0, Math.PI * 2)
+  g.stroke()
+  g.beginPath()
+  g.ellipse(64, 130, 48, 14, -0.4, 0, Math.PI * 2)
+  g.stroke()
+  g.fillStyle = '#d9b560'
+  for (const [x, y, r] of [[64, 130, 7], [30, 60, 3], [98, 78, 2.5], [40, 210, 2.5], [92, 236, 3.5], [64, 290, 2.5], [28, 320, 2], [100, 330, 2.5]]) {
+    g.beginPath()
+    g.arc(x, y, r, 0, Math.PI * 2)
+    g.fill()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** 花だんに立つ、小さな紺の旗（黒い柱から下げる） */
+function GardenBanners({ mats }: { mats: Mats }) {
+  const spots = [towerAt(-0.33, 13.9), towerAt(0.56, 13.6), towerAt(0.26, 11.0)]
+  return (
+    <>
+      {spots.map((p, i) => (
+        <group key={i} position={[p.x, G.curb, p.z]} rotation-y={i === 0 ? 0.25 : -0.3}>
+          <mesh position={[0, 1.35, 0]} material={mats.iron} castShadow>
+            <cylinderGeometry args={[0.03, 0.035, 2.7, 8]} />
+          </mesh>
+          <mesh position={[0.3, 2.62, 0]} rotation-z={Math.PI / 2} material={mats.iron}>
+            <cylinderGeometry args={[0.018, 0.018, 0.66, 6]} />
+          </mesh>
+          <mesh position={[0.33, 1.9, 0]} material={mats.banner} castShadow>
+            <planeGeometry args={[0.5, 1.4]} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  )
+}
+
+/** 金色の渾天儀：石の台の上の、大きな輪の組み合わせ（ゆっくり回る） */
+function Armillary({ mats }: { mats: Mats }) {
+  const spin = useRef<THREE.Group>(null)
+  useFrame((_, dt) => {
+    if (spin.current) spin.current.rotation.y += dt * 0.12
+  })
+  const p = GARDEN_ARMILLARY
+  const R = 0.92
+  const H = 0.85
+  const ring = (r: number, t: number, rot: [number, number, number], key: string) => (
+    <mesh key={key} rotation={rot} material={mats.gold} castShadow>
+      <torusGeometry args={[r, t, 10, 56]} />
+    </mesh>
+  )
+  return (
+    <group position={[p.x, 0, p.z]}>
+      {/* 石の台（2 段） */}
+      <mesh position={[0, H / 2, 0]} material={mats.curb} castShadow receiveShadow>
+        <boxGeometry args={[1.5, H, 1.5]} />
+      </mesh>
+      <mesh position={[0, H + 0.06, 0]} material={mats.curb} castShadow receiveShadow>
+        <boxGeometry args={[1.66, 0.12, 1.66]} />
+      </mesh>
+      <group position={[0, H + 0.12, 0]}>
+        {/* 脚と受け皿 */}
+        <mesh position={[0, 0.06, 0]} material={mats.gold} castShadow>
+          <cylinderGeometry args={[0.34, 0.42, 0.12, 24]} />
+        </mesh>
+        <mesh position={[0, 0.28, 0]} material={mats.gold} castShadow>
+          <cylinderGeometry args={[0.07, 0.16, 0.36, 16]} />
+        </mesh>
+        <mesh position={[0, 0.5, 0]} material={mats.gold}>
+          <sphereGeometry args={[0.11, 16, 12]} />
+        </mesh>
+        <group position={[0, 0.56 + R, 0]}>
+          {/* 地平の輪（動かない）と子午線の輪 */}
+          <mesh rotation-x={Math.PI / 2} material={mats.gold} castShadow>
+            <torusGeometry args={[R + 0.06, 0.045, 10, 64]} />
+          </mesh>
+          {ring(R + 0.02, 0.04, [0, 0, 0], 'meridian')}
+          {/* 中の輪（天の赤道・黄道・回帰線）は、かたむいた軸のまわりを回る */}
+          <group rotation-z={0.5}>
+            <group ref={spin}>
+              {ring(R - 0.08, 0.03, [Math.PI / 2, 0, 0], 'equator')}
+              {ring(R - 0.08, 0.03, [Math.PI / 2 - 0.41, 0, 0], 'ecliptic')}
+              {ring(R - 0.08, 0.026, [0, Math.PI / 2, 0], 'colure')}
+              {ring(R - 0.08, 0.026, [0, 0, 0], 'colure2')}
+              <mesh position={[0, (R - 0.08) * 0.4, 0]} rotation-x={Math.PI / 2} material={mats.gold}>
+                <torusGeometry args={[(R - 0.08) * 0.915, 0.018, 8, 48]} />
+              </mesh>
+              <mesh position={[0, -(R - 0.08) * 0.4, 0]} rotation-x={Math.PI / 2} material={mats.gold}>
+                <torusGeometry args={[(R - 0.08) * 0.915, 0.018, 8, 48]} />
+              </mesh>
+            </group>
+            {/* 軸と、まん中の地球 */}
+            <mesh material={mats.gold}>
+              <cylinderGeometry args={[0.016, 0.016, R * 2 + 0.3, 8]} />
+            </mesh>
+            <mesh material={mats.bronze}>
+              <sphereGeometry args={[0.13, 20, 14]} />
+            </mesh>
+          </group>
+        </group>
+      </group>
+    </group>
+  )
+}
 
 /** 日時計：石の柱の上の、青銅の文字盤と三角の針（北を向き、緯度の角度で立つ） */
 function Sundial({ mats }: { mats: Mats }) {
@@ -354,7 +483,7 @@ function OldScope({ mats }: { mats: Mats }) {
   const p = GARDEN_SCOPE
   const H = 0.62
   return (
-    <group position={[p.x, 0, p.z]} rotation-y={-0.9}>
+    <group position={[p.x, 0, p.z]} rotation-y={2.3} scale={1.4}>
       <mesh position={[0, H / 2, 0]} material={mats.curb} castShadow receiveShadow>
         <boxGeometry args={[1.05, H, 1.05]} />
       </mesh>
@@ -466,8 +595,86 @@ function Bollards({ mats, glow }: { mats: Mats; glow: THREE.Texture }) {
   )
 }
 
+/** アジサイ風の花の玉の絵：白い小花のつぶつぶ（かげの青みと、まん中の点） */
+function flowerHeadTex() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#b9c2dc'
+  g.fillRect(0, 0, 256, 256)
+  const rnd = rand(5)
+  for (let i = 0; i < 520; i++) {
+    const x = rnd() * 256
+    const y = rnd() * 256
+    const rr = 7 + rnd() * 5
+    const gr = g.createRadialGradient(x, y, 1, x, y, rr)
+    gr.addColorStop(0, '#ffffff')
+    gr.addColorStop(0.75, '#f3f5ff')
+    gr.addColorStop(1, 'rgba(200,208,235,0.9)')
+    g.fillStyle = gr
+    // 4 枚の花びら
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + i
+      g.beginPath()
+      g.ellipse(x + Math.cos(a) * rr * 0.45, y + Math.sin(a) * rr * 0.45, rr * 0.5, rr * 0.38, a, 0, Math.PI * 2)
+      g.fill()
+    }
+    g.fillStyle = '#c9cf9a'
+    g.beginPath()
+    g.arc(x, y, 1.3, 0, Math.PI * 2)
+    g.fill()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+/** ラベンダー風の 1 株：細い緑の茎の先に、紫の穂（頂点の色） */
+function lavenderClump(rnd: () => number) {
+  const parts: THREE.BufferGeometry[] = []
+  const paint = (g: THREE.BufferGeometry, col: string, col2 = col) => {
+    const c1 = new THREE.Color(col)
+    const c2 = new THREE.Color(col2)
+    const pos = g.attributes.position
+    g.computeBoundingBox()
+    const { min, max } = g.boundingBox!
+    const arr = new Float32Array(pos.count * 3)
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) - min.y) / Math.max(0.001, max.y - min.y)
+      arr.set([c1.r + (c2.r - c1.r) * t, c1.g + (c2.g - c1.g) * t, c1.b + (c2.b - c1.b) * t], i * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3))
+    return g
+  }
+  const purples = ['#7a5bd0', '#8a66e0', '#6a4fc0', '#9a7ae8', '#5b63d8']
+  for (let i = 0; i < 16; i++) {
+    const a = rnd() * 6.3
+    const d = rnd() * 0.2
+    const lean = 0.1 + rnd() * 0.35
+    const h = 0.3 + rnd() * 0.22
+    const stem = paint(new THREE.CylinderGeometry(0.006, 0.01, h, 4), '#4c7a3c', '#7fa25c')
+    stem.translate(0, h / 2, 0)
+    const spike = paint(new THREE.CylinderGeometry(0.012, 0.03, 0.2, 5), purples[i % purples.length], '#b9a2f2')
+    spike.translate(0, h + 0.09, 0)
+    for (const g of [stem, spike]) {
+      g.rotateZ(-lean)
+      g.rotateY(a)
+      g.translate(Math.cos(a) * d, 0, -Math.sin(a) * d)
+      parts.push(g)
+    }
+  }
+  // 根もとの葉のかたまり
+  const base = paint(new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#4f7a44', '#86a868')
+  base.scale(1, 0.8, 1)
+  parts.push(base)
+  const out = mergeGeometries(parts.map((g) => g.toNonIndexed()))
+  for (const g of parts) g.dispose()
+  return out
+}
+
 /** 植物：鉢植え（大 2 種）と、花だんの花（3 種）。館に入ったら読む */
-type KitName = 'pot1' | 'pot1_leaves' | 'pot2' | 'pot2_leaves' | 'peri_a' | 'peri_b' | 'peri_c' | 'gaz_a' | 'gaz_b' | 'urs_a' | 'urs_b' | 'clay' | 'calathea_a' | 'anthurium_a' | 'fern_a' | 'arrow'
+type KitName = 'pot1' | 'pot1_leaves' | 'pot2' | 'pot2_leaves' | 'peri_a' | 'peri_b' | 'peri_c' | 'gaz_a' | 'gaz_b' | 'urs_a' | 'urs_b' | 'clay' | 'calathea_a' | 'anthurium_a' | 'fern_a' | 'arrow' | 'rock_a' | 'rock_b'
 function Plants({ small }: { small: boolean }) {
   const inside = useEarthTown((s) => s.inside)
   const [go, setGo] = useState(false)
@@ -491,11 +698,11 @@ function Plants({ small }: { small: boolean }) {
             t.anisotropy = 4
             return t
           })
-        const [gltf, forest, leavesA, leavesB] = await Promise.all([loader.loadAsync(`${BASE}models/garden-kit.glb`), loader.loadAsync(`${BASE}models/forest-kit.glb`), leafTex('leavesA'), leafTex('leavesB')])
-        if (dead) return (leavesA.dispose(), leavesB.dispose())
+        const [gltf, forest, leavesA, leavesB, props] = await Promise.all([loader.loadAsync(`${BASE}models/garden-kit.glb`), loader.loadAsync(`${BASE}models/forest-kit.glb`), leafTex('leavesA'), leafTex('leavesB'), leafTex('props')])
+        if (dead) return (leavesA.dispose(), leavesB.dispose(), props.dispose())
         // 森の部品（カラテア・アンスリウム・シダ・矢じりの葉）：画像は別のファイル。根元が暗い頂点の色つき
         const forestMat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8, envMapIntensity: INDOOR_ENV })
-        const fMats = { leavesA: forestMat(leavesA), leavesB: forestMat(leavesB) }
+        const fMats = { leavesA: forestMat(leavesA), leavesB: forestMat(leavesB), props: new THREE.MeshStandardMaterial({ map: props, vertexColors: true, roughness: 0.95, color: '#d9d2c6', envMapIntensity: INDOOR_ENV }) }
         // 形は量子化されている（大きさは部品の変換に入っている）ので、ふつうの数に戻して変換を焼きこむ
         const parts = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }>()
         const take = (root: THREE.Object3D, keep: (name: string) => boolean, mat?: (m: THREE.Mesh) => THREE.Material) => {
@@ -520,8 +727,8 @@ function Plants({ small }: { small: boolean }) {
           })
         }
         take(gltf.scene, () => true)
-        const FOREST = ['calathea_a', 'anthurium_a', 'fern_a', 'arrow']
-        take(forest.scene, (n) => FOREST.includes(n), (m) => ((m.material as THREE.Material).name === 'leavesB' ? fMats.leavesB : fMats.leavesA))
+        const FOREST = ['calathea_a', 'anthurium_a', 'fern_a', 'arrow', 'rock_a', 'rock_b']
+        take(forest.scene, (n) => FOREST.includes(n), (m) => fMats[((m.material as THREE.Material).name as keyof typeof fMats) in fMats ? ((m.material as THREE.Material).name as keyof typeof fMats) : 'leavesA'])
         // 使わない森の部品と、元の形は捨てる
         for (const root of [gltf.scene, forest.scene])
           root.traverse((o) => {
@@ -551,15 +758,18 @@ function Plants({ small }: { small: boolean }) {
           g.computeBoundingBox()
           return g.boundingBox!.min.y
         }
-        const avoidBush = [...GARDEN_TREES.map((t) => ({ ...t, r: 0.45 })), { ...GARDEN_SUNDIAL, r: 0.95 }, { ...GARDEN_SCOPE, r: 1.05 }]
+        const avoidBush = [...GARDEN_TREES.map((t) => ({ ...t, r: 0.45 })), { ...GARDEN_SUNDIAL, r: 0.95 }, { ...GARDEN_SCOPE, r: 1.05 }, { ...GARDEN_ARMILLARY, r: 1.35 }]
         // 奥の列：大きな葉の株（鉢植えの葉、森のアンスリウム・矢じりの葉）。手前の列：カラテアとシダ
         const rows: { at: (b: (typeof G.beds)[number]) => number; step: number; kinds: KitName[]; sc: [number, number] }[] = [
           { at: (b) => b.r1 - 0.7, step: small ? 1.6 : 0.95, kinds: ['pot2_leaves', 'anthurium_a', 'arrow', 'pot1_leaves', 'anthurium_a', 'arrow'], sc: [1.5, 2.1] },
-          { at: (b) => (b.r0 + b.r1) / 2, step: small ? 2.4 : 1.5, kinds: ['calathea_a', 'fern_a', 'calathea_a'], sc: [1.7, 2.3] },
+          { at: (b) => (b.r0 + b.r1) / 2, step: small ? 2.4 : 1.3, kinds: ['calathea_a', 'fern_a', 'calathea_a', 'arrow'], sc: [1.7, 2.3] },
+          // 広い花だん（前庭）は、もう 1 列
+          { at: (b) => (b.r1 - b.r0 > 3 ? b.r0 + 1.0 : 0), step: small ? 2.4 : 1.4, kinds: ['calathea_a', 'fern_a', 'anthurium_a'], sc: [1.5, 2.0] },
         ]
         for (const row of rows)
           for (const b of G.beds) {
             const rb = row.at(b)
+            if (!rb) continue
             const n = Math.max(1, Math.round(((b.a1 - b.a0) * rb) / row.step))
             for (let i = 0; i < n; i++) {
               const a = b.a0 + ((b.a1 - b.a0) * (i + 0.2 + r() * 0.6)) / n
@@ -572,14 +782,14 @@ function Plants({ small }: { small: boolean }) {
             }
           }
         // 花だんの花：縁の内側に、すきまを空けて（木・台のまわりはよける）
-        const avoid = [...GARDEN_TREES.map((t) => ({ ...t, r: 0.7 })), { ...GARDEN_SUNDIAL, r: 0.65 }, { ...GARDEN_SCOPE, r: 0.85 }]
+        const avoid = [...GARDEN_TREES.map((t) => ({ ...t, r: 0.7 })), { ...GARDEN_SUNDIAL, r: 0.65 }, { ...GARDEN_SCOPE, r: 0.85 }, { ...GARDEN_ARMILLARY, r: 1.2 }]
         const placed: [number, number][] = []
-        const want = small ? 120 : 300
+        const want = small ? 130 : 360
         const gap = small ? 0.48 : 0.32
         for (let k = 0; k < want * 12 && placed.length < want; k++) {
           const { r0, r1, a0, a1 } = G.beds[Math.floor(r() * G.beds.length * 0.999)]
           // 広い花だんほど多く（広さで選び直す）
-          if (r() > ((a1 - a0) * (r0 + r1)) / 2 / 20) continue
+          if (r() > ((a1 - a0) * (r1 * r1 - r0 * r0)) / 2 / 34) continue
           const a = a0 + (a1 - a0) * r()
           const rr = r0 + 0.35 + (r1 - r0 - 0.7) * r()
           const p = towerAt(a, rr)
@@ -593,9 +803,79 @@ function Plants({ small }: { small: boolean }) {
           const n: KitName = edge ? (pick < 0.5 ? 'gaz_a' : pick < 0.8 ? 'gaz_b' : 'urs_a') : pick < 0.4 ? 'peri_a' : pick < 0.7 ? 'peri_b' : pick < 0.85 ? 'urs_b' : 'peri_c'
           add(n, p.x, p.z, (n.startsWith('peri') ? 3.0 : 3.2) * (0.85 + r() * 0.35), r() * 6.3)
         }
+        // 石：花だんの手前のふちに
+        for (const b of G.beds) {
+          const n = Math.max(1, Math.round(((b.a1 - b.a0) * b.r0) / 3.2))
+          for (let i = 0; i < n; i++) {
+            const front = b.r1 - b.r0 > 3 ? (i % 2 ? b.r1 - 0.55 : b.r0 + 0.55) : b.r0 + 0.5
+            const p = towerAt(b.a0 + (b.a1 - b.a0) * (0.12 + 0.76 * r()), front)
+            if (avoid.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r)) continue
+            add(r() < 0.5 ? 'rock_a' : 'rock_b', p.x, p.z, 0.2 + r() * 0.16, r() * 6.3, -0.05)
+          }
+        }
         const m = new THREE.Matrix4()
         const q = new THREE.Quaternion()
         const up = new THREE.Vector3(0, 1, 0)
+        // アジサイ風の白い花の玉と、ラベンダー風の紫の穂（イメージ画像の白と紫のかたまり）
+        {
+          const headTex = flowerHeadTex()
+          const headMat = new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.85, envMapIntensity: INDOOR_ENV * 1.4 })
+          const heads: [number, number, number, number, THREE.Color][] = []
+          const clumps: [number, number, number, number][] = []
+          const tints = ['#ffffff', '#f4f6ff', '#e6ecff', '#f7efff', '#d9defc']
+          const nb = small ? 12 : 30
+          const nl = small ? 14 : 40
+          const spotIn = (edge: boolean) => {
+            for (let k = 0; k < 60; k++) {
+              const b = G.beds[Math.floor(r() * G.beds.length * 0.999)]
+              if (r() > ((b.a1 - b.a0) * (b.r1 * b.r1 - b.r0 * b.r0)) / 2 / 34) continue
+              const w = b.r1 - b.r0
+              const rr = edge ? (r() < 0.5 ? b.r0 + 0.45 + r() * 0.25 : b.r1 - 0.45 - r() * 0.25) : b.r0 + 0.8 + (w - 1.6) * r()
+              const p = towerAt(b.a0 + (b.a1 - b.a0) * (0.06 + 0.88 * r()), rr)
+              if (!inGardenBed(p.x, p.z, -0.3)) continue
+              if (avoid.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r)) continue
+              return p
+            }
+            return null
+          }
+          for (let i = 0; i < nb; i++) {
+            const p = spotIn(false)
+            if (!p) continue
+            // 緑の株の上に、花の玉を 6〜9 こ
+            add('arrow', p.x, p.z, 1.5 + r() * 0.4, r() * 6.3, -0.1)
+            const tint = new THREE.Color(tints[Math.floor(r() * tints.length)])
+            const n = 6 + Math.floor(r() * 4)
+            for (let k = 0; k < n; k++) {
+              const a = r() * 6.3
+              const d = 0.12 + r() * 0.42
+              heads.push([p.x + Math.cos(a) * d, G.curb + 0.5 + r() * 0.3 - d * 0.35, p.z + Math.sin(a) * d, 0.13 + r() * 0.06, tint])
+            }
+          }
+          for (let i = 0; i < nl; i++) {
+            const p = spotIn(true)
+            if (p) clumps.push([p.x, p.z, 0.65 + r() * 0.35, r() * 6.3])
+          }
+          const headGeo = new THREE.IcosahedronGeometry(1, 2)
+          const hm = new THREE.InstancedMesh(headGeo, headMat, heads.length)
+          heads.forEach(([x, y, z, sc, tint], i) => {
+            m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(new THREE.Euler(r() * 3, r() * 6, 0)), new THREE.Vector3(sc, sc * 0.82, sc))
+            hm.setMatrixAt(i, m)
+            hm.setColorAt(i, tint)
+          })
+          if (hm.instanceColor) hm.instanceColor.needsUpdate = true
+          const clumpGeo = lavenderClump(rand(77))
+          const cm = new THREE.InstancedMesh(clumpGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: INDOOR_ENV * 1.3 }), clumps.length)
+          clumps.forEach(([x, z, sc, yaw], i) => {
+            m.compose(new THREE.Vector3(x, G.curb, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(sc, sc, sc))
+            cm.setMatrixAt(i, m)
+          })
+          for (const im of [hm, cm]) {
+            im.receiveShadow = true
+            im.computeBoundingSphere()
+            made.push(im)
+            group.current?.add(im)
+          }
+        }
         for (const [n, list] of spots) {
           const src = find(n)
           if (!src) continue
@@ -607,7 +887,7 @@ function Plants({ small }: { small: boolean }) {
             m.compose(new THREE.Vector3(x, bed + dy, z), q.setFromAxisAngle(up, yaw), new THREE.Vector3(s, s, s))
             im.setMatrixAt(i, m)
           })
-          im.castShadow = n.startsWith('pot') && !n.endsWith('leaves')
+          im.castShadow = (n.startsWith('pot') && !n.endsWith('leaves')) || n.startsWith('rock')
           im.receiveShadow = true
           im.computeBoundingSphere()
           made.push(im)

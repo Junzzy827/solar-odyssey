@@ -173,6 +173,9 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       scopeTitle: 'THE FIRST TELESCOPES',
       scope1: 'In 1609 Galileo turned a small spyglass to the night sky',
       scope2: 'and saw moons around Jupiter and mountains on the Moon.',
+      armTitle: 'ARMILLARY SPHERE',
+      arm1: 'A model of the sky: rings for the horizon, the equator',
+      arm2: 'and the path of the Sun, with the Earth at the centre.',
     },
     /** 未来のコーナー（英語：町の中の文字） */
     future: {

@@ -99,37 +99,44 @@ export const OLD_FURNITURE = {
 export const OLD_GARDEN = {
   r: 9.5,
   curb: 0.5,
-  /** 花だん：r0〜r1 の輪の、a0〜a1 の扇。内の輪は塔をかこみ、外の輪は道の両わき（日時計と望遠鏡） */
+  /**
+   * 花だん：r0〜r1 の輪の、a0〜a1 の扇。内の輪は塔をかこみ、外の 2 つは前庭の両わき（渾天儀と望遠鏡）。
+   * 前庭は扉から手前へ広がる（junji 2026-12-03 夜：イメージ画像のように、細い道ではなく広い敷石の前庭）
+   */
   beds: [
     { r0: 6.9, r1: 8.9, a0: -0.64, a1: -0.22 },
     { r0: 6.9, r1: 8.9, a0: 0.22, a1: 1.3 },
     { r0: 6.9, r1: 8.9, a0: 1.84, a1: Math.PI + 0.64 },
-    { r0: 10.3, r1: 12.6, a0: -0.42, a1: -0.15 },
-    { r0: 10.3, r1: 12.6, a0: 0.15, a1: 0.72 },
+    { r0: 10.2, r1: 14.6, a0: -0.385, a1: -0.2 },
+    { r0: 10.2, r1: 14.6, a0: 0.2, a1: 0.6 },
   ],
-  /** 南へ続く道：幅の半分と、南のはし */
-  path: { half: 1.3, z1: -40 },
 }
 const gAt = (a: number, r: number) => towerAt(a, r)
-/** 道の両わきの花だんの、石の台の上の日時計と古い望遠鏡 */
-export const GARDEN_SUNDIAL = { ...gAt(0.34, 11.45), r: 0.5 }
-export const GARDEN_SCOPE = { ...gAt(-0.29, 11.45), r: 0.55 }
+/** 前庭の花だんの石の台：左に金色の渾天儀、右に古い望遠鏡。日時計は扉の右の花だん */
+export const GARDEN_ARMILLARY = { ...gAt(-0.295, 12.2), r: 0.75 }
+export const GARDEN_SCOPE = { ...gAt(0.36, 13.0), r: 0.75 }
+export const GARDEN_SUNDIAL = { ...gAt(0.52, 7.9), r: 0.5 }
 /** 花だんの木（高さ 6〜8 m） */
 export const GARDEN_TREES = [
-  ...[gAt(0.98, 7.95), gAt(2.2, 7.9), gAt(2.86, 7.9), gAt(3.5, 7.95)].map((p) => ({ ...p, s: 0.74, yard: false })),
-  { ...gAt(0.6, 11.5), s: 0.6, yard: false },
+  // 塔（主役）の正面はあける：木は両わきと後ろに
+  ...[gAt(-0.58, 8.0), gAt(1.05, 7.95), gAt(2.2, 7.9), gAt(2.86, 7.9), gAt(3.5, 7.95)].map((p) => ({ ...p, s: 0.74, yard: false })),
+  { ...gAt(0.555, 11.3), s: 0.6, yard: false },
+  { ...gAt(-0.365, 11.0), s: 0.55, yard: false },
 ]
-/** 外まわりの鉢植え（東はシャトルのさくに近いので置かない。道の両わきは花だん）と、道の入口の鉢 */
+/** 外まわりの鉢植え（東はシャトルのさくに近いので置かない）と、前庭の入口の鉢 */
 export const GARDEN_POTS: { x: number; z: number; kind: 0 | 1 }[] = [
-  ...[-0.55, 0.95, 2.3, 2.62, 2.94, 3.26, 3.56].map((a, i) => ({ ...gAt(a, 9.95), kind: (i % 2) as 0 | 1 })),
-  ...[-1, 1].map((s, i) => ({ x: OLD_TOWER.x + s * 2.35, z: -41.2, kind: i as 0 | 1 })),
+  ...[0.95, 2.3, 2.62, 2.94, 3.26, 3.56].map((a, i) => ({ ...gAt(a, 9.95), kind: (i % 2) as 0 | 1 })),
+  ...[-0.165, 0.165].map((a, i) => ({ ...gAt(a, 15.25), kind: i as 0 | 1 })),
+  { ...gAt(0.66, 13.0), kind: 0 },
 ]
-/** 道のわきのベンチ（道のほうを向く） */
-export const GARDEN_BENCHES = [-1, 1].map((s) => ({ x: OLD_TOWER.x + s * 2.75, z: -44.0, yaw: -s * (Math.PI / 2) }))
-/** 足もとの灯り：道の両わきと、広場のふち */
+/** 前庭の花だんの手前のベンチ（外＝手前を向く） */
+export const GARDEN_BENCHES = [-0.3, 0.4].map((a) => ({ ...gAt(a, 15.35), yaw: a + Math.PI }))
+/** 足もとの灯り：前庭の花だんのかどと、広場のふち */
 export const GARDEN_BOLLARDS: { x: number; z: number }[] = [
-  ...[-1, 1].flatMap((s) => [-52, -48.3, -44.6, -40.9].map((z) => ({ x: OLD_TOWER.x + s * 1.6, z }))),
+  ...[-1, 1].flatMap((s) => [gAt(s * 0.19, 7.3), gAt(s * 0.172, 10.5), gAt(s * 0.172, 14.5)]),
   ...[0.95, 1.6, 2.24, 3.0, 3.7].map((a) => gAt(a, 9.25)),
+  gAt(0.635, 11.4),
+  gAt(0.63, 14.3),
 ]
 /** ガラスの屋根（庭の上と、日が差しこむ南東の側）：屋根の西半分の、z0〜z1 */
 export const SKYLIGHT = { z0: -74, z1: -26 }
@@ -512,7 +519,7 @@ export function posts(): Circle[] {
       }
     }
     for (const p of GARDEN_POTS) out.push({ x: p.x, z: p.z, r: 0.42 })
-    for (const b of GARDEN_BENCHES) for (const dz of [-0.5, 0.5]) out.push({ x: b.x, z: b.z + dz, r: 0.5 })
+    for (const b of GARDEN_BENCHES) for (const d of [-0.5, 0.5]) out.push({ x: b.x + Math.cos(b.yaw) * d, z: b.z - Math.sin(b.yaw) * d, r: 0.5 })
     for (const b of GARDEN_BOLLARDS) out.push({ ...b, r: 0.12 })
   }
   for (const k of FUTURE_SHIPS) out.push({ x: k.x, z: k.z, r: PED_R })
