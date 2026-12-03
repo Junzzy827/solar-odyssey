@@ -356,7 +356,9 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const y = heightAt(x, z)
       const sc = d < 9 ? 0.45 + r4() * 0.3 : 0.7 + r4() * 0.5
       if (d > 9 && y + 3.2 * sc > cam.pos.y - 0.3 - d * 0.1) continue
-      shrubs[Math.floor(r4() * 4)].push({ x, y: y - 0.4, z, s: sc, rot: r4() * 6.28, col: tint(r4, [0.6, 0.78, 0.48], 0.35) })
+      // 茂み（大きな葉）と、沈めた低い木の頭（細かい葉）を半々にまぜる
+      if (r4() < 0.5) trees[Math.floor(r4() * 4)].push({ x, y: y - 3.4 * sc, z, s: sc * 0.5, rot: r4() * 6.28, col: tint(r4, [0.62, 0.78, 0.5], 0.35) })
+      else shrubs[Math.floor(r4() * 4)].push({ x, y: y - 0.4, z, s: sc, rot: r4() * 6.28, col: tint(r4, [0.55, 0.72, 0.45], 0.35) })
     }
   }
   if (cut === 'town') {

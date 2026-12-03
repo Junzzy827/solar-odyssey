@@ -4,7 +4,7 @@ import * as THREE from 'three'
 
 const srgb = (hex: string) => new THREE.Color(hex)
 /** 天頂（午後の濃い青。地平線へ白っぽくなる差を強く） */
-export const SKY_ZENITH = srgb('#2a74e6')
+export const SKY_ZENITH = srgb('#2269df')
 /** 地平線（#aad1fc〜#d4e7fb：ほぼ白に近い水色） */
 export const SKY_HORIZON = srgb('#cfe4fa')
 /** 遠くのかすみ（地平線の空と同じ色に溶ける） */
