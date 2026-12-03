@@ -450,11 +450,11 @@ function LaunchSite() {
   }, [])
   const mats = useMemo(
     () => ({
-      tower: lightFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 0.55),
-      white: lightFog(new THREE.MeshStandardMaterial({ color: '#eceeee', roughness: 0.55 }), 0.55),
+      tower: lightFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 0.3),
+      white: lightFog(new THREE.MeshStandardMaterial({ color: '#f4f6f6', roughness: 0.55 }), 0.25),
       orange: new THREE.MeshStandardMaterial({ color: '#c9864a', roughness: 0.6 }),
       // 整備塔：かすみをさらに弱く（町の坂の遠くの地平線で、白い縦の線として読めるように）
-      tall: lightFog(new THREE.MeshStandardMaterial({ color: '#f2f3f2', roughness: 0.5 }), 0.2),
+      tall: lightFog(new THREE.MeshStandardMaterial({ color: '#f8f9f8', roughness: 0.5 }), 0.08),
       gray: lightFog(new THREE.MeshStandardMaterial({ color: '#9aa0a4', roughness: 0.8 }), 0.55),
       pad: new THREE.MeshStandardMaterial({ color: '#8d8f8a', roughness: 0.95 }),
     }),
@@ -491,8 +491,8 @@ function LaunchSite() {
         )
       })}
       {/* 組み立て棟（白い大きな箱）と、低い建物 */}
-      <mesh position={[1530, heightAt(1530, -2250) + 40, -2250]} material={mats.white} castShadow>
-        <boxGeometry args={[60, 80, 45]} />
+      <mesh position={[1530, heightAt(1530, -2250) + 47, -2250]} material={mats.tall} castShadow>
+        <boxGeometry args={[70, 95, 50]} />
       </mesh>
       <mesh position={[1460, heightAt(1460, -2215) + 10, -2215]} material={mats.white} castShadow>
         <boxGeometry args={[50, 20, 30]} />
@@ -503,6 +503,26 @@ function LaunchSite() {
       <mesh position={[1260, heightAt(1260, -2190) + 7, -2190]} material={mats.white}>
         <boxGeometry args={[30, 14, 22]} />
       </mesh>
+      {/* 白い建物のかたまり（町の坂から見て、発射場が白くはっきり読めるように） */}
+      {(
+        [
+          [1600, -2200, 34, 46, 30],
+          [1660, -2240, 26, 28, 24],
+          [1390, -2240, 40, 24, 26],
+          [1330, -2160, 22, 16, 18],
+          [1720, -2190, 30, 18, 20],
+        ] as const
+      ).map(([x, z, w, hgt, d], i) => (
+        <mesh key={i} position={[x, heightAt(x, z) + hgt / 2, z]} material={i < 2 ? mats.tall : mats.white} castShadow>
+          <boxGeometry args={[w, hgt, d]} />
+        </mesh>
+      ))}
+      {/* 燃料の丸いタンク */}
+      {[0, 1, 2].map((i) => (
+        <mesh key={'t' + i} position={[1800 + i * 28, heightAt(1800 + i * 28, -2230) + 9, -2230]} material={mats.white}>
+          <sphereGeometry args={[11, 16, 12]} />
+        </mesh>
+      ))}
     </>
   )
 }

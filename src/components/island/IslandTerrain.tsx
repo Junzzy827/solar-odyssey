@@ -162,8 +162,11 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   g = mix(g, gDry, smoothstep(0.6, 0.85, n2) * 0.45);
   g *= 0.82 + 0.3 * n3 + 0.12 * n4;
   // 草地の大きなまだら（5〜20 m）：枯れた黄色とオリーブ色
-  g = mix(g, g * vec3(1.25, 1.08, 0.72), smoothstep(0.55, 0.8, isl_noise(W.xz * 0.06 + 3.0)) * 0.7);
-  g = mix(g, g * vec3(0.8, 0.88, 0.78), smoothstep(0.55, 0.8, isl_noise(W.xz * 0.09 + 21.0)) * 0.5);
+  // 10〜30 m のはっきりしたまだら：乾いた所は麦わら色、湿った所は濃いオリーブ（遠くからも見える強さ）
+  float pt = isl_fbm(W.xz * 0.035 + 3.0);
+  g = mix(g, vec3(0.21, 0.175, 0.075) * (0.9 + 0.2 * n3), smoothstep(0.55, 0.72, pt) * 0.8);
+  g = mix(g, vec3(0.065, 0.085, 0.028) * (0.9 + 0.2 * n3), smoothstep(0.42, 0.28, pt) * 0.75);
+  g = mix(g, g * vec3(1.25, 1.08, 0.72), smoothstep(0.55, 0.8, isl_noise(W.xz * 0.06 + 3.0)) * 0.4);
   // 刈った芝（公園）：明るく、むらが少ない
   vec3 lawn = mix(vec3(0.205, 0.25, 0.035), vec3(0.11, 0.17, 0.03), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
   // 芝の大きなむら（5〜20 m）：オリーブ色、黄緑、濃い緑のまだら
@@ -201,7 +204,7 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   float sandAmt = (1.0 - smoothstep(2.6, 5.0 + 2.5 * n2, W.y)) * (1.0 - vIslMask.x * 0.85) * (1.0 - smoothstep(0.25, 0.45, slope));
   float forestAmt = vIslMask.y * (1.0 - rockAmt);
   vec3 c = g;
-  c = mix(c, soil, vIslMask.z * smoothstep(0.3, 0.6, fract(W.x * 0.9) * 0.5 + n4 * 0.5));
+  c = mix(c, soil * vec3(1.25, 1.15, 1.0), vIslMask.z * (0.75 + 0.25 * smoothstep(0.3, 0.6, n4)));
   c = mix(c, fo, smoothstep(0.2, 0.6, forestAmt));
   c = mix(c, rock, rockAmt);
   c = mix(c, sand, sandAmt);
