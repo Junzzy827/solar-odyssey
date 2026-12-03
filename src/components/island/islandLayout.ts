@@ -164,7 +164,7 @@ export const ROADS: Road[] = [
 const FLATS: Flat[] = [
   { x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, r: 22, h: NaN, soft: 25 },
   { x: MUSEUM.x, z: MUSEUM.z + 20, r: 260, h: NaN, soft: 160 },
-  ...PADS.map((p) => ({ x: p.x, z: p.z, r: 90, h: 9, soft: 60 })),
+  ...PADS.map((p) => ({ x: p.x, z: p.z, r: 90, h: 6.5, soft: 60 })),
 ]
 
 // ---- 高さ ----
@@ -214,7 +214,7 @@ function rawHeight(x: number, z: number) {
   // 発射場の岬は低く平ら
   const lc = segDist(x, z, LAUNCH_CAPE.ax, LAUNCH_CAPE.az, LAUNCH_CAPE.bx, LAUNCH_CAPE.bz)
   const flatLaunch = 1 - smooth(LAUNCH_CAPE.r - 40, LAUNCH_CAPE.r + 300, lc.d)
-  h = h + (Math.min(h, 7 + 4 * fbm(x / 200, z / 200, 2) + 14 * smooth(0.85, 1, lc.t)) - h) * flatLaunch
+  h = h + (Math.min(h, 4.2 + 3 * fbm(x / 200, z / 200, 2) + 14 * smooth(0.85, 1, lc.t)) - h) * flatLaunch
   return h
 }
 

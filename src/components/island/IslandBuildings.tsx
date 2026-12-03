@@ -324,7 +324,7 @@ function RoadSide() {
     const rail: THREE.BufferGeometry[] = []
     const posts: THREE.BufferGeometry[] = []
     const block: THREE.BufferGeometry[] = []
-    const galv = new THREE.Color(0.3, 0.3, 0.29)
+    const galv = new THREE.Color(0.52, 0.53, 0.52)
     const conc = new THREE.Color(0.36, 0.35, 0.32)
     // ガードレール（左：道の西）。波形の板を 1 m ごとの箱でつなぐ
     for (let i = 2; i < s.length - 30; i++) {
@@ -375,7 +375,7 @@ function RoadSide() {
     return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, envMapIntensity: 0.4, map: b.map, bumpMap: b.bump, bumpScale: 2.5 })
   }, [])
   const mat = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.35 })
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.6 })
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBw = (modelMatrix * vec4(position, 1.0)).xyz;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vBw;\n${GLSL_NOISE}`).replace(
@@ -518,18 +518,89 @@ function Crops() {
 }
 
 // ---- 宇宙の博物館 ----
+/** 足元の陰（建物が地面に接する所の暗いにじみ）：ぼかした形を透明度にした板 */
+function contactShadowTexture(round: boolean) {
+  const S = 256
+  const c = document.createElement('canvas')
+  c.width = c.height = S
+  const g = c.getContext('2d')!
+  g.filter = 'blur(22px)'
+  g.fillStyle = '#fff'
+  if (round) {
+    g.beginPath()
+    g.arc(S / 2, S / 2, S * 0.36, 0, Math.PI * 2)
+    g.fill()
+  } else g.fillRect(S * 0.16, S * 0.16, S * 0.68, S * 0.68)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.NoColorSpace
+  return t
+}
+
+function ContactShadow({ x, z, w, d, round = false, y = 0.06, k = 0.5 }: { x: number; z: number; w: number; d: number; round?: boolean; y?: number; k?: number }) {
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#0b1220', alphaMap: contactShadowTexture(round), transparent: true, opacity: k, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), [round, k])
+  useEffect(() => () => {
+    mat.alphaMap?.dispose()
+    mat.dispose()
+  }, [mat])
+  // 板の大きさは形の 1 / 0.68 倍（ぼかしの分、外へにじむ）
+  return (
+    <mesh position={[x, y, z]} rotation-x={-Math.PI / 2} material={mat} renderOrder={1}>
+      <planeGeometry args={[w / 0.68, d / 0.68]} />
+    </mesh>
+  )
+}
+
+/** 博物館の白い面：しっくいの絵を、この形の UV（0〜1）に合わせて何回くり返すか */
+function museumWhite(color: string, ru: number, rv: number) {
+  const sf = islandSurfaces().plaster
+  const map = sf.map.clone()
+  const bump = sf.bump.clone()
+  for (const t of [map, bump]) {
+    t.repeat.set(ru, rv)
+    t.needsUpdate = true
+  }
+  return new THREE.MeshStandardMaterial({ color, map, bumpMap: bump, bumpScale: 1.5, roughness: 0.78, envMapIntensity: 0.7 })
+}
+
+/** 横長の窓の帯：縦の枠（1.6 m ごと）と、ガラスの上は空が明るく映り下は室内で暗い */
+function windowBand(width: number) {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 64
+  const g = c.getContext('2d')!
+  const grad = g.createLinearGradient(0, 0, 0, 64)
+  grad.addColorStop(0, '#d6e6f3')
+  grad.addColorStop(0.45, '#8fb2cd')
+  grad.addColorStop(1, '#4b6a84')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 64)
+  g.fillStyle = '#c9ced2'
+  g.fillRect(0, 0, 6, 64)
+  g.fillRect(0, 0, 128, 3)
+  g.fillRect(0, 61, 128, 3)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.wrapS = THREE.RepeatWrapping
+  t.repeat.set(width / 1.6, 1)
+  t.anisotropy = 8
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.15, metalness: 0.3, envMapIntensity: 0.8 })
+}
+
 function Museum() {
   const h = useMemo(() => heightAt(MUSEUM.x, MUSEUM.z), [])
   const mats = useMemo(
     () => ({
-      // 白は純白でなく、少し青寄り（観察メモ B）
-      white: new THREE.MeshStandardMaterial({ color: '#e4e9ef', roughness: 0.45, envMapIntensity: 1.0 }),
-      panel: new THREE.MeshStandardMaterial({ color: '#d5dbe1', roughness: 0.4, metalness: 0.2, envMapIntensity: 1.0 }),
+      // 白は純白でなく、少しあたたかいコンクリートの白。吹きつけの凹凸と色のむら（プラスチックに見えないように）
+      white: museumWhite('#dedbd3', 6, 2),
+      panel: museumWhite('#d3d4d0', 10, 3),
       // ガラス：空を映して青い（#5e8db2）
       glass: new THREE.MeshStandardMaterial({ color: '#7aa6c8', roughness: 0.05, metalness: 0.6, envMapIntensity: 1.6 }),
       frame: new THREE.MeshStandardMaterial({ color: '#c9d0d6', roughness: 0.4, metalness: 0.4 }),
       dome: new THREE.MeshStandardMaterial({ color: '#cdd5dd', roughness: 0.3, metalness: 0.5, envMapIntensity: 1.2 }),
       rocket: new THREE.MeshStandardMaterial({ color: '#eef0f0', roughness: 0.4, envMapIntensity: 1.0 }),
+      band72: windowBand(72),
+      band60: windowBand(60),
+      band30: windowBand(30),
     }),
     [],
   )
@@ -552,29 +623,36 @@ function Museum() {
   useEffect(
     () => () => {
       frames.dispose()
-      Object.values(mats).forEach((m) => m.dispose())
+      Object.values(mats).forEach((m) => {
+        m.map?.dispose()
+        m.dispose()
+      })
     },
     [frames, mats],
   )
   const R = MUSEUM.r
   return (
     <group position={[MUSEUM.x, h - 0.2, MUSEUM.z]}>
+      {/* 足元の陰：丸い館、東の棟、西の棟 */}
+      <ContactShadow x={0} z={0} w={(R + 5) * 2} d={(R + 5) * 2} round y={0.25} k={0.55} />
+      <ContactShadow x={R + 48} z={-12} w={84} d={44} y={0.25} k={0.5} />
+      <ContactShadow x={-R - 20} z={6} w={39} d={29} y={0.25} k={0.5} />
       {/* 1 階の白い台 */}
       <mesh position-y={1.2} material={mats.white} castShadow receiveShadow>
         <cylinderGeometry args={[R + 3, R + 3, 2.4, 64]} />
       </mesh>
       {/* 丸いガラスの館と枠 */}
-      <mesh position-y={2.4 + 3.1} material={mats.glass} castShadow>
+      <mesh position-y={2.4 + 3.1} material={mats.glass} castShadow receiveShadow>
         <cylinderGeometry args={[R, R, 6.2, 64, 1, true]} />
       </mesh>
       {/* 2 階：外へ少し開いたガラス（上ほど広い）と、階の間の白い帯 */}
-      <mesh position-y={2.4 + 6.2 + 3.4} material={mats.glass} castShadow>
+      <mesh position-y={2.4 + 6.2 + 3.4} material={mats.glass} castShadow receiveShadow>
         <cylinderGeometry args={[R + 1.6, R, 6.8, 64, 1, true]} />
       </mesh>
       <mesh position-y={2.4 + 6.2} material={mats.white} castShadow receiveShadow>
         <cylinderGeometry args={[R + 2.2, R + 2.0, 0.9, 64]} />
       </mesh>
-      <mesh position-y={2.4} geometry={frames} material={mats.frame} castShadow />
+      <mesh position-y={2.4} geometry={frames} material={mats.frame} castShadow receiveShadow />
       {/* 白い輪の屋根と、ドーム */}
       <mesh position-y={2.4 + 13.6} material={mats.white} castShadow receiveShadow>
         <cylinderGeometry args={[R + 5, R + 3.5, 1.8, 64]} />
@@ -590,10 +668,10 @@ function Museum() {
         <mesh position-y={8} material={mats.panel} castShadow receiveShadow>
           <boxGeometry args={[80, 16, 40]} />
         </mesh>
-        <mesh position={[0, 11.5, 20.05]} material={mats.glass}>
+        <mesh position={[0, 11.5, 20.05]} material={mats.band72} receiveShadow>
           <planeGeometry args={[72, 2.6]} />
         </mesh>
-        <mesh position={[0, 4, 20.05]} material={mats.glass}>
+        <mesh position={[0, 4, 20.05]} material={mats.band60} receiveShadow>
           <planeGeometry args={[60, 3.2]} />
         </mesh>
       </group>
@@ -601,7 +679,7 @@ function Museum() {
       <mesh position={[-R - 20, 3.5, 6]} material={mats.white} castShadow receiveShadow>
         <boxGeometry args={[36, 7, 26]} />
       </mesh>
-      <mesh position={[-R - 20, 3.4, 19.05]} material={mats.glass}>
+      <mesh position={[-R - 20, 3.4, 19.05]} material={mats.band30} receiveShadow>
         <planeGeometry args={[30, 3.6]} />
       </mesh>
       {/* 入口のひさしと柱 */}
