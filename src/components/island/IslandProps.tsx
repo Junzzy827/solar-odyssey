@@ -453,6 +453,8 @@ function LaunchSite() {
       tower: lightFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 0.55),
       white: lightFog(new THREE.MeshStandardMaterial({ color: '#eceeee', roughness: 0.55 }), 0.55),
       orange: new THREE.MeshStandardMaterial({ color: '#c9864a', roughness: 0.6 }),
+      // 整備塔：かすみをさらに弱く（町の坂の遠くの地平線で、白い縦の線として読めるように）
+      tall: lightFog(new THREE.MeshStandardMaterial({ color: '#f2f3f2', roughness: 0.5 }), 0.32),
       gray: lightFog(new THREE.MeshStandardMaterial({ color: '#9aa0a4', roughness: 0.8 }), 0.55),
       pad: new THREE.MeshStandardMaterial({ color: '#8d8f8a', roughness: 0.95 }),
     }),
@@ -479,6 +481,12 @@ function LaunchSite() {
             {/* 屋根の付いたもう 1 本の塔（避雷の塔） */}
             <mesh geometry={p.big ? parts.small : parts.small} material={mats.tower} position={[p.big ? 26 : 22, 0, 12]} scale={[0.5, 1.15, 0.5]} castShadow />
             {p.big && <Rocket />}
+            {/* 白い整備塔（遠くの町からも、白い縦の線として見える。参照の発射場の主役） */}
+            {p.big && (
+              <mesh position={[8, 55, -10]} material={mats.tall} castShadow>
+                <boxGeometry args={[13, 110, 13]} />
+              </mesh>
+            )}
           </group>
         )
       })}

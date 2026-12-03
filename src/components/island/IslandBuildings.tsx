@@ -342,9 +342,9 @@ function RoadSide() {
       const y = heightAt(x, z)
       const yaw = Math.atan2(a.dir.x, a.dir.z)
       for (const [dy, hh] of [
-        [0.62, 0.1],
-        [0.71, 0.06],
-        [0.79, 0.1],
+        [0.6, 0.07],
+        [0.67, 0.045],
+        [0.73, 0.07],
       ]) {
         const g = new THREE.BoxGeometry(0.03, hh, 1.02)
         g.rotateY(yaw)
@@ -502,7 +502,8 @@ function Crops() {
     for (const f of FIELDS.slice(0, 2)) {
       const c = Math.cos(f.rot)
       const s = Math.sin(f.rot)
-      for (let lx = -f.w / 2 + 1; lx < f.w / 2 - 1; lx += 0.9) {
+      // うねは 1.25 m ごと。株は小さめにして、うねの間の茶色い土が見えるように
+      for (let lx = -f.w / 2 + 1; lx < f.w / 2 - 1; lx += 1.25) {
         // 半分ほどのうねは何も植わっていない（土が見える）
         if (Math.floor(lx / 8 + f.x) % 3 === 0) continue
         for (let lz = -f.d / 2 + 1; lz < f.d / 2 - 1; lz += 0.55) {
@@ -510,7 +511,7 @@ function Crops() {
           const z = f.z + lx * s + lz * c
           o.position.set(x + (r() - 0.5) * 0.1, heightAt(x, z) - 0.05, z)
           o.rotation.set(0, r() * 6.28, 0)
-          o.scale.setScalar(1.0 + r() * 0.6)
+          o.scale.setScalar(0.75 + r() * 0.35)
           o.updateMatrix()
           items.push(o.matrix.clone())
         }

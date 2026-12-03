@@ -155,14 +155,17 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   float n3 = TN(1.9);
   float n4 = TN(7.0);
   // 草：日なたの黄緑、濃い緑、枯れた黄が、まだらに混ざる
-  vec3 gLit = vec3(0.11, 0.19, 0.03);
+  vec3 gLit = vec3(0.12, 0.175, 0.042);
   vec3 gDark = vec3(0.06, 0.11, 0.025);
   vec3 gDry = vec3(0.16, 0.15, 0.06);
   vec3 g = mix(gLit, gDark, smoothstep(0.3, 0.72, n1));
   g = mix(g, gDry, smoothstep(0.6, 0.85, n2) * 0.45);
   g *= 0.82 + 0.3 * n3 + 0.12 * n4;
   // 刈った芝（公園）：明るく、むらが少ない
-  vec3 lawn = mix(vec3(0.17, 0.225, 0.03), vec3(0.1, 0.165, 0.026), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
+  vec3 lawn = mix(vec3(0.205, 0.25, 0.035), vec3(0.11, 0.17, 0.03), smoothstep(0.35, 0.7, n2)) * (0.9 + 0.16 * n4) * (0.94 + 0.06 * sin(W.x * 0.9));
+  // 芝の大きなむら（5〜20 m）：オリーブ色、黄緑、濃い緑のまだら
+  lawn = mix(lawn, lawn * vec3(1.12, 1.0, 0.7), smoothstep(0.55, 0.8, isl_noise(W.xz * 0.07)) * 0.6);
+  lawn = mix(lawn, lawn * vec3(0.75, 0.85, 0.8), smoothstep(0.55, 0.8, isl_noise(W.xz * 0.11 + 13.0)) * 0.5);
   // 近くの芝：細かい葉のむら（黄緑の葉先と、根元の濃い緑）。遠くは画素より細かいので消す
   {
     vec2 bp = W.xz * vec2(38.0, 52.0);
