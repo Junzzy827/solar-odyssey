@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { islandSurfaces, metricBoxUv } from './islandTextures'
+import { ISLAND_PHOTO, photoMaterial, photoSet } from './IslandPhoto'
 import { GLSL_NOISE } from './islandLook'
 import { LIGHTHOUSE, PADS, ROADS, fbm, heightAt, seeded, type Road } from './islandLayout'
 import { IslandBuildings } from './IslandBuildings'
@@ -58,7 +59,46 @@ function roadGeometry(road: Road) {
   return g
 }
 
+/** 写真の質感の道：実写のコンクリート（brushed_concrete）に、継ぎ目・ひび・肩の土だけを足す */
+function photoRoadMaterial(kind: Road['kind'], w: number) {
+  const m = photoMaterial(kind === 'concrete' ? 'brushed_concrete' : 'brushed_concrete', 2.2, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, envMapIntensity: 0.6 })
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 roadUv;\nvarying vec2 vRoad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = roadUv;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vRoad;\n${GLSL_NOISE}`).replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+{
+  vec2 p = vRoad;
+  float hw = ${(w / 2).toFixed(2)};
+  float n1 = isl_fbm(p * 0.09);
+  float n3 = isl_noise(p * 6.0);
+  // 絵の明るさを、参照の道（青みの明るい灰）に合わせる。大きなしみで場所ごとにむら
+  diffuseColor.rgb *= vec3(1.05, 1.08, 1.12) * (0.85 + 0.3 * n1);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.68, 0.64), smoothstep(0.5, 0.8, isl_fbm(p * 0.21 + 3.0)) * 0.6);
+  ${
+    kind === 'concrete'
+      ? `float jl = 1.0 - smoothstep(0.0, 0.02, abs(fract(p.y / 5.0 + 0.5) - 0.5) * 5.0);
+  float jc = 1.0 - smoothstep(0.0, 0.015, abs(p.x));
+  diffuseColor.rgb *= 1.0 - 0.6 * max(jl, jc);
+  float crack = 1.0 - smoothstep(0.0, 0.004, abs(isl_noise(p * vec2(0.9, 0.5)) - 0.5));
+  diffuseColor.rgb *= 1.0 - 0.4 * crack * smoothstep(0.6, 0.8, isl_noise(p * 0.7));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.1, 0.03), jl * smoothstep(0.55, 0.8, n3) * 0.8);`
+      : `diffuseColor.rgb *= vec3(0.55, 0.58, 0.64);`
+  }
+  float shoulder = smoothstep(hw - 0.02, hw + 0.06, abs(p.x));
+  vec3 dirt = mix(vec3(0.17, 0.15, 0.12), vec3(0.12, 0.14, 0.08), smoothstep(0.45, 0.75, n3));
+  diffuseColor.rgb = mix(diffuseColor.rgb, dirt, shoulder);
+}`,
+    )
+  }
+  m.customProgramCacheKey = () => `isl-photo-road-${kind}-${w}`
+  return m
+}
+
 function roadMaterial(kind: Road['kind'], w: number) {
+  if (ISLAND_PHOTO) return photoRoadMaterial(kind, w)
   const sf = kind === 'concrete' ? islandSurfaces().concrete : islandSurfaces().asphalt
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: sf.map, bumpMap: sf.bump, bumpScale: 1.0 })
   m.onBeforeCompile = (sh) => {
@@ -161,6 +201,29 @@ function stoneGeometry(seed: number) {
 let stoneMat: THREE.MeshStandardMaterial | null = null
 function stoneMaterial() {
   if (stoneMat) return stoneMat
+  if (ISLAND_PHOTO) {
+    // 写真の質感：実写の石灰岩（rock_boulder_dry）を、石ごとに 3 方向から写して貼る（つなぎ目なし）
+    const t = photoSet('rock_boulder_dry', 1)
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.7 })
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.rMap = { value: t.map }
+      sh.uniforms.rNor = { value: t.normalMap }
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSp;\nvarying vec3 vSn;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = position * 0.55 + instanceMatrix[3].xyz * 0.37;\nvSn = normal;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rMap;\nuniform sampler2D rNor;\nvarying vec3 vSp;\nvarying vec3 vSn;').replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  vec3 bw = pow(abs(normalize(vSn)), vec3(4.0));
+  bw /= bw.x + bw.y + bw.z;
+  vec3 rc = texture2D(rMap, vSp.yz).rgb * bw.x + texture2D(rMap, vSp.xz).rgb * bw.y + texture2D(rMap, vSp.xy).rgb * bw.z;
+  diffuseColor.rgb = rc * vec3(1.05, 1.05, 1.08);`,
+      )
+    }
+    m.customProgramCacheKey = () => 'isl-stone-photo'
+    stoneMat = m
+    return m
+  }
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.25 })
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSp = position * 3.0 + instanceMatrix[3].xyz;')

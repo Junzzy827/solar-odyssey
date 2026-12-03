@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { ISLAND_PHOTO, PHOTO_FOG_COLOR } from './IslandPhoto'
 import { FOG_COLOR, FOG_DENSITY, GLSL_NOISE, SKY_HORIZON, SKY_ZENITH, SUN_COLOR } from './islandLook'
 import { SUN_DIR, heightAt } from './islandLayout'
 
@@ -123,10 +124,12 @@ export function IslandSea() {
           time: { value: 0 },
           sunDir: { value: SUN_DIR.clone() },
           sunColor: { value: SUN_COLOR.clone() },
-          zenith: { value: SKY_ZENITH.clone() },
-          horizon: { value: SKY_HORIZON.clone() },
-          fogCol: { value: FOG_COLOR.clone() },
-          fogDensity: { value: FOG_DENSITY },
+          zenith: { value: ISLAND_PHOTO ? new THREE.Color().setRGB(0.06, 0.2, 0.55, THREE.LinearSRGBColorSpace) : SKY_ZENITH.clone() },
+          // 写真の質感：映る空の地平線を濃いめの青に（参照の海は沖まで濃い青）
+          horizon: { value: ISLAND_PHOTO ? new THREE.Color().setRGB(0.2, 0.38, 0.7, THREE.LinearSRGBColorSpace) : SKY_HORIZON.clone() },
+          fogCol: { value: (ISLAND_PHOTO ? PHOTO_FOG_COLOR : FOG_COLOR).clone() },
+          // 写真の質感：沖の青が白くかすまないよう、海だけかすみを弱く（参照の濃い青い海）
+          fogDensity: { value: FOG_DENSITY * (ISLAND_PHOTO ? 0.22 : 1) },
         },
         vertexShader: vert,
         fragmentShader: frag,
