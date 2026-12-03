@@ -14,6 +14,10 @@ Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy�
    `EXPR=1` で `expr_hero.py` が表情の形（シェイプキー）12 個を作る：EyeBlinkLeft/Right、Mouth_Open、Smile、Sad、Angry、Surprised、Vowel_A/I/U/E/O。
    顔の皮膚だけ細かく割り、唇の合わせ目で切って口が開くように。合わせ目の頂点色を暗くして口の中に見せる（glb の COLOR_0）。
    口角は唇の外側 1/3 といっしょにそっと上げ、どれも控えめ。
+   口の中（`MOUTH=1`、既定）：合わせ目を切りはなし、奥に口の袋（赤く奥ほど暗い）・上下の歯・舌を足す（材質 `hero_*_mouth`、色は頂点色、両面）。
+   下の歯・舌・袋の下はあごと同じ蝶番で回る。正面から見えない面（もとからある口の奥）は消す。
+   女の子は下唇の上面が奥まで作ってあるので、その面も消して歯を合わせ目から離す（`THICKLIP`、WHO=girl で自動）。
+   確かめ：view.html の `?cam=mouth&only=0&my=1.158&mx=-0.05&fov=0.9`（`ma` で横から）。`DBGCOL=1` で部品ごとに色分け
 5. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
 
 骨の名前は VRM の名前そのまま（hips, spine, …, leftUpperArm …）。アプリは `loadHeroPeople()`（src/components/walk/trialPeople.ts）で読み、

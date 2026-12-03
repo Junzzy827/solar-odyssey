@@ -20,6 +20,15 @@ r=img(f'{tex}/orm.jpg','Non-Color'); sp=nt.nodes.new('ShaderNodeSeparateColor');
 nt.links.new(sp.outputs[1],bs.inputs['Roughness']); nt.links.new(sp.outputs[2],bs.inputs['Metallic'])
 n=img(f'{tex}/normal.jpg','Non-Color'); nm=nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(n.outputs[0],nm.inputs['Color']); nt.links.new(nm.outputs[0],bs.inputs['Normal'])
 o.data.materials.clear(); o.data.materials.append(m)
+# 口の中（歯・舌・袋）は絵を使わない別の材質：色は頂点色、両面
+if 'mpart' in o.data.attributes:
+    mm=bpy.data.materials.new(f'hero_{WHO}_mouth'); mm.use_nodes=True; b2=mm.node_tree.nodes['Principled BSDF']
+    b2.inputs['Base Color'].default_value=(1,1,1,1); b2.inputs['Roughness'].default_value=0.45; mm.use_backface_culling=False
+    o.data.materials.append(mm)
+    A=np.zeros(len(o.data.vertices),int); o.data.attributes['mpart'].data.foreach_get('value',A)
+    MI=np.zeros(len(o.data.polygons),int); o.data.attributes['mface'].data.foreach_get('value',MI); o.data.polygons.foreach_set('material_index',MI)
+    o.data.attributes.remove(o.data.attributes['mface'])
+    o.data.attributes.remove(o.data.attributes['mpart'])
 for u in list(o.data.uv_layers)[1:]: o.data.uv_layers.remove(u)
 bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.data.objects['Rig'].select_set(True)
 bpy.ops.export_scene.gltf(filepath=f'{S}/out/hero-{WHO}.glb',export_format='GLB',use_selection=True,export_image_format='JPEG',export_jpeg_quality=88,export_yup=True,export_tangents=False,export_animations=False,export_skins=True,export_morph=True,export_morph_normal=False,export_vertex_color='ACTIVE')
