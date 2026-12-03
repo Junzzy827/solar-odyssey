@@ -155,7 +155,8 @@ function materials(spec: ShipSpec, baked: BakedMaps | null) {
 }
 
 /** 乗る船が SV-01 以外のときの自機。unitScale は自機に掛かっている拡大率（投光器の届く距離を合わせる） */
-export function VariantModel({ spec, unitScale = 1, env = true }: { spec: ShipSpec; unitScale?: number | (() => number); env?: boolean }) {
+/** floods：船体を照らす投光器（光源）。博物館の模型のように、ほかの場面に置くときは消す */
+export function VariantModel({ spec, unitScale = 1, env = true, floods = true }: { spec: ShipSpec; unitScale?: number | (() => number); env?: boolean; floods?: boolean }) {
   const { scene } = useGLTF(url(spec.model!))
 
   const level = useLevel()
@@ -255,7 +256,7 @@ export function VariantModel({ spec, unitScale = 1, env = true }: { spec: ShipSp
 
   return (
     <group>
-      <FloodLights unitScale={unitScale} lights={spec.floods} />
+      {floods && <FloodLights unitScale={unitScale} lights={spec.floods} />}
       <primitive object={built.model} />
       {built.decals.map((d, i) => (
         <mesh key={i} position={d.pos} rotation={d.rot}>

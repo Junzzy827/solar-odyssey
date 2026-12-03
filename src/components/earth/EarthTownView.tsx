@@ -5,11 +5,11 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
+import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
 import { launch } from './earthLaunch'
-import { BEACH, ROCKETS, atObservatory, goalAt, inGarden } from './townLayout'
+import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
 import { touchStep } from './EarthMuseumPlay'
 import { fanfare } from './earthSound'
@@ -332,6 +332,7 @@ function EarthPanel() {
   useLang()
   const inside = useEarthTown((s) => s.inside)
   const near = useEarthTown((s) => s.near)
+  const fship = useEarthTown((s) => s.fship)
   const talk = useEarthTown((s) => s.talk)
   const card = useEarthTown((s) => s.card)
   const peopleReady = useEarthTown((s) => s.peopleReady)
@@ -360,8 +361,10 @@ function EarthPanel() {
   const [inG, setInG] = useState(false)
   const [inO, setInO] = useState(false)
   const [inB, setInB] = useState(false)
+  const [corner, setCorner] = useState<'oldRoom' | 'future' | null>(null)
   useEffect(() => {
     const id = window.setInterval(() => {
+      setCorner(inOldRoom(earthWalker.x, earthWalker.z) ? 'oldRoom' : inFuture(earthWalker.x, earthWalker.z) ? 'future' : null)
       setInG(inGarden(earthWalker.x, earthWalker.z))
       setInO(atObservatory(earthWalker.x))
       setInB(earthWalker.z > BEACH.sand - 4)
@@ -388,7 +391,7 @@ function EarthPanel() {
     <div className="walk-ui earth-ui">
       <div className="walk-badge">
         <b>{ui().earthTown.town}</b>
-        {inside ? ui().earthTown.area.museum : inG ? ui().earthTown.area.garden : inO ? ui().earthTown.area.observatory : inB ? ui().earthTown.area.beach : ui().earthTown.area.street}
+        {inside ? ui().earthTown.area[corner ?? 'museum'] : inG ? ui().earthTown.area.garden : inO ? ui().earthTown.area.observatory : inB ? ui().earthTown.area.beach : ui().earthTown.area.street}
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
         {night && <button onClick={() => setEarthNight(false)}>{ui().earthTown.scope.morning}</button>}
@@ -407,6 +410,12 @@ function EarthPanel() {
       {!busy && near === 'scope' && (
         <button className="walk-sit earth-use scope" onPointerDown={stop} onClick={openScope}>
           {night ? ui().earthTown.scope.use : ui().earthTown.scope.useDay}
+          <kbd>E</kbd>
+        </button>
+      )}
+      {!busy && near === 'future' && fship && (
+        <button className="walk-sit earth-use" title={ui().earthTown.flyShipTip} onPointerDown={stop} onClick={() => flyShip(fship)}>
+          {ui().earthTown.flyShip(ui().ships[fship].name)}
           <kbd>E</kbd>
         </button>
       )}

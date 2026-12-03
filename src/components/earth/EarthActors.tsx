@@ -3,11 +3,11 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId } from '../../state/earthTown'
+import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, flyShip, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { ASTRO, CASE, EXHIBIT_AT, GUIDE, KID, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { ASTRO, CASE, EXHIBIT_AT, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { KICK_DECK, KickScooter } from './kickScooter'
@@ -508,6 +508,23 @@ export function EarthActors() {
           best = d
         }
       }
+      // 未来のコーナー：模型の台に近づくと「この船で宇宙へ」
+      if (!high && inFuture(earthWalker.x, earthWalker.z)) {
+        let fs: FutureShipId | null = null
+        let fd = 1.5
+        for (const k of FUTURE_SHIPS) {
+          const d = Math.hypot(earthWalker.x - k.x, earthWalker.z - k.z) - PED_R
+          if (d < fd) {
+            fd = d
+            fs = k.id
+          }
+        }
+        if (fs && fd < best) {
+          near = 'future'
+          best = fd
+          if (w.fship !== fs) useEarthTown.setState({ fship: fs })
+        }
+      }
       // きみの展示ケース（前に立つと、新しい品の印が消える）
       if (Math.abs(earthWalker.x - CASE.x) < CASE.gap + 2 && earthWalker.z < CASE.z + 4.2 && best > 0.5) {
         near = 'case'
@@ -542,6 +559,7 @@ export function EarthActors() {
       else if (w.card) useEarthTown.setState({ card: null })
       else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
       else if (near === 'scope') openScope()
+      else if (near === 'future' && w.fship) flyShip(w.fship)
       else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
     }
 

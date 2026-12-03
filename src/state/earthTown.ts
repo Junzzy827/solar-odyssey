@@ -23,7 +23,9 @@ export type SkyId = 'moon' | 'jupiter' | 'saturn'
 export const SKY_IDS: SkyId[] = ['moon', 'jupiter', 'saturn']
 export type SkyFound = Partial<Record<SkyId, true>>
 /** 近くで話せる・見られるもの */
-export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | 'scope' | null
+export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | 'scope' | 'future' | null
+/** 未来のコーナーの模型（このアプリの船） */
+export type FutureShipId = 'sv01' | 'heron' | 'sorakaze' | 'meguri' | 'amatsu'
 /** 手帳のスタンプ：やりとげた展示 → 押した時刻（ms） */
 export type Stamps = Partial<Record<ExhibitId, number>>
 /** 選べるのは 2 人（junji 2026-11-30「左の女の子と男の子だけ」）。残りの 2 人は近所の子になる */
@@ -126,6 +128,8 @@ type EarthState = {
   foundNew: boolean
   /** 昼と夜を切りかえる暗転を始めた時刻（0 は暗転していない） */
   dusk: number
+  /** 未来のコーナーで、いちばん近い模型（near が 'future' のとき） */
+  fship: FutureShipId | null
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -164,6 +168,7 @@ export const useEarthTown = create<EarthState>(() => ({
   found: null,
   foundNew: false,
   dusk: 0,
+  fship: null,
 }))
 
 /** 主人公を選ぶ（記録する） */
@@ -304,6 +309,15 @@ export function leaveEarthTown(then?: () => void) {
     useEarthTown.setState({ phase: 'none', near: null, talk: null, card: null, scope: false, found: null, night: false })
     then?.()
   }, EARTH_FADE * 1000)
+}
+
+/** 未来のコーナーの模型の船に乗りかえて、町から宇宙へ */
+export function flyShip(id: FutureShipId) {
+  const s = useStore.getState()
+  if (s.mode === 'map') s.setMode('flight')
+  leaveEarthTown(() => {
+    void import('../ui/ShipPicker').then((m) => m.chooseShip(id))
+  })
 }
 
 /** 展示の出来事を始める（町を閉じてから）。どれも、ふだんの入口と同じ関数を呼ぶ */

@@ -7,6 +7,8 @@ import { useEarthTown } from '../../state/earthTown'
 import { BENCHES, MUSEUM, ROAD, WALK_W } from './townLayout'
 import { ApolloExhibit, DisplayCase, GoalMarker, IssExhibit, OrbiterExhibit, StampFlags } from './EarthMuseumPlay'
 import { Hangar, HungExhibits } from './EarthHangar'
+import { OldObservatoryRoom } from './EarthOldRoom'
+import { FutureCorner } from './EarthFuture'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
@@ -151,6 +153,8 @@ function Museum() {
       <ApolloExhibit />
       <IssExhibit />
       <DisplayCase />
+      <OldObservatoryRoom />
+      <FutureCorner />
     </group>
   )
 }
