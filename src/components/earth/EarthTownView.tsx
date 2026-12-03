@@ -26,7 +26,8 @@ const EarthCanvas = memo(function EarthCanvas() {
         <EarthWorld />
         <EarthActors />
       </Suspense>
-      <QualityGovernor />
+      {/* スマホ：画像は一辺 640 まで（iPhone のメモリ不足でページが落ちないように。2026-12-04） */}
+      <QualityGovernor phoneMaxTexture={640} />
     </Canvas>
   )
 })

@@ -77,7 +77,11 @@ const UPLOAD_SCAN_MAX = 32
  * FPS を測り、画質が「自動」なら描画が追いつくところまで下げる（余裕があれば戻す）。
  * 画質の切り替え（自動・手動とも）は、新しい画質のシェーダーを裏で用意し終えてから行う
  */
-export function QualityGovernor() {
+/**
+ * phoneMaxTexture：スマホで GPU に載せるテクスチャの最大の辺。地球の町は画像の数が多い（町・博物館・庭で 500 MB 近く）うえに、
+ * 止めている宇宙の場面の画像も GPU に残っているので、もっと小さくする
+ */
+export function QualityGovernor({ phoneMaxTexture = PHONE_MAX_TEXTURE }: { phoneMaxTexture?: number } = {}) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
@@ -109,7 +113,7 @@ export function QualityGovernor() {
     // 2K の惑星や 4K の船体の模様をそのまま載せると 350MB を超え、ワープのあとに視点を回して
     // 新しいテクスチャが載った瞬間などに、Safari がページごと落として最初から読み込み直してしまう。
     // スマホの画面では 1024 でもほぼ画素と同じ細かさなので、見た目はほとんど変わらない
-    if (lowMemory()) gl.capabilities.maxTextureSize = Math.min(gl.capabilities.maxTextureSize, PHONE_MAX_TEXTURE)
+    if (lowMemory()) gl.capabilities.maxTextureSize = Math.min(gl.capabilities.maxTextureSize, phoneMaxTexture)
     if (looksIntegrated(renderer) || touch) {
       useQuality.getState().setAuto('medium')
       if (useStore.getState().settings.quality === 'auto') useQuality.setState({ level: 'medium' })
