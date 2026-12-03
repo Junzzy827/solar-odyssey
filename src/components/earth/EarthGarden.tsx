@@ -11,6 +11,7 @@ import { earthWalker } from './EarthActors'
 import { INDOOR_ENV } from './EarthHangar'
 import { OakTrees } from './EarthOldTown'
 import { signTexture } from './earthSigns'
+import { shrinkMaterial } from './phoneTex'
 import { GARDEN_ARMILLARY, GARDEN_BENCHES, GARDEN_BOLLARDS, GARDEN_POTS, GARDEN_SCOPE, GARDEN_SUNDIAL, GARDEN_TREES, OLD_GARDEN, OLD_TOWER, inGardenBed, towerAt } from './townLayout'
 
 // 昔の天文台のまわりの庭（junji 2026-12-03 夜）。建物が主役：
@@ -204,7 +205,7 @@ export function ObservatoryGarden() {
     wood.wrapS = wood.wrapT = THREE.RepeatWrapping
     wood.repeat.set(1, 0.12)
     wood.needsUpdate = true
-    return {
+    const mats = {
       // 敷石：明るい石。少しつやがあって、ガラスの屋根の空と灯りが映る
       // みがいた石のタイル（写真の粗さの絵のまま：つやがあって、空と灯りがうっすら映る）
       plaza: new THREE.MeshStandardMaterial({ ...plaza, color: '#dcdfe1', roughness: 0.95, envMapIntensity: 1.0 }),
@@ -224,6 +225,9 @@ export function ObservatoryGarden() {
       slat: new THREE.MeshStandardMaterial({ map: wood, color: '#c79a6c', roughness: 0.6, envMapIntensity: INDOOR_ENV * 1.3 }),
       lamp: new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }),
     }
+    // スマホでは画像を小さく（iPhone のメモリ不足でページが落ちないように）
+    if (lowMemory()) for (const m of Object.values(mats)) shrinkMaterial(m)
+    return mats
   }, [plaza, stone, woodMap])
   useEffect(() => () => Object.values(mats).forEach((m) => ((m as THREE.MeshStandardMaterial).map?.dispose?.(), m.dispose())), [mats])
 

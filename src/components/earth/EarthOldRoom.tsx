@@ -12,6 +12,7 @@ import { Lectern } from './EarthGarden'
 import { OLD_FURNITURE, OLD_PIER, OLD_TOWER, inOldRoom, towerAt } from './townLayout'
 import { SERIF, signTexture } from './earthSigns'
 import { hallDim, roomLightTick, roomLightWorld, roomLit } from './oldRoomLight'
+import { shrinkMaterial, shrinkTex } from './phoneTex'
 
 // 昔の天文台（格納庫の西の隅）。丸い石の塔と、緑青の銅のドーム。
 // 中は 1600 年ごろ、望遠鏡が生まれたころの観測室を、博物館の中の「時代の部屋」として再現する。
@@ -680,7 +681,7 @@ function useMats() {
       }
       return o
     }
-    return {
+    const mats = {
       // 外：石の壁（2.4 m で 1 枚）、緑青の銅（ドームの帯）
       // 石づみ（medieval_blocks_05）：ひとつひとつの石が見える。暖かい砂色
       stone: new THREE.MeshStandardMaterial({ ...wall, color: '#dedad2', envMapIntensity: INDOOR_ENV, normalScale: new THREE.Vector2(1.5, 1.5) }),
@@ -718,6 +719,9 @@ function useMats() {
       lantern: new THREE.MeshBasicMaterial({ color: '#ffc27a', toneMapped: false }),
       iron: new THREE.MeshStandardMaterial({ color: '#26231f', roughness: 0.6, metalness: 0.5, envMapIntensity: INDOOR_ENV }),
     }
+    // スマホでは画像を小さく（iPhone のメモリ不足でページが落ちないように）
+    if (lowMemory()) for (const m of Object.values(mats)) shrinkMaterial(m)
+    return mats
   }, [stone, wall, copper, plaster, floorT])
 }
 
@@ -903,6 +907,7 @@ export function OldObservatoryRoom() {
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(1, 0.4)
     t.anisotropy = 8
+    if (lowMemory()) shrinkTex(t, 512)
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: INDOOR_ENV * 1.4 })
   }, [])
   useEffect(() => () => (doorLeaf.dispose(), doorMat.map?.dispose(), doorMat.dispose()), [doorLeaf, doorMat])
