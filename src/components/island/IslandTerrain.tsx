@@ -13,7 +13,7 @@ export const PATCH_HALF = 320
 const PATCH_STEP = 1.5
 
 /** 森の木の頭の高さ（遠くだけ持ち上げる量） */
-const canopy = (x: number, z: number, f: number) => f * (9 + 7 * Math.sin(x * 0.11 + Math.cos(z * 0.13) * 2) * Math.cos(z * 0.09 + x * 0.02))
+export const canopy = (x: number, z: number, f: number) => f * (9 + 7 * Math.sin(x * 0.11 + Math.cos(z * 0.13) * 2) * Math.cos(z * 0.09 + x * 0.02))
 
 /** 木の頭のこぶ（m）：ゆがんだ格子に置いた半球。森の度合い f で高さが変わる */
 function crownBump(x: number, z: number, f: number) {
