@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { IslandCut } from '../../state/island'
 import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
-import { PATCH_HALF } from './IslandTerrain'
+import { PATCH_HALF, canopy } from './IslandTerrain'
 import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
 import { TOWN_TREES } from './islandTown'
 
@@ -237,6 +237,47 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       } else if (roll < 0.018 + f * 0.1) {
         // 草地の中の、ぽつんとした低木（風下へ傾く：回転はほぼ同じ向き）
         shrubs[Math.floor(r() * 4)].push({ x, y: h - 0.3, z, s: 0.6 + r() * 0.7, rot: (r() - 0.5) * 0.4, col: tint(r, [0.7, 0.85, 0.5], 0.3) })
+      }
+    }
+  }
+  // 湾：向こうの崖の森を本物の木の頭で埋める（地面のこぶだけでは、日なたと影の木のかたまりにならない）。
+  // 近くの木（190 m まで）より先を、間を広くとって大きめの木で
+  if (cut === 'bay') {
+    const rb = seeded(4242)
+    // 細かい網の外（崖の奥、北の方）も：その地面はシェーダーで木の頭の高さだけ持ち上がるので、その分上げて置く
+    const bx0 = Math.min(x0, 450)
+    const bx1 = Math.max(x0 + span, 1350)
+    const bz0 = Math.min(z0, -1350)
+    const bz1 = z0 + span
+    for (let gx = bx0; gx < bx1; gx += 6.5) {
+      for (let gz = bz0; gz < bz1; gz += 6.5) {
+        const x = gx + (rb() - 0.5) * 6
+        const z = gz + (rb() - 0.5) * 6
+        const d = near(x, z)
+        if (d <= 190 || d > 700) continue
+        const h = heightAt(x, z)
+        if (h < 3) continue
+        const f = forestAt(x, z)
+        if (rb() > f * 0.9) continue
+        // 岩の見える急な所はあける（崖の面はところどころ岩）
+        const sl = slopeAt(x, z)
+        if (sl > 0.8 || (sl > 0.6 && rb() < 0.5)) continue
+        // 崖の上の灯台が木にかくれないように、カメラから灯台への見通しにかかる木は置かない
+        {
+          const lx = LIGHTHOUSE.x - pos.x
+          const lz = LIGHTHOUSE.z - pos.z
+          const L2 = lx * lx + lz * lz
+          const tt = Math.max(0, Math.min(1, ((x - pos.x) * lx + (z - pos.z) * lz) / L2))
+          const pd = Math.hypot(x - pos.x - lx * tt, z - pos.z - lz * tt)
+          const lineY = pos.y + (heightAt(LIGHTHOUSE.x, LIGHTHOUSE.z) + 4 - pos.y) * tt
+          if (pd < 40 && h + 18 > lineY) continue
+        }
+        const inPatch = Math.abs(x - center[0]) < PATCH_HALF - 6 && Math.abs(z - center[1]) < PATCH_HALF - 6
+        const lift = inPatch ? 0 : canopy(x, z, f)
+        const t = rb()
+        const item = { x, y: h - 0.5 + lift * 0.8, z, s: 1.3 + rb() * 0.8, rot: rb() * 6.28, col: tint(rb, [0.55, 0.68, 0.45], 0.35) }
+        if (t < 0.2) pines[Math.floor(rb() * 4)].push(item)
+        else trees[Math.floor(rb() * 4)].push(item)
       }
     }
   }

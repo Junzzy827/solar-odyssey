@@ -345,7 +345,7 @@ function RoadSide() {
         rail.push(paint(g, galv))
       }
       if (i % 4 === 0) {
-        const p = new THREE.CylinderGeometry(0.045, 0.045, 0.85, 8)
+        const p = new THREE.CylinderGeometry(0.03, 0.03, 0.85, 8)
         p.translate(x - a.right.x * 0.12, y + 0.42, z - a.right.z * 0.12)
         posts.push(paint(p, galv))
       }
