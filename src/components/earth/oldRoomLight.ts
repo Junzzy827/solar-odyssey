@@ -17,7 +17,7 @@ const uniforms = {
   uRLPos: { value: Array.from({ length: ROOM_LIGHTS }, () => new THREE.Vector3()) },
   uRLCol: { value: Array.from({ length: ROOM_LIGHTS }, () => new THREE.Color()) },
   /** 部屋の中に回りこむ、うすい光（ろうそくの色をおびた暗さ） */
-  uRLAmb: { value: new THREE.Color(0.034, 0.037, 0.052) },
+  uRLAmb: { value: new THREE.Color(0.048, 0.05, 0.068) },
   /** 映りこみ（環境マップ）の残し方。真鍮が少し光るくらい */
   uRLEnv: { value: 0.12 },
 }

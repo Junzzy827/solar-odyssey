@@ -1,32 +1,129 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
+import { useTexture } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ui } from '../../i18n'
 import { radialGlowTexture } from '../radialGlow'
 import { earthWalker } from './EarthActors'
-import { OLD_FURNITURE, OLD_ROOM, inOldRoom } from './townLayout'
+import { INDOOR_ENV } from './EarthHangar'
+import { OLD_FURNITURE, OLD_PIER, OLD_TOWER, inOldRoom, towerAt } from './townLayout'
 import { SERIF, signTexture } from './earthSigns'
 import { hallDim, roomLightTick, roomLightWorld, roomLit } from './oldRoomLight'
 
-// 昔の天文台の部屋（格納庫の西の隅）。
-// 1600 年ごろ、望遠鏡が生まれたころの観測室を、博物館の中の「時代の部屋」として再現する。
-// 参考：ティコ・ブラーエの壁の四分儀（1598 年の版画）、ベナートキ城の窓の部屋（暗い部屋と縦長の窓）。
-// 外は黒い木組みと漆喰の壁。中は腰板と漆喰、板の床、梁の天井。光はろうそく 3 本と、窓の外の月明かりだけ。
+// 昔の天文台（格納庫の西の隅）。丸い石の塔と、緑青の銅のドーム。
+// 中は 1600 年ごろ、望遠鏡が生まれたころの観測室を、博物館の中の「時代の部屋」として再現する。
+// 参考：ティコ・ブラーエの壁の四分儀（1598 年の版画）、ベナートキ城の窓の部屋、ウラニボリの丸屋根の観測所。
+// 外の石・銅・中の漆喰・床は写真の素材（Poly Haven, CC0。public/earth/oldobs）。
+// 中の光はろうそく 3 本と、窓とドームのすき間の月明かりだけ（oldRoomLight）。
 
-const o = OLD_ROOM
-const IN = { x0: o.x0 + o.wall, x1: o.x1 - o.wall, z0: o.z0 + o.wall, z1: o.z1 - o.wall }
-const CX = (IN.x0 + IN.x1) / 2
-const CZ = (IN.z0 + IN.z1) / 2
-const W = IN.x1 - IN.x0
-const D = IN.z1 - IN.z0
+const T = OLD_TOWER
+/** 壁の内側の半径 */
+const RI = T.r - T.wall
 const FLOOR = 0.106
-/** 窓（西の壁）：中心の z、幅、下と上（上は半円のアーチ） */
-const WIN = { z: -57.4, w: 1.3, y0: 0.95, y1: 3.45 }
-/** 四分儀（北の壁）：円の中心と半径 */
-const QUAD = { x: -22.2, y: 4.08, r: 3.55 }
+/** ドーム：付け根の高さ（壁の上の、石の胴の上）と半径。すき間（西向き）の半分の角度 */
+const DOME = { y: T.h + 0.55, r: T.r - 0.1, slit: 0.2 }
+/** 窓（西の壁、少し南より）：壁の上の角度、幅、下と上（上は半円のアーチ） */
+const WIN = { a: -Math.PI / 2 + 0.5, w: 1.3, y0: 0.95, y1: 3.45 }
+/** 四分儀をかける平らな壁（北）の z と、半分の幅 */
+const PIER_Z = T.z - OLD_PIER.off
+const PIER_HALF = Math.sqrt(RI * RI - OLD_PIER.off * OLD_PIER.off)
+/** 四分儀：円の中心と半径（平らな壁の左上が中心） */
+const QUAD = { x: T.x - PIER_HALF + 0.25, y: 4.1, r: 3.55 }
+/** 壁の上の物（額・ろうそく立て）の角度 */
+const WALL_AT = { tycho: Math.PI / 2 + 0.4, moon: Math.PI / 2 - 0.45, sconce: Math.PI / 2 - 0.02 }
+/** 壁の上の角度 a の所に置いて、塔の中心を向かせる y の回転 */
+const faceIn = (a: number) => a + Math.PI
+const BASE = import.meta.env.BASE_URL + 'earth/oldobs/'
 
-// ---- 画像（canvas） ---------------------------------------------------------------------------
+// ---- 写真の素材 ------------------------------------------------------------------------------
+
+/** 写真の素材（色・凹凸・粗さ）を、くり返し rx × ry で */
+function usePhoto(name: 'stone' | 'copper' | 'plaster' | 'floor', rx: number, ry: number) {
+  const [map, normalMap, arm] = useTexture([`${BASE}${name}_diff.jpg`, `${BASE}${name}_nor.jpg`, `${BASE}${name}_arm.jpg`])
+  return useMemo(() => {
+    const out = [map, normalMap, arm].map((t) => {
+      const c = t.clone()
+      c.wrapS = c.wrapT = THREE.RepeatWrapping
+      c.repeat.set(rx, ry)
+      c.anisotropy = 8
+      c.needsUpdate = true
+      return c
+    })
+    out[0].colorSpace = THREE.SRGBColorSpace
+    return { map: out[0], normalMap: out[1], roughnessMap: out[2], aoMap: out[2] }
+  }, [map, normalMap, arm, rx, ry])
+}
+
+// ---- 形 ------------------------------------------------------------------------------------
+
+type Gap = { a: number; half: number; y0: number; y1: number }
+
+/**
+ * 丸い壁（中心 0, 0、半径 r、高さ y0〜y1）。gaps の所（角度と高さの四角）はあける。
+ * inward：内向きの面（部屋の中から見る）。テクスチャは 1 枚 = tile m
+ */
+function curvedWall(r: number, y0: number, y1: number, inward: boolean, gaps: Gap[], tile: number) {
+  const angles = new Set<number>()
+  const N = 128
+  for (let i = 0; i <= N; i++) angles.add(-Math.PI + (i / N) * Math.PI * 2)
+  for (const g of gaps) {
+    angles.add(g.a - g.half)
+    angles.add(g.a + g.half)
+  }
+  const as = [...angles].sort((p, q) => p - q)
+  const ys = new Set<number>([y0, y1])
+  for (const g of gaps) for (const y of [g.y0, g.y1]) if (y > y0 && y < y1) ys.add(y)
+  const yl = [...ys].sort((p, q) => p - q)
+  const pos: number[] = []
+  const nrm: number[] = []
+  const uv: number[] = []
+  const s = inward ? -1 : 1
+  const vert = (a: number, y: number) => {
+    pos.push(Math.sin(a) * r, y, Math.cos(a) * r)
+    nrm.push(Math.sin(a) * s, 0, Math.cos(a) * s)
+    uv.push((a * r) / tile, y / tile)
+  }
+  for (let i = 0; i < as.length - 1; i++) {
+    const a0 = as[i]
+    const a1 = as[i + 1]
+    const am = (a0 + a1) / 2
+    for (let j = 0; j < yl.length - 1; j++) {
+      const b0 = yl[j]
+      const b1 = yl[j + 1]
+      const bm = (b0 + b1) / 2
+      if (gaps.some((g) => Math.abs(Math.atan2(Math.sin(am - g.a), Math.cos(am - g.a))) < g.half && bm > g.y0 && bm < g.y1)) continue
+      const q = inward ? [[a0, b0], [a1, b1], [a1, b0], [a0, b0], [a0, b1], [a1, b1]] : [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]
+      for (const [a, y] of q) vert(a, y)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  return g
+}
+
+/** アーチの入口のわく：四角の板から、上が半円の穴をぬいた形（穴のすみがあかないように）。厚さ depth（-z へ） */
+function archFrame(half: number, h: number, border: number, depth: number, bottom = 0) {
+  const s = new THREE.Shape()
+  s.moveTo(-half - border, bottom)
+  s.lineTo(half + border, bottom)
+  s.lineTo(half + border, h + border)
+  s.lineTo(-half - border, h + border)
+  s.lineTo(-half - border, bottom)
+  const hole = new THREE.Path()
+  const top = h - half
+  hole.moveTo(-half, bottom)
+  hole.lineTo(-half, top)
+  hole.absarc(0, top, half, Math.PI, 0, true)
+  hole.lineTo(half, bottom)
+  hole.lineTo(-half, bottom)
+  s.holes.push(hole)
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 24 })
+  g.translate(0, 0, -depth)
+  return g
+}
 
 function cTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, rnd: () => number) => void, repeat: [number, number] = [1, 1], seed = 7) {
   const c = document.createElement('canvas')
@@ -43,154 +140,6 @@ function cTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, rnd: () 
   return t
 }
 
-/** 板の床：幅 0.22 m の板、長さはまちまち（1 枚 = 3.5 m 角） */
-const plankTex = () =>
-  cTex(1024, 1024, (g, rnd) => {
-    const n = 16
-    const bw = 1024 / n
-    for (let i = 0; i < n; i++) {
-      let y = -rnd() * 400
-      while (y < 1024) {
-        const len = 260 + rnd() * 520
-        const v = 0.75 + rnd() * 0.3
-        g.fillStyle = `rgb(${Math.round(132 * v)},${Math.round(90 * v)},${Math.round(54 * v)})`
-        g.fillRect(i * bw, y, bw, len)
-        // 木目
-        for (let k = 0; k < 9; k++) {
-          g.strokeStyle = `rgba(${rnd() < 0.5 ? '40,24,12' : '170,120,70'},${0.08 + rnd() * 0.1})`
-          g.lineWidth = 1 + rnd() * 2
-          g.beginPath()
-          const x = i * bw + 4 + rnd() * (bw - 8)
-          g.moveTo(x, y)
-          g.bezierCurveTo(x + (rnd() - 0.5) * 10, y + len * 0.3, x + (rnd() - 0.5) * 10, y + len * 0.7, x + (rnd() - 0.5) * 6, y + len)
-          g.stroke()
-        }
-        // 継ぎ目と、すりへった明るさ
-        g.fillStyle = 'rgba(20,12,6,0.85)'
-        g.fillRect(i * bw, y, bw, 3)
-        y += len
-      }
-      g.fillStyle = 'rgba(18,10,5,0.9)'
-      g.fillRect(i * bw, 0, 3, 1024)
-    }
-    // 歩いてすりへった所（まん中ほど明るく、すみは暗い）は、部屋の床全体にうすく
-    for (let i = 0; i < 90; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '200,160,110'},${0.03 + rnd() * 0.04})`
-      g.beginPath()
-      g.arc(rnd() * 1024, rnd() * 1024, 30 + rnd() * 120, 0, 7)
-      g.fill()
-    }
-  })
-
-/** 中の壁：下 1.15 m は黒っぽい樫の腰板（わくのある板）、上は古い漆喰（1 枚 = 幅 2 m、高さ = 天井まで） */
-const innerWallTex = () =>
-  cTex(512, 1024, (g, rnd) => {
-    const H = 1024
-    const pxm = H / o.h
-    // 漆喰：あたたかい灰色がかった白、むら
-    g.fillStyle = '#d2cab8'
-    g.fillRect(0, 0, 512, H)
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.55 ? '90,70,45' : '235,225,200'},${0.03 + rnd() * 0.06})`
-      g.beginPath()
-      g.arc(rnd() * 512, rnd() * H, 10 + rnd() * 70, 0, 7)
-      g.fill()
-    }
-    // 上の方は、ろうそくのすすで暗く
-    const sm = g.createLinearGradient(0, 0, 0, H * 0.5)
-    sm.addColorStop(0, 'rgba(40,28,18,0.32)')
-    sm.addColorStop(1, 'rgba(40,28,18,0)')
-    g.fillStyle = sm
-    g.fillRect(0, 0, 512, H * 0.5)
-    // 天井の下のへり（木の回り縁）
-    g.fillStyle = '#3a2618'
-    g.fillRect(0, 0, 512, 0.14 * pxm)
-    // 腰板
-    const top = H - 1.15 * pxm
-    g.fillStyle = '#3b2717'
-    g.fillRect(0, top, 512, H - top)
-    // 笠木（上のへり）
-    g.fillStyle = '#5a3c24'
-    g.fillRect(0, top - 10, 512, 14)
-    g.fillStyle = 'rgba(255,220,170,0.18)'
-    g.fillRect(0, top - 10, 512, 2)
-    // わくの中の板（幅 0.5 m × 2）
-    for (let i = 0; i < 4; i++) {
-      const x = i * 128 + 16
-      const y = top + 26
-      const w = 96
-      const h = H - top - 60
-      g.fillStyle = '#2f1f12'
-      g.fillRect(x, y, w, h)
-      g.fillStyle = 'rgba(255,215,160,0.10)'
-      g.fillRect(x, y + h - 3, w, 3)
-      g.fillRect(x + w - 3, y, 3, h)
-      g.fillStyle = 'rgba(0,0,0,0.35)'
-      g.fillRect(x, y, w, 4)
-      g.fillRect(x, y, 4, h)
-      for (let k = 0; k < 6; k++) {
-        g.strokeStyle = `rgba(90,60,35,${0.2 + rnd() * 0.2})`
-        g.beginPath()
-        const xx = x + 8 + rnd() * (w - 16)
-        g.moveTo(xx, y + 6)
-        g.lineTo(xx + (rnd() - 0.5) * 8, y + h - 6)
-        g.stroke()
-      }
-    }
-    // 幅木
-    g.fillStyle = '#20150c'
-    g.fillRect(0, H - 22, 512, 22)
-  })
-
-/** 外の壁：黒く塗った木組みと、白い漆喰（1 枚 = 幅 3 m、高さ = 部屋の高さ） */
-const outerWallTex = () =>
-  cTex(768, 1126, (g, rnd) => {
-    const H = 1126
-    g.fillStyle = '#d6ccb6'
-    g.fillRect(0, 0, 768, H)
-    for (let i = 0; i < 200; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.5 ? '120,100,70' : '250,245,230'},${0.04 + rnd() * 0.05})`
-      g.beginPath()
-      g.arc(rnd() * 768, rnd() * H, 8 + rnd() * 50, 0, 7)
-      g.fill()
-    }
-    const beam = (x: number, y: number, w: number, h: number) => {
-      g.fillStyle = '#2a1d14'
-      g.fillRect(x, y, w, h)
-      g.fillStyle = 'rgba(255,230,190,0.08)'
-      g.fillRect(x, y, Math.min(w, 3), h)
-    }
-    const b = 34
-    beam(0, 0, 768, b)
-    beam(0, H - 70, 768, 70)
-    beam(0, H * 0.46, 768, b)
-    beam(0, 0, b, H)
-    beam(384 - b / 2, 0, b, H)
-    // ななめの筋かい
-    g.save()
-    g.strokeStyle = '#2a1d14'
-    g.lineWidth = b
-    g.beginPath()
-    g.moveTo(b, H * 0.46)
-    g.lineTo(384 - b, b)
-    g.moveTo(384 + b, b)
-    g.lineTo(768 - b / 2, H * 0.46)
-    g.stroke()
-    g.restore()
-  })
-
-/** 天井：すすけた漆喰 */
-const ceilTex = () =>
-  cTex(256, 256, (g, rnd) => {
-    g.fillStyle = '#6e5e48'
-    g.fillRect(0, 0, 256, 256)
-    for (let i = 0; i < 80; i++) {
-      g.fillStyle = `rgba(${rnd() < 0.6 ? '30,22,14' : '160,140,110'},${0.05 + rnd() * 0.06})`
-      g.beginPath()
-      g.arc(rnd() * 256, rnd() * 256, 8 + rnd() * 40, 0, 7)
-      g.fill()
-    }
-  }, [3, 3])
 
 /** 窓の外の夜：深い青、星、細い月、遠くの屋根と森の影 */
 const nightTex = () =>
@@ -363,6 +312,29 @@ const scaleTex = () =>
     g.fillRect(0, 124, 2048, 4)
   }, [1, 1], 3)
 
+/** ドームのすき間から見える空：星だけ（天の川のうすい帯） */
+const starTex = () =>
+  cTex(256, 1024, (g, rnd) => {
+    const sky = g.createLinearGradient(0, 0, 0, 1024)
+    sky.addColorStop(0, '#050916')
+    sky.addColorStop(1, '#14244c')
+    g.fillStyle = sky
+    g.fillRect(0, 0, 256, 1024)
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = `rgba(150,170,220,${0.03 + rnd() * 0.04})`
+      g.beginPath()
+      g.arc(128 + (rnd() - 0.5) * 120, rnd() * 1024, 20 + rnd() * 40, 0, 7)
+      g.fill()
+    }
+    for (let i = 0; i < 700; i++) {
+      const b = rnd()
+      g.fillStyle = `rgba(${220 + rnd() * 35},${225 + rnd() * 30},255,${0.25 + b * 0.75})`
+      g.beginPath()
+      g.arc(rnd() * 256, rnd() * 1024, b > 0.97 ? 2 : b > 0.85 ? 1.3 : 0.7, 0, 7)
+      g.fill()
+    }
+  }, [1, 1], 77)
+
 /** 机の上の星図（羊皮紙）：円の中に星座の線 */
 const chartTex = () =>
   cTex(1024, 768, (g, rnd) => {
@@ -518,74 +490,9 @@ const moonSketchTex = () =>
     g.fillText('1609', 256, 560)
   }, [1, 1], 44)
 
+
 /** 本棚の本の背：いろいろな色と、金の帯 */
 const BOOK_COLORS = ['#5b2a1f', '#3f4a2f', '#6b4a24', '#2e3448', '#7a3524', '#4a3a2a', '#5d5032', '#2c2620']
-
-// ---- 部屋 ----------------------------------------------------------------------------------
-
-/** 壁（中の面）に穴をあけた板 */
-function holedWall(w: number, h: number, hole: THREE.Path | null) {
-  const s = new THREE.Shape()
-  s.moveTo(-w / 2, 0)
-  s.lineTo(w / 2, 0)
-  s.lineTo(w / 2, h)
-  s.lineTo(-w / 2, h)
-  s.lineTo(-w / 2, 0)
-  if (hole) s.holes.push(hole)
-  const g = new THREE.ShapeGeometry(s)
-  // 1 枚の画像 = 幅 2 m・高さ全部
-  const uv = g.attributes.uv
-  const pos = g.attributes.position
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + w / 2) / 2, pos.getY(i) / o.h)
-  return g
-}
-
-function rectHole(x0: number, x1: number, y0: number, y1: number, arch = false) {
-  const p = new THREE.Path()
-  p.moveTo(x0, y0)
-  p.lineTo(x0, arch ? y1 - (x1 - x0) / 2 : y1)
-  if (arch) p.absarc((x0 + x1) / 2, y1 - (x1 - x0) / 2, (x1 - x0) / 2, Math.PI, 0, true)
-  else p.lineTo(x1, y1)
-  p.lineTo(x1, y0)
-  p.lineTo(x0, y0)
-  return p
-}
-
-function useMats() {
-  return useMemo(() => {
-    const floor = plankTex()
-    floor.repeat.set(W / 3.5, D / 3.5)
-    const outer = outerWallTex()
-    return {
-      floor: roomLit(new THREE.MeshStandardMaterial({ map: floor, roughness: 0.62 })),
-      wall: roomLit(new THREE.MeshStandardMaterial({ map: innerWallTex(), roughness: 0.9 })),
-      ceil: roomLit(new THREE.MeshStandardMaterial({ map: ceilTex(), roughness: 0.95 })),
-      beam: roomLit(new THREE.MeshStandardMaterial({ color: '#2e1f14', roughness: 0.85 })),
-      oak: roomLit(new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.55 })),
-      darkWood: roomLit(new THREE.MeshStandardMaterial({ color: '#33231a', roughness: 0.6 })),
-      brass: roomLit(new THREE.MeshStandardMaterial({ color: '#c9a050', metalness: 0.9, roughness: 0.3 })),
-      bronze: roomLit(new THREE.MeshStandardMaterial({ color: '#8a6a38', metalness: 0.85, roughness: 0.42 })),
-      leather: roomLit(new THREE.MeshStandardMaterial({ color: '#4a2c1a', roughness: 0.7 })),
-      velvet: roomLit(new THREE.MeshStandardMaterial({ color: '#5e1c1c', roughness: 0.95, side: THREE.DoubleSide })),
-      wax: roomLit(new THREE.MeshStandardMaterial({ color: '#efe3c4', roughness: 0.6 })),
-      paper: roomLit(new THREE.MeshStandardMaterial({ map: chartTex(), roughness: 0.85 })),
-      page: roomLit(new THREE.MeshStandardMaterial({ color: '#e0cfa6', roughness: 0.9 })),
-      mural: roomLit(new THREE.MeshStandardMaterial({ map: muralTex(), roughness: 0.92 })),
-      scale: roomLit(new THREE.MeshStandardMaterial({ map: scaleTex(), metalness: 0.75, roughness: 0.35 })),
-      tycho: roomLit(new THREE.MeshStandardMaterial({ map: tychoTex(), roughness: 0.9 })),
-      moon: roomLit(new THREE.MeshStandardMaterial({ map: moonSketchTex(), roughness: 0.9 })),
-      gilt: roomLit(new THREE.MeshStandardMaterial({ color: '#8c6a30', metalness: 0.7, roughness: 0.45 })),
-      rug: roomLit(new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 })),
-      globe: roomLit(new THREE.MeshStandardMaterial({ map: globeTex(), roughness: 0.5 })),
-      earth: roomLit(new THREE.MeshStandardMaterial({ color: '#3d5f6e', roughness: 0.6 })),
-      glassDark: new THREE.MeshStandardMaterial({ color: '#1a2238', metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.25, depthWrite: false }),
-      night: new THREE.MeshBasicMaterial({ map: nightTex(), toneMapped: false, color: '#9aa6c8' }),
-      outer: new THREE.MeshStandardMaterial({ map: outer, roughness: 0.85, envMapIntensity: 0.32 }),
-      outerDark: new THREE.MeshStandardMaterial({ color: '#2a1d14', roughness: 0.7, envMapIntensity: 0.32 }),
-      flame: new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }),
-    }
-  }, [])
-}
 
 /** じゅうたん（赤と紺の、ふちどりのある古い柄） */
 function rugTex() {
@@ -670,594 +577,6 @@ function globeTex() {
   }, [1, 1], 66)
 }
 
-export function OldObservatoryRoom() {
-  const mats = useMats()
-  const geos = useMemo(() => {
-    // 南の壁の中の面（入口の穴）と、西の壁の中の面（窓の穴）
-    const south = holedWall(W + 0.04, o.h, rectHole(-(o.door.x + o.door.half - CX), -(o.door.x - o.door.half - CX), 0, o.door.h, true))
-    const west = holedWall(D + 0.04, o.h, rectHole(-(WIN.z + WIN.w / 2 - CZ), -(WIN.z - WIN.w / 2 - CZ), WIN.y0, WIN.y1, true))
-    const plain = (w: number) => holedWall(w + 0.04, o.h, null)
-    // 天井の梁（東西に、1.4 m おき）
-    const beams: THREE.BufferGeometry[] = []
-    for (let z = IN.z0 + 0.9; z < IN.z1 - 0.5; z += 1.4) {
-      const b = new THREE.BoxGeometry(W, 0.26, 0.2)
-      b.translate(CX, o.h - 0.13, z)
-      beams.push(b)
-    }
-    // 本棚の本（3 段 × 両側）
-    const books: THREE.BufferGeometry[] = []
-    let s = 5
-    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-    const shelfX = IN.x0 + 0.35
-    for (let shelf = 0; shelf < 5; shelf++) {
-      let z = o.z0 + 1.35
-      const y = 0.32 + shelf * 0.6
-      while (z < o.z0 + 5.05) {
-        const t = 0.04 + rnd() * 0.06
-        const hh = 0.26 + rnd() * 0.18
-        const dd = 0.2 + rnd() * 0.1
-        if (rnd() < 0.06) {
-          z += 0.12
-          continue
-        }
-        const b = new THREE.BoxGeometry(dd, hh, t)
-        const lean = rnd() < 0.08 ? 0.25 : 0
-        b.rotateX(lean)
-        b.translate(shelfX + 0.15 - dd / 2 + 0.12, y + hh / 2, z + t / 2)
-        const col = new THREE.Color(BOOK_COLORS[Math.floor(rnd() * BOOK_COLORS.length)])
-        col.multiplyScalar(0.8 + rnd() * 0.4)
-        const n = b.attributes.position.count
-        const c = new Float32Array(n * 3)
-        for (let i = 0; i < n; i++) col.toArray(c, i * 3)
-        b.setAttribute('color', new THREE.BufferAttribute(c, 3))
-        books.push(b)
-        z += t + 0.004
-      }
-    }
-    return { south, west, plain, beams: mergeGeometries(beams)!, books: mergeGeometries(books)! }
-  }, [])
-  const bookMat = useMemo(() => roomLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), [])
-  const sign = useMemo(() => {
-    const t = ui().earthTown.world.oldRoom
-    return signTexture(
-      [
-        { text: t.sign, size: 70, track: 0.14, gap: 0.45, color: '#e9dcc0' },
-        { text: t.signSub, size: 34, color: '#c8a868', italic: true },
-      ],
-      1024,
-      256,
-      '#24180f',
-      '#e9dcc0',
-      { serif: true, frame: '#8a6a3a', grain: 0.5 },
-    )
-  }, [])
-  const label = useMemo(() => {
-    const t = ui().earthTown.world.oldRoom
-    return signTexture(
-      [
-        { text: t.labelTitle, size: 54, track: 0.06, gap: 0.5 },
-        { text: t.label1, size: 30, color: '#4c4030' },
-        { text: t.label2, size: 30, color: '#4c4030' },
-      ],
-      1024,
-      360,
-      '#efe6d2',
-      '#24211d',
-      { serif: true, align: 'left', pad: 56, ruleAfter: 0, ruleColor: '#8a5a2a', grain: 0.5 },
-    )
-  }, [])
-  useEffect(() => () => {
-    sign.dispose()
-    label.dispose()
-  }, [sign, label])
-
-  // ---- 光：ろうそく 3 本と月。部屋に入ると格納庫の明かりを落とし、人を照らす暖かい光を点ける ----
-  const candles = useMemo(
-    () => [
-      new THREE.Vector3(OLD_FURNITURE.table.x - 0.85, 1.2, OLD_FURNITURE.table.z - 0.3),
-      new THREE.Vector3(OLD_FURNITURE.table.x + 0.9, 1.16, OLD_FURNITURE.table.z + 0.28),
-      new THREE.Vector3(IN.x1 - 0.18, 2.05, CZ + 0.2),
-    ],
-    [],
-  )
-  const flames = useRef<THREE.Mesh[]>([])
-  const glows = useRef<THREE.Sprite[]>([])
-  const warm = useRef<THREE.PointLight>(null)
-  const ring = useRef<THREE.Group>(null)
-  const envBase = useRef<number | null>(null)
-  const inK = useRef(0)
-  const moonPool = useMemo(
-    () =>
-      cTex(256, 128, (g) => {
-        // 窓の形が床にのびた、うすい青い光（窓に近いほど明るい。格子の影の線）
-        const gr = g.createLinearGradient(0, 0, 256, 0)
-        gr.addColorStop(0, 'rgba(110,140,220,0.30)')
-        gr.addColorStop(1, 'rgba(110,140,220,0)')
-        g.fillStyle = gr
-        g.beginPath()
-        g.moveTo(0, 34)
-        g.lineTo(256, 10)
-        g.lineTo(256, 118)
-        g.lineTo(0, 94)
-        g.fill()
-        g.globalCompositeOperation = 'destination-out'
-        g.fillStyle = 'rgba(0,0,0,0.6)'
-        g.fillRect(0, 62, 256, 5)
-        for (const x of [60, 120, 180]) g.fillRect(x, 0, 4, 128)
-      }),
-    [],
-  )
-  const glowMap = useMemo(() => radialGlowTexture([[0, 1, 0.82, 0.5, 1], [0.25, 1, 0.6, 0.25, 0.35], [1, 1, 0.5, 0.2, 0]]), [])
-  useFrame(({ camera, clock, scene }, dt) => {
-    const t = clock.getElapsedTime()
-    const k = 0.62
-    candles.forEach((p, i) => {
-      const f = 0.86 + 0.1 * Math.sin(t * 7.3 + i * 2.1) * Math.sin(t * 2.9 + i) + 0.04 * Math.sin(t * 23 + i * 5)
-      const l = roomLightWorld[i]
-      l.pos.copy(p)
-      l.pos.y += 0.12
-      l.color.setRGB(1, 0.62, 0.3)
-      l.power = (i === 2 ? 1.8 : 1.45) * f * k
-      const fl = flames.current[i]
-      if (fl) fl.scale.set(1, 2.6 * f * (0.95 + 0.1 * Math.sin(t * 13 + i)), 1)
-      const gl = glows.current[i]
-      if (gl) gl.material.opacity = 0.55 * f
-    })
-    // 月：窓の外、少し上から
-    const m = roomLightWorld[3]
-    m.pos.set(IN.x0 - 2.6, 3.6, WIN.z + 0.6)
-    m.color.setRGB(0.55, 0.66, 1)
-    m.power = 2.4
-    roomLightTick(camera)
-    // 渾天儀の輪が、ゆっくり回る
-    if (ring.current) ring.current.rotation.y = t * 0.08
-    // 部屋に入ったか（ゆっくり目がなれるように）
-    const want = inOldRoom(earthWalker.x, earthWalker.z) ? 1 : 0
-    inK.current += (want - inK.current) * Math.min(1, dt * 2.2)
-    const kk = inK.current
-    hallDim.k = 1 - 0.82 * kk
-    if (kk < 0.001) {
-      if (envBase.current !== null) scene.environmentIntensity = envBase.current
-      envBase.current = null
-    } else {
-      if (envBase.current === null) envBase.current = scene.environmentIntensity
-      scene.environmentIntensity = envBase.current * (1 - 0.7 * kk)
-    }
-    if (warm.current) warm.current.intensity = 5.5 * kk * (0.92 + 0.08 * Math.sin(t * 7.3))
-  })
-  useEffect(
-    () => () => {
-      hallDim.k = 1
-    },
-    [],
-  )
-
-  const tb = OLD_FURNITURE.table
-  const sc = OLD_FURNITURE.scope
-  const gb = OLD_FURNITURE.globe
-  const ar = OLD_FURNITURE.armillary
-  // 望遠鏡：窓（西）のほうへ、少し上向き
-  const scopeAim = Math.atan2(WIN.y0 + 1.6 - 1.45, Math.hypot(sc.x - (IN.x0 - 1), sc.z - WIN.z))
-  const scopeYaw = Math.atan2(-(IN.x0 - 1 - sc.x), -(WIN.z - sc.z))
-
-  return (
-    <group>
-      {/* ---- 外（格納庫から見える面）：黒い木組みと漆喰、屋根の板 ---- */}
-      <OuterWalls outer={mats.outer} dark={mats.outerDark} />
-      {/* 入口の上の看板 */}
-      <mesh position={[o.door.x, o.door.h + 0.75, o.z1 + 0.02]}>
-        <planeGeometry args={[3.2, 0.8]} />
-        <meshStandardMaterial map={sign} roughness={0.7} envMapIntensity={0.32} />
-      </mesh>
-      {/* 入口のわく（太い木） */}
-      <DoorFrame mat={mats.outerDark} />
-      {/* 入口の前の説明板 */}
-      <group position={[o.door.x + 2.3, 0, o.z1 + 0.9]} rotation-y={-0.25}>
-        <mesh position={[0, 0.5, 0]}>
-          <boxGeometry args={[0.1, 1.0, 0.1]} />
-          <meshStandardMaterial color="#3a3d42" />
-        </mesh>
-        <mesh position={[0, 1.08, 0.04]} rotation-x={-0.55}>
-          <boxGeometry args={[1.5, 0.55, 0.04]} />
-          <meshStandardMaterial color="#3a3d42" />
-        </mesh>
-        <mesh position={[0, 1.1, 0.075]} rotation-x={-0.55}>
-          <planeGeometry args={[1.42, 0.5]} />
-          <meshBasicMaterial map={label} toneMapped={false} />
-        </mesh>
-      </group>
-
-      {/* ---- 中 ---- */}
-      <mesh rotation-x={-Math.PI / 2} position={[CX, FLOOR, CZ]} material={mats.floor}>
-        <planeGeometry args={[W + 0.04, D + 0.04]} />
-      </mesh>
-      <mesh rotation-x={Math.PI / 2} position={[CX, o.h - 0.002, CZ]} material={mats.ceil}>
-        <planeGeometry args={[W + 0.04, D + 0.04]} />
-      </mesh>
-      <mesh geometry={geos.beams} material={mats.beam} />
-      {/* 北（四分儀の壁）・東・南（入口）・西（窓） */}
-      <mesh geometry={geos.plain(W)} position={[CX, 0, IN.z0 + 0.002]} material={mats.wall} />
-      <mesh geometry={geos.plain(D)} position={[IN.x1 - 0.002, 0, CZ]} rotation-y={-Math.PI / 2} material={mats.wall} />
-      <mesh geometry={geos.south} position={[CX, 0, IN.z1 - 0.002]} rotation-y={Math.PI} material={mats.wall} />
-      <mesh geometry={geos.west} position={[IN.x0 + 0.002, 0, CZ]} rotation-y={Math.PI / 2} material={mats.wall} />
-
-      {/* 窓：外の夜、窓わく、カーテン。床に、月明かりのうすい窓の形 */}
-      <Window mats={mats} />
-      <mesh rotation-x={-Math.PI / 2} position={[IN.x0 + 1.5, FLOOR + 0.006, WIN.z + 0.25]}>
-        <planeGeometry args={[2.6, 1.5]} />
-        <meshBasicMaterial map={moonPool} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </mesh>
-      {/* 四分儀と、うしろの壁画 */}
-      <Quadrant mats={mats} />
-      {/* 東の壁：ティコの宇宙の図と、月のスケッチ */}
-      <group position={[IN.x1 - 0.03, 0, CZ - 2.1]} rotation-y={-Math.PI / 2}>
-        <mesh position={[0, 2.25, 0]} material={mats.gilt}>
-          <boxGeometry args={[2.1, 2.1, 0.05]} />
-        </mesh>
-        <mesh position={[0, 2.25, 0.03]} material={mats.tycho}>
-          <planeGeometry args={[1.9, 1.9]} />
-        </mesh>
-      </group>
-      <group position={[IN.x1 - 0.03, 0, CZ + 2.3]} rotation-y={-Math.PI / 2}>
-        <mesh position={[0, 2.1, 0]} material={mats.gilt}>
-          <boxGeometry args={[0.8, 1.0, 0.04]} />
-        </mesh>
-        <mesh position={[0, 2.1, 0.025]} material={mats.moon}>
-          <planeGeometry args={[0.68, 0.86]} />
-        </mesh>
-      </group>
-      {/* 壁のろうそく立て（東の壁） */}
-      <group position={[IN.x1 - 0.06, 0, CZ + 0.2]}>
-        <mesh position={[-0.06, 1.8, 0]} material={mats.brass}>
-          <boxGeometry args={[0.04, 0.3, 0.12]} />
-        </mesh>
-        <mesh position={[-0.13, 1.84, 0]} material={mats.brass}>
-          <cylinderGeometry args={[0.05, 0.03, 0.04, 10]} />
-        </mesh>
-      </group>
-
-      {/* 本棚（西の壁、北より） */}
-      <Bookshelf mats={mats} />
-      <mesh geometry={geos.books} material={bookMat} />
-
-      {/* じゅうたんと机 */}
-      <mesh rotation-x={-Math.PI / 2} rotation-z={0.04} position={[tb.x, FLOOR + 0.004, tb.z]} material={mats.rug}>
-        <planeGeometry args={[3.2, 4.4]} />
-      </mesh>
-      <Table mats={mats} />
-      {/* ろうそく（机の上 2 本、壁 1 本）：火と、まわりのにじみ */}
-      {candles.map((p, i) => (
-        <group key={i} position={[p.x, p.y, p.z]}>
-          {i < 2 && (
-            <>
-              <mesh position={[0, -0.2, 0]} material={mats.brass}>
-                <cylinderGeometry args={[0.035, 0.07, 0.2, 12]} />
-              </mesh>
-              <mesh position={[0, -0.3, 0]} material={mats.brass}>
-                <cylinderGeometry args={[0.1, 0.1, 0.015, 16]} />
-              </mesh>
-            </>
-          )}
-          <mesh position={[0, -0.04, 0]} material={mats.wax}>
-            <cylinderGeometry args={[0.022, 0.024, i < 2 ? 0.16 : 0.12, 10]} />
-          </mesh>
-          <mesh ref={(m) => { if (m) flames.current[i] = m }} position={[0, 0.07, 0]} material={mats.flame}>
-            <sphereGeometry args={[0.012, 8, 8]} />
-          </mesh>
-          <sprite ref={(s) => { if (s) glows.current[i] = s }} position={[0, 0.08, 0]} scale={0.32}>
-            <spriteMaterial map={glowMap} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-          </sprite>
-        </group>
-      ))}
-      {/* 人を照らす暖かい光（部屋に入ったときだけ点く） */}
-      <pointLight ref={warm} position={[tb.x, 2.2, tb.z + 0.6]} color="#ffb070" intensity={0} distance={9} decay={1.6} />
-
-      {/* 望遠鏡（窓に向けて） */}
-      <group position={[sc.x, 0, sc.z]}>
-        <Tripod mat={mats.oak} brass={mats.brass} />
-        <group position={[0, 1.45, 0]} rotation-y={scopeYaw}>
-          <group rotation-x={scopeAim}>
-            <mesh rotation-x={-Math.PI / 2} position={[0, 0, -0.35]} material={mats.leather}>
-              <cylinderGeometry args={[0.042, 0.06, 1.7, 16]} />
-            </mesh>
-            {[-1.15, -0.6, 0.0, 0.42].map((z) => (
-              <mesh key={z} rotation-x={-Math.PI / 2} position={[0, 0, z]} material={mats.brass}>
-                <cylinderGeometry args={[z < -1 ? 0.05 : 0.064 - (z + 1.2) * 0.004, z < -1 ? 0.05 : 0.064 - (z + 1.2) * 0.004, 0.05, 16]} />
-              </mesh>
-            ))}
-            <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0.56]} material={mats.brass}>
-              <cylinderGeometry args={[0.022, 0.03, 0.24, 12]} />
-            </mesh>
-          </group>
-        </group>
-      </group>
-
-      {/* 天球儀（南東のすみ） */}
-      <group position={[gb.x, 0, gb.z]}>
-        {[0, 1, 2, 3].map((i) => (
-          <mesh key={i} position={[Math.cos(i * 1.57 + 0.78) * 0.36, 0.42, Math.sin(i * 1.57 + 0.78) * 0.36]} rotation={[Math.sin(i * 1.57 + 0.78) * 0.25, 0, -Math.cos(i * 1.57 + 0.78) * 0.25]} material={mats.oak}>
-            <cylinderGeometry args={[0.035, 0.03, 0.86, 8]} />
-          </mesh>
-        ))}
-        <mesh position={[0, 0.06, 0]} material={mats.oak}>
-          <cylinderGeometry args={[0.36, 0.4, 0.06, 20]} />
-        </mesh>
-        {/* 地平線の輪（木の平たい輪） */}
-        <mesh position={[0, 0.86, 0]} rotation-x={-Math.PI / 2} material={mats.oak}>
-          <ringGeometry args={[0.47, 0.6, 48]} />
-        </mesh>
-        <mesh position={[0, 0.85, 0]} rotation-x={-Math.PI / 2} material={mats.darkWood}>
-          <ringGeometry args={[0.47, 0.6, 48]} />
-        </mesh>
-        <group position={[0, 0.86, 0]} rotation-z={0.41}>
-          <mesh material={mats.globe}>
-            <sphereGeometry args={[0.44, 40, 24]} />
-          </mesh>
-          {/* 子午線の真鍮の輪 */}
-          <mesh rotation-y={Math.PI / 2} material={mats.brass}>
-            <torusGeometry args={[0.47, 0.012, 8, 64]} />
-          </mesh>
-        </group>
-      </group>
-
-      {/* 渾天儀（北東のすみ、台の上）：輪がゆっくり回る */}
-      <group position={[ar.x, 0, ar.z]}>
-        <mesh position={[0, 0.5, 0]} material={mats.oak}>
-          <cylinderGeometry args={[0.07, 0.12, 1.0, 14]} />
-        </mesh>
-        <mesh position={[0, 0.04, 0]} material={mats.oak}>
-          <cylinderGeometry args={[0.3, 0.34, 0.08, 18]} />
-        </mesh>
-        <mesh position={[0, 1.02, 0]} material={mats.brass}>
-          <cylinderGeometry args={[0.05, 0.08, 0.06, 14]} />
-        </mesh>
-        <group position={[0, 1.42, 0]}>
-          <mesh material={mats.brass}>
-            <torusGeometry args={[0.36, 0.011, 8, 64]} />
-          </mesh>
-          <mesh rotation-x={Math.PI / 2} material={mats.brass}>
-            <torusGeometry args={[0.36, 0.011, 8, 64]} />
-          </mesh>
-          <group ref={ring} rotation-z={0.41}>
-            <mesh rotation-x={Math.PI / 2} material={mats.bronze}>
-              <torusGeometry args={[0.31, 0.022, 8, 64]} />
-            </mesh>
-            <mesh rotation-y={Math.PI / 2} material={mats.brass}>
-              <torusGeometry args={[0.31, 0.009, 8, 64]} />
-            </mesh>
-            <mesh rotation-x={Math.PI / 2 + 0.41} material={mats.brass}>
-              <torusGeometry args={[0.28, 0.008, 8, 64]} />
-            </mesh>
-            <mesh rotation-x={Math.PI / 2} position={[0, 0, 0]} material={mats.brass}>
-              <cylinderGeometry args={[0.005, 0.005, 0.8, 6]} />
-            </mesh>
-          </group>
-          <mesh material={mats.earth}>
-            <sphereGeometry args={[0.06, 16, 12]} />
-          </mesh>
-        </group>
-      </group>
-    </group>
-  )
-}
-
-/** 外の壁（格納庫から見える 3 面）と屋根。西は通路の下の壁にくっついている */
-function OuterWalls({ outer, dark }: { outer: THREE.Material; dark: THREE.Material }) {
-  const geo = useMemo(() => {
-    const t = o.wall
-    const parts: THREE.BufferGeometry[] = []
-    const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
-      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0)
-      // 1 枚の画像 = 幅 3 m、高さ = 部屋の高さ
-      const uv = g.attributes.uv
-      const pos = g.attributes.position
-      const nrm = g.attributes.normal
-      for (let i = 0; i < uv.count; i++) {
-        const along = Math.abs(nrm.getX(i)) > 0.5 ? pos.getZ(i) + (z0 + z1) / 2 : pos.getX(i) + (x0 + x1) / 2
-        uv.setXY(i, along / 3, (pos.getY(i) + (y0 + y1) / 2) / o.h)
-      }
-      g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-      parts.push(g)
-    }
-    box(o.x0, o.x1, 0, o.h, o.z0, o.z0 + t)
-    box(o.x1 - t, o.x1, 0, o.h, o.z0, o.z1)
-    box(o.x0, o.door.x - o.door.half, 0, o.h, o.z1 - t, o.z1)
-    box(o.door.x + o.door.half, o.x1, 0, o.h, o.z1 - t, o.z1)
-    box(o.door.x - o.door.half, o.door.x + o.door.half, o.door.h, o.h, o.z1 - t, o.z1)
-    return mergeGeometries(parts)!
-  }, [])
-  return (
-    <group>
-      <mesh geometry={geo} material={outer} castShadow receiveShadow />
-      {/* 屋根の板と、へりの木（通路の上から見える） */}
-      <mesh position={[(o.x0 + o.x1) / 2, o.h + 0.12, (o.z0 + o.z1) / 2]} material={dark} castShadow receiveShadow>
-        <boxGeometry args={[o.x1 - o.x0 + 0.3, 0.24, o.z1 - o.z0 + 0.3]} />
-      </mesh>
-      <mesh position={[(o.x0 + o.x1) / 2 + 0.06, o.h + 0.27, (o.z0 + o.z1) / 2]}>
-        <boxGeometry args={[o.x1 - o.x0 - 0.4, 0.06, o.z1 - o.z0 - 0.4]} />
-        <meshStandardMaterial color="#4b4a46" roughness={0.9} envMapIntensity={0.32} />
-      </mesh>
-    </group>
-  )
-}
-
-function DoorFrame({ mat }: { mat: THREE.Material }) {
-  const d = o.door
-  const geo = useMemo(() => {
-    const s = new THREE.Shape()
-    const r = d.half
-    const top = d.h - r
-    const w = 0.16
-    s.moveTo(-r - w, 0)
-    s.lineTo(-r - w, top)
-    s.absarc(0, top, r + w, Math.PI, 0, true)
-    s.lineTo(r + w, 0)
-    s.lineTo(r, 0)
-    s.lineTo(r, top)
-    s.absarc(0, top, r, 0, Math.PI, false)
-    s.lineTo(-r, 0)
-    s.lineTo(-r - w, 0)
-    const g = new THREE.ExtrudeGeometry(s, { depth: o.wall + 0.12, bevelEnabled: false, curveSegments: 24 })
-    g.translate(0, 0, -o.wall - 0.06)
-    return g
-  }, [d])
-  return <mesh geometry={geo} position={[d.x, 0, o.z1]} material={mat} castShadow />
-}
-
-function Window({ mats }: { mats: ReturnType<typeof useMats> }) {
-  const r = WIN.w / 2
-  const frame = useMemo(() => {
-    const parts: THREE.BufferGeometry[] = []
-    // 外わく（アーチ）
-    const s = new THREE.Shape()
-    const top = WIN.y1 - r
-    const w = 0.09
-    s.moveTo(-r - w, WIN.y0 - 0.04)
-    s.lineTo(-r - w, top)
-    s.absarc(0, top, r + w, Math.PI, 0, true)
-    s.lineTo(r + w, WIN.y0 - 0.04)
-    s.lineTo(r, WIN.y0 - 0.04)
-    s.lineTo(r, top)
-    s.absarc(0, top, r, 0, Math.PI, false)
-    s.lineTo(-r, WIN.y0 - 0.04)
-    const outer = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 20 })
-    parts.push(outer)
-    // 格子（たて 1・よこ 4）
-    const v = new THREE.BoxGeometry(0.04, WIN.y1 - WIN.y0 - 0.05, 0.05)
-    v.translate(0, (WIN.y0 + WIN.y1) / 2 - 0.02, 0.06)
-    parts.push(v)
-    for (let i = 1; i <= 4; i++) {
-      const y = WIN.y0 + ((top - WIN.y0) * i) / 4.4
-      const h = new THREE.BoxGeometry(WIN.w, 0.035, 0.05)
-      h.translate(0, y, 0.06)
-      parts.push(h)
-    }
-    // 窓台
-    const sill = new THREE.BoxGeometry(WIN.w + 0.4, 0.07, 0.34)
-    sill.translate(0, WIN.y0 - 0.07, 0.15)
-    parts.push(sill)
-    return mergeGeometries(parts.map((p) => p.toNonIndexed()))!
-  }, [r])
-  const sky = useMemo(() => {
-    const s = new THREE.Shape()
-    s.moveTo(-r, WIN.y0)
-    s.lineTo(-r, WIN.y1 - r)
-    s.absarc(0, WIN.y1 - r, r, Math.PI, 0, true)
-    s.lineTo(r, WIN.y0)
-    const g = new THREE.ShapeGeometry(s, 20)
-    const uv = g.attributes.uv
-    const pos = g.attributes.position
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + r) / WIN.w, (pos.getY(i) - WIN.y0) / (WIN.y1 - WIN.y0))
-    return g
-  }, [r])
-  // カーテン：ひだのある布（両わき、少しゆれる）
-  const curtain = useMemo(() => {
-    const g = new THREE.PlaneGeometry(0.62, 3.3, 24, 8)
-    const pos = g.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const y = pos.getY(i)
-      const gather = 0.65 + 0.35 * ((y + 1.65) / 3.3)
-      pos.setZ(i, Math.sin(x * 34) * 0.045 * gather)
-    }
-    g.computeVertexNormals()
-    return g
-  }, [])
-  return (
-    <group position={[IN.x0, 0, WIN.z]} rotation-y={Math.PI / 2}>
-      {/* 外の夜（壁の奥） */}
-      <mesh geometry={sky} position={[0, 0, -0.22]} material={mats.night} />
-      <mesh geometry={sky} position={[0, 0, -0.1]} material={mats.glassDark} />
-      <mesh geometry={frame} position={[0, 0, -0.1]} material={mats.darkWood} />
-      {/* 窓の奥行き（わきと上の壁の厚み） */}
-      {[-1, 1].map((sx) => (
-        <mesh key={sx} position={[sx * r, (WIN.y0 + WIN.y1 - r) / 2, -0.11]} rotation-y={(sx * Math.PI) / 2} material={mats.wall}>
-          <planeGeometry args={[0.22, WIN.y1 - r - WIN.y0]} />
-        </mesh>
-      ))}
-      {[-1, 1].map((sx) => (
-        <mesh key={sx} geometry={curtain} position={[sx * (r + 0.42), 1.95, 0.12]} material={mats.velvet} />
-      ))}
-      <mesh position={[0, 3.62, 0.14]} rotation-z={Math.PI / 2} material={mats.brass}>
-        <cylinderGeometry args={[0.018, 0.018, WIN.w + 1.6, 8]} />
-      </mesh>
-    </group>
-  )
-}
-
-function Quadrant({ mats }: { mats: ReturnType<typeof useMats> }) {
-  const q = QUAD
-  const geos = useMemo(() => {
-    // 円の 1/4（下から右へ）：帯の輪（目盛り）・外と内の真鍮のへり
-    const band = new THREE.RingGeometry(q.r - 0.22, q.r, 64, 1, -Math.PI / 2, Math.PI / 2)
-    // 目盛りの画像を、角度にそって貼る
-    const uv = band.attributes.uv
-    const pos = band.attributes.position
-    for (let i = 0; i < uv.count; i++) {
-      const a = Math.atan2(pos.getY(i), pos.getX(i))
-      const rr = Math.hypot(pos.getX(i), pos.getY(i))
-      uv.setXY(i, (a + Math.PI / 2) / (Math.PI / 2), (rr - (q.r - 0.22)) / 0.22)
-    }
-    const rim = (r: number) => {
-      const t = new THREE.TorusGeometry(r, 0.03, 8, 64, Math.PI / 2)
-      t.rotateZ(-Math.PI / 2)
-      return t
-    }
-    // 腕（中心から下へ・右へ）
-    const armA = new THREE.BoxGeometry(0.1, q.r, 0.04)
-    armA.translate(0, -q.r / 2, 0)
-    const armB = new THREE.BoxGeometry(q.r, 0.1, 0.04)
-    armB.translate(q.r / 2, 0, 0)
-    // 照準の腕（ななめ、動く）
-    const sight = new THREE.BoxGeometry(q.r + 0.15, 0.06, 0.05)
-    sight.translate((q.r + 0.15) / 2, 0, 0.04)
-    // 壁画：四分儀の内側の、円の 1/4（絵は四角に貼る：左上が中心）
-    const mural = new THREE.CircleGeometry(q.r - 0.2, 48, -Math.PI / 2, Math.PI / 2)
-    const muv = mural.attributes.uv
-    const mpos = mural.attributes.position
-    for (let i = 0; i < muv.count; i++) muv.setXY(i, mpos.getX(i) / q.r, 1 + mpos.getY(i) / q.r)
-    return { band, rim: mergeGeometries([rim(q.r), rim(q.r - 0.22)])!, arms: mergeGeometries([armA, armB])!, sight, mural }
-  }, [q])
-  const sight = useRef<THREE.Mesh>(null)
-  useFrame(({ clock }) => {
-    if (sight.current) sight.current.rotation.z = -0.62 + 0.08 * Math.sin(clock.getElapsedTime() * 0.15)
-  })
-  return (
-    <group position={[q.x, q.y, IN.z0 + 0.03]}>
-      {/* うしろの壁画（四分儀の内側） */}
-      <mesh geometry={geos.mural} position={[0, 0, -0.012]} material={mats.mural} />
-      <mesh geometry={geos.band} material={mats.scale} />
-      <mesh geometry={geos.rim} material={mats.brass} />
-      <mesh geometry={geos.arms} material={mats.bronze} />
-      <mesh ref={sight} geometry={geos.sight} material={mats.brass} />
-      {/* 中心ののぞき穴（壁の小さな窓の、真鍮の筒） */}
-      <mesh rotation-x={Math.PI / 2} material={mats.brass}>
-        <cylinderGeometry args={[0.07, 0.07, 0.14, 16]} />
-      </mesh>
-    </group>
-  )
-}
-
-function Bookshelf({ mats }: { mats: ReturnType<typeof useMats> }) {
-  const z0 = o.z0 + 1.2
-  const z1 = o.z0 + 5.2
-  const x0 = IN.x0
-  const dx = 0.62
-  const geo = useMemo(() => {
-    const parts: THREE.BufferGeometry[] = []
-    const add = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-      const g = new THREE.BoxGeometry(w, h, d)
-      g.translate(x, y, z)
-      parts.push(g)
-    }
-    add(0.04, 3.2, z1 - z0, x0 + 0.02, 1.6, (z0 + z1) / 2)
-    for (const z of [z0, (z0 + z1) / 2, z1]) add(dx, 3.2, 0.06, x0 + dx / 2, 1.6, z)
-    for (let i = 0; i < 6; i++) add(dx, 0.04, z1 - z0, x0 + dx / 2, 0.3 + i * 0.6, (z0 + z1) / 2)
-    add(dx + 0.1, 0.12, z1 - z0 + 0.12, x0 + dx / 2, 3.24, (z0 + z1) / 2)
-    return mergeGeometries(parts)!
-  }, [x0, z0, z1])
-  return <mesh geometry={geo} material={mats.darkWood} />
-}
 
 function Table({ mats }: { mats: ReturnType<typeof useMats> }) {
   const tb = OLD_FURNITURE.table
@@ -1340,4 +659,697 @@ function Tripod({ mat, brass }: { mat: THREE.Material; brass: THREE.Material }) 
       </mesh>
     </group>
   )
+}
+
+function useMats() {
+  const stone = usePhoto('stone', 1, 1)
+  const copper = usePhoto('copper', 1, 1)
+  const plaster = usePhoto('plaster', 1, 1)
+  const floorT = usePhoto('floor', 1, 1)
+  return useMemo(() => {
+    const rep = (p: typeof stone, rx: number, ry: number) => {
+      const o = { map: p.map.clone(), normalMap: p.normalMap.clone(), roughnessMap: p.roughnessMap.clone() }
+      for (const t of Object.values(o)) {
+        t.repeat.set(rx, ry)
+        t.needsUpdate = true
+      }
+      return o
+    }
+    return {
+      // 外：石の壁（2.4 m で 1 枚）、緑青の銅（ドームの帯）
+      stone: new THREE.MeshStandardMaterial({ ...stone, color: '#c2bcb0', envMapIntensity: INDOOR_ENV, normalScale: new THREE.Vector2(1.2, 1.2) }),
+      stoneDark: new THREE.MeshStandardMaterial({ ...rep(stone, 1, 1), color: '#8c8070', envMapIntensity: INDOOR_ENV }),
+      trim: new THREE.MeshStandardMaterial({ ...rep(stone, 0.6, 0.25), color: '#efe4cc', envMapIntensity: INDOOR_ENV }),
+      copper: new THREE.MeshStandardMaterial({ ...rep(copper, 6, 2), color: '#9fb2aa', metalness: 0.35, envMapIntensity: 0.45 }),
+      copperDark: new THREE.MeshStandardMaterial({ ...rep(copper, 1, 3), color: '#a9b9b2', metalness: 0.4, envMapIntensity: 0.5 }),
+      // 中：漆喰の壁（2.5 m で 1 枚）、樫の腰板、板の床
+      plaster: roomLit(new THREE.MeshStandardMaterial({ ...plaster, color: '#e6d9bf' })),
+      wainscot: roomLit(new THREE.MeshStandardMaterial({ ...rep(floorT, 1, 1), color: '#9a7656' })),
+      floor: roomLit(new THREE.MeshStandardMaterial({ ...rep(floorT, 4.5, 4.5), color: '#c9a888' })),
+      domeIn: roomLit(new THREE.MeshStandardMaterial({ ...rep(plaster, 8, 2), color: '#a99a82', side: THREE.BackSide })),
+      beam: roomLit(new THREE.MeshStandardMaterial({ color: '#2e1f14', roughness: 0.85 })),
+      oak: roomLit(new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.55 })),
+      darkWood: roomLit(new THREE.MeshStandardMaterial({ color: '#33231a', roughness: 0.6 })),
+      brass: roomLit(new THREE.MeshStandardMaterial({ color: '#c9a050', metalness: 0.9, roughness: 0.3 })),
+      bronze: roomLit(new THREE.MeshStandardMaterial({ color: '#8a6a38', metalness: 0.85, roughness: 0.42 })),
+      leather: roomLit(new THREE.MeshStandardMaterial({ color: '#4a2c1a', roughness: 0.7 })),
+      velvet: roomLit(new THREE.MeshStandardMaterial({ color: '#5e1c1c', roughness: 0.95, side: THREE.DoubleSide })),
+      wax: roomLit(new THREE.MeshStandardMaterial({ color: '#efe3c4', roughness: 0.6 })),
+      paper: roomLit(new THREE.MeshStandardMaterial({ map: chartTex(), roughness: 0.85 })),
+      page: roomLit(new THREE.MeshStandardMaterial({ color: '#e0cfa6', roughness: 0.9 })),
+      mural: roomLit(new THREE.MeshStandardMaterial({ map: muralTex(), roughness: 0.92 })),
+      scale: roomLit(new THREE.MeshStandardMaterial({ map: scaleTex(), metalness: 0.75, roughness: 0.35 })),
+      tycho: roomLit(new THREE.MeshStandardMaterial({ map: tychoTex(), roughness: 0.9 })),
+      moon: roomLit(new THREE.MeshStandardMaterial({ map: moonSketchTex(), roughness: 0.9 })),
+      gilt: roomLit(new THREE.MeshStandardMaterial({ color: '#8c6a30', metalness: 0.7, roughness: 0.45 })),
+      rug: roomLit(new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 })),
+      globe: roomLit(new THREE.MeshStandardMaterial({ map: globeTex(), roughness: 0.5 })),
+      earth: roomLit(new THREE.MeshStandardMaterial({ color: '#3d5f6e', roughness: 0.6 })),
+      glassDark: new THREE.MeshStandardMaterial({ color: '#1a2238', metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.25, depthWrite: false }),
+      night: new THREE.MeshBasicMaterial({ map: nightTex(), toneMapped: false, color: '#9aa6c8' }),
+      nightDome: new THREE.MeshBasicMaterial({ map: starTex(), toneMapped: false, color: '#8892b4', side: THREE.BackSide }),
+      flame: new THREE.MeshBasicMaterial({ color: '#ffd9a0', toneMapped: false }),
+      lantern: new THREE.MeshBasicMaterial({ color: '#ffc27a', toneMapped: false }),
+      iron: new THREE.MeshStandardMaterial({ color: '#26231f', roughness: 0.6, metalness: 0.5, envMapIntensity: INDOOR_ENV }),
+    }
+  }, [stone, copper, plaster, floorT])
+}
+
+export function OldObservatoryRoom() {
+  const mats = useMats()
+  const doorGapOut: Gap = { a: 0, half: (T.door.half + 0.08) / T.r, y0: -1, y1: T.door.h + 0.01 }
+  const doorGapIn: Gap = { a: 0, half: (T.door.half + 0.08) / RI, y0: -1, y1: T.door.h + 0.01 }
+  const winGap: Gap = { a: WIN.a, half: (WIN.w / 2 + 0.06) / RI, y0: WIN.y0 - 0.02, y1: WIN.y1 + 0.02 }
+  const geos = useMemo(() => {
+    const outer = curvedWall(T.r, 0, T.h, false, [doorGapOut], 2.4)
+    const inner = curvedWall(RI, 1.08, T.h + 0.55, true, [doorGapIn, winGap], 2.5)
+    const wains = curvedWall(RI - 0.015, 0, 1.15, true, [doorGapIn, winGap], 1.6)
+    const rail = curvedWall(RI - 0.05, 1.12, 1.2, true, [doorGapIn, winGap], 1)
+    // 入口の両わき（壁の厚み）
+    const reveal: THREE.BufferGeometry[] = []
+    for (const sx of [-1, 1]) {
+      const g = new THREE.PlaneGeometry(T.wall + 0.2, T.door.h)
+      g.rotateY((sx * Math.PI) / 2)
+      g.translate(sx * T.door.half, T.door.h / 2, RI + T.wall / 2)
+      reveal.push(g)
+    }
+    // ドーム（西向きのすき間をあける）。phi 0 が西（-x）
+    const s = DOME.slit
+    const dome = new THREE.SphereGeometry(DOME.r, 72, 24, s, Math.PI * 2 - s * 2, 0, Math.PI / 2)
+    const domeIn = new THREE.SphereGeometry(DOME.r - 0.14, 72, 24, s, Math.PI * 2 - s * 2, 0, Math.PI / 2)
+    // すき間の、外の扉（閉じた銅の板）と、中から見える夜空
+    const shutter = new THREE.SphereGeometry(DOME.r + 0.07, 12, 24, -s - 0.05, s * 2 + 0.1, 0.03, Math.PI / 2 - 0.03)
+    const sky = new THREE.SphereGeometry(DOME.r - 0.02, 12, 24, -s - 0.02, s * 2 + 0.04, 0.02, Math.PI / 2 - 0.02)
+    // ドームの帯（銅の継ぎ目の線：リブ）
+    const ribs: THREE.BufferGeometry[] = []
+    for (let i = 0; i < 16; i++) {
+      const phi = (i / 16) * Math.PI * 2
+      if (Math.abs(Math.atan2(Math.sin(phi), Math.cos(phi))) < s + 0.12) continue
+      const t = new THREE.TorusGeometry(DOME.r + 0.015, 0.035, 5, 32, Math.PI / 2)
+      // 輪の弧（xy 面、0〜90°）を、phi の向きへ
+      t.rotateY(Math.PI + phi)
+      ribs.push(t)
+    }
+    // 中の木のリブ
+    const ribsIn: THREE.BufferGeometry[] = []
+    for (let i = 0; i < 12; i++) {
+      const phi = (i / 12) * Math.PI * 2 + Math.PI / 12
+      if (Math.abs(Math.atan2(Math.sin(phi), Math.cos(phi))) < s + 0.08) continue
+      const t = new THREE.TorusGeometry(DOME.r - 0.2, 0.07, 6, 28, Math.PI / 2)
+      t.rotateY(Math.PI + phi)
+      ribsIn.push(t)
+    }
+    // 四分儀の平らな壁のうしろの上のふた（上から見えないように）
+    const capShape = new THREE.Shape()
+    const a0 = Math.asin(PIER_HALF / RI)
+    capShape.moveTo(-PIER_HALF, 0)
+    for (let i = 0; i <= 24; i++) {
+      const a = -a0 + (i / 24) * a0 * 2
+      capShape.lineTo(Math.sin(a) * RI, -(Math.cos(a) * RI - OLD_PIER.off))
+    }
+    capShape.lineTo(PIER_HALF, 0)
+    const cap = new THREE.ShapeGeometry(capShape)
+    // 本棚の本
+    const books: THREE.BufferGeometry[] = []
+    let sd = 5
+    const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647)
+    for (let shelf = 0; shelf < 5; shelf++) {
+      let x = -1.38
+      const y = 0.32 + shelf * 0.6
+      while (x < 1.38) {
+        const t = 0.04 + rnd() * 0.06
+        const hh = 0.26 + rnd() * 0.18
+        const dd = 0.2 + rnd() * 0.1
+        if (rnd() < 0.06) {
+          x += 0.12
+          continue
+        }
+        const b = new THREE.BoxGeometry(t, hh, dd)
+        if (rnd() < 0.08) b.rotateZ(0.25)
+        b.translate(x + t / 2, y + hh / 2, 0.58 - dd / 2)
+        const col = new THREE.Color(BOOK_COLORS[Math.floor(rnd() * BOOK_COLORS.length)])
+        col.multiplyScalar(0.8 + rnd() * 0.4)
+        const n = b.attributes.position.count
+        const c = new Float32Array(n * 3)
+        for (let i = 0; i < n; i++) col.toArray(c, i * 3)
+        b.setAttribute('color', new THREE.BufferAttribute(c, 3))
+        books.push(b)
+        x += t + 0.004
+      }
+    }
+    return {
+      outer,
+      inner,
+      rail,
+      wains,
+      reveal: mergeGeometries(reveal)!,
+      dome,
+      domeIn,
+      shutter,
+      sky,
+      ribs: mergeGeometries(ribs)!,
+      ribsIn: mergeGeometries(ribsIn)!,
+      cap,
+      books: mergeGeometries(books)!,
+      portal: archFrame(T.door.half, T.door.h, 0.32, T.wall + 0.3),
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const bookMat = useMemo(() => roomLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })), [])
+  const sign = useMemo(() => {
+    const t = ui().earthTown.world.oldRoom
+    return signTexture(
+      [
+        { text: t.sign, size: 70, track: 0.14, gap: 0.45, color: '#3a2a18' },
+        { text: t.signSub, size: 34, color: '#6a5232', italic: true },
+      ],
+      1024,
+      256,
+      null,
+      '#3a2a18',
+      { serif: true, engrave: true },
+    )
+  }, [])
+  const label = useMemo(() => {
+    const t = ui().earthTown.world.oldRoom
+    return signTexture(
+      [
+        { text: t.labelTitle, size: 54, track: 0.06, gap: 0.5 },
+        { text: t.label1, size: 30, color: '#4c4030' },
+        { text: t.label2, size: 30, color: '#4c4030' },
+      ],
+      1024,
+      360,
+      '#efe6d2',
+      '#24211d',
+      { serif: true, align: 'left', pad: 56, ruleAfter: 0, ruleColor: '#8a5a2a', grain: 0.5 },
+    )
+  }, [])
+  useEffect(() => () => {
+    sign.dispose()
+    label.dispose()
+  }, [sign, label])
+
+  // ---- 光：ろうそく 3 本と月。部屋に入ると格納庫の明かりを落とし、人を照らす暖かい光を点ける ----
+  const sconce = towerAt(WALL_AT.sconce, RI - 0.2)
+  const candles = useMemo(
+    () => [
+      new THREE.Vector3(OLD_FURNITURE.table.x - 0.85, 1.2, OLD_FURNITURE.table.z - 0.3),
+      new THREE.Vector3(OLD_FURNITURE.table.x + 0.9, 1.16, OLD_FURNITURE.table.z + 0.28),
+      new THREE.Vector3(sconce.x, 2.05, sconce.z),
+    ],
+    [sconce.x, sconce.z],
+  )
+  const flames = useRef<THREE.Mesh[]>([])
+  const glows = useRef<THREE.Sprite[]>([])
+  const warm = useRef<THREE.PointLight>(null)
+  const ring = useRef<THREE.Group>(null)
+  const envBase = useRef<number | null>(null)
+  const inK = useRef(0)
+  const glowMap = useMemo(() => radialGlowTexture([[0, 1, 0.82, 0.5, 1], [0.25, 1, 0.6, 0.25, 0.35], [1, 1, 0.5, 0.2, 0]]), [])
+  const moonPool = useMemo(
+    () =>
+      cTex(128, 256, (g) => {
+        // 窓の形が床にのびた、うすい青い光（上＝窓に近いほど明るい。格子の影の線）
+        const gr = g.createLinearGradient(0, 0, 0, 256)
+        gr.addColorStop(0, 'rgba(110,140,220,0.13)')
+        gr.addColorStop(1, 'rgba(110,140,220,0)')
+        g.fillStyle = gr
+        g.beginPath()
+        g.moveTo(34, 0)
+        g.lineTo(94, 0)
+        g.lineTo(122, 256)
+        g.lineTo(6, 256)
+        g.fill()
+        g.globalCompositeOperation = 'destination-out'
+        g.fillStyle = 'rgba(0,0,0,0.6)'
+        g.fillRect(61, 0, 5, 256)
+        for (const y of [60, 120, 180]) g.fillRect(0, y, 128, 4)
+      }),
+    [],
+  )
+  useFrame(({ camera, clock, scene }, dt) => {
+    const t = clock.getElapsedTime()
+    candles.forEach((p, i) => {
+      const f = 0.86 + 0.1 * Math.sin(t * 7.3 + i * 2.1) * Math.sin(t * 2.9 + i) + 0.04 * Math.sin(t * 23 + i * 5)
+      const l = roomLightWorld[i]
+      l.pos.copy(p)
+      l.pos.y += 0.12
+      l.color.setRGB(1, 0.62, 0.3)
+      l.power = (i === 2 ? 1.4 : 1.2) * f
+      const fl = flames.current[i]
+      if (fl) fl.scale.set(1, 2.6 * f * (0.95 + 0.1 * Math.sin(t * 13 + i)), 1)
+      const gl = glows.current[i]
+      if (gl) gl.material.opacity = 0.55 * f
+    })
+    // 月：ドームのすき間の上（西）から
+    const m = roomLightWorld[3]
+    m.pos.set(T.x - 5.5, 9.5, T.z + 1)
+    m.color.setRGB(0.55, 0.66, 1)
+    m.power = 5.5
+    roomLightTick(camera)
+    // 渾天儀の輪が、ゆっくり回る
+    if (ring.current) ring.current.rotation.y = t * 0.08
+    // 部屋に入ったか（ゆっくり目がなれるように）
+    const want = inOldRoom(earthWalker.x, earthWalker.z) ? 1 : 0
+    inK.current += (want - inK.current) * Math.min(1, dt * 2.2)
+    const kk = inK.current
+    hallDim.k = 1 - 0.82 * kk
+    if (kk < 0.001) {
+      if (envBase.current !== null) scene.environmentIntensity = envBase.current
+      envBase.current = null
+    } else {
+      if (envBase.current === null) envBase.current = scene.environmentIntensity
+      scene.environmentIntensity = envBase.current * (1 - 0.7 * kk)
+    }
+    if (warm.current) warm.current.intensity = 5.5 * kk * (0.92 + 0.08 * Math.sin(t * 7.3))
+  })
+  useEffect(
+    () => () => {
+      hallDim.k = 1
+    },
+    [],
+  )
+
+  const tb = OLD_FURNITURE.table
+  const sc = OLD_FURNITURE.scope
+  const gb = OLD_FURNITURE.globe
+  const ar = OLD_FURNITURE.armillary
+  // 望遠鏡：ドームのすき間（西の上）へ
+  const aim = { x: T.x - 3.6, y: DOME.y + 3.2, z: T.z }
+  const scopeAim = Math.atan2(aim.y - 1.45, Math.hypot(aim.x - sc.x, aim.z - sc.z))
+  const scopeYaw = Math.atan2(-(aim.x - sc.x), -(aim.z - sc.z))
+  const winP = towerAt(WIN.a, RI)
+  const poolP = towerAt(WIN.a, RI - 1.35)
+  const shelfP = towerAt(OLD_FURNITURE.shelfA, RI - 0.3)
+  const sx = T.x
+  const sz = T.z
+
+  return (
+    <group>
+      {/* ---- 外（格納庫から見える）：石の塔、上の石の胴と軒、緑青のドーム ---- */}
+      <group position={[sx, 0, sz]}>
+        <mesh geometry={geos.outer} material={mats.stone} castShadow receiveShadow />
+        {/* 土台（少し太く、暗い石） */}
+        <mesh position={[0, 0.25, 0]} material={mats.stoneDark} receiveShadow>
+          <cylinderGeometry args={[T.r + 0.1, T.r + 0.14, 0.5, 72, 1, true]} />
+        </mesh>
+        {/* 軒の石（帯）と、ドームの下の胴 */}
+        <mesh position={[0, T.h + 0.1, 0]} material={mats.trim} castShadow>
+          <cylinderGeometry args={[T.r + 0.18, T.r + 0.06, 0.2, 72, 1, true]} />
+        </mesh>
+        <mesh position={[0, T.h + 0.2, 0]} rotation-x={-Math.PI / 2} material={mats.trim}>
+          <ringGeometry args={[T.r - 0.02, T.r + 0.18, 72]} />
+        </mesh>
+        <mesh position={[0, T.h + 0.38, 0]} material={mats.stone} castShadow>
+          <cylinderGeometry args={[T.r - 0.02, T.r - 0.02, 0.36, 72, 1, true]} />
+        </mesh>
+        <mesh position={[0, DOME.y - 0.04, 0]} material={mats.trim}>
+          <cylinderGeometry args={[T.r + 0.04, T.r + 0.04, 0.08, 72, 1, true]} />
+        </mesh>
+        <group position={[0, DOME.y, 0]}>
+          <mesh geometry={geos.dome} material={mats.copper} castShadow />
+          <mesh geometry={geos.ribs} material={mats.copperDark} />
+          <mesh geometry={geos.shutter} material={mats.copperDark} castShadow />
+          {/* てっぺんの小さな玉 */}
+          <mesh position={[0, DOME.r + 0.12, 0]} material={mats.copperDark}>
+            <sphereGeometry args={[0.18, 16, 12]} />
+          </mesh>
+        </group>
+        {/* 入口：砂岩のアーチ（上が半円）と、両わきのランタン */}
+        <mesh geometry={geos.portal} position={[0, 0, T.r + 0.16]} material={mats.trim} castShadow />
+        <mesh geometry={geos.reveal} material={mats.stoneDark} />
+        {[-1, 1].map((s) => (
+          <group key={s} position={[s * (T.door.half + 0.75), 2.35, T.r + 0.05]}>
+            <mesh position={[0, 0, 0.12]} material={mats.iron}>
+              <boxGeometry args={[0.04, 0.04, 0.26]} />
+            </mesh>
+            <mesh position={[0, 0.06, 0.26]} material={mats.iron}>
+              <coneGeometry args={[0.16, 0.12, 4]} />
+            </mesh>
+            <mesh position={[0, -0.1, 0.26]} material={mats.lantern}>
+              <boxGeometry args={[0.15, 0.24, 0.15]} />
+            </mesh>
+            <sprite position={[0, -0.1, 0.3]} scale={0.9}>
+              <spriteMaterial map={glowMap} transparent opacity={0.45} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+            </sprite>
+          </group>
+        ))}
+        {/* 入口の上の、彫った文字 */}
+        <mesh position={[0, T.door.h + 0.7, T.r + 0.17]}>
+          <planeGeometry args={[2.9, 0.72]} />
+          <meshStandardMaterial map={sign} transparent alphaTest={0.2} roughness={0.8} envMapIntensity={INDOOR_ENV} />
+        </mesh>
+      </group>
+      {/* 入口の前の説明板 */}
+      <group position={[sx + 2.6, 0, sz + T.r + 1.3]} rotation-y={-0.3}>
+        <mesh position={[0, 0.5, 0]}>
+          <boxGeometry args={[0.1, 1.0, 0.1]} />
+          <meshStandardMaterial color="#3a3d42" />
+        </mesh>
+        <mesh position={[0, 1.08, 0.04]} rotation-x={-0.55}>
+          <boxGeometry args={[1.5, 0.55, 0.04]} />
+          <meshStandardMaterial color="#3a3d42" />
+        </mesh>
+        <mesh position={[0, 1.1, 0.075]} rotation-x={-0.55}>
+          <planeGeometry args={[1.42, 0.5]} />
+          <meshBasicMaterial map={label} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* ---- 中 ---- */}
+      <group position={[sx, 0, sz]}>
+        <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR, 0]} material={mats.floor}>
+          <circleGeometry args={[RI + 0.03, 72]} />
+        </mesh>
+        <mesh geometry={geos.inner} material={mats.plaster} />
+        <mesh geometry={geos.wains} material={mats.wainscot} />
+        {/* 腰板の上の笠木（帯） */}
+        <mesh geometry={geos.rail} material={mats.darkWood} />
+        {/* ドームの中（漆喰と木のリブ）と、すき間の夜空。胴の下のふち */}
+        <group position={[0, DOME.y, 0]}>
+          <mesh geometry={geos.domeIn} material={mats.domeIn} />
+          <mesh geometry={geos.ribsIn} material={mats.beam} />
+          <mesh geometry={geos.sky} material={mats.nightDome} />
+        </group>
+        <mesh position={[0, DOME.y - 0.01, 0]} rotation-x={Math.PI / 2} material={mats.beam}>
+          <ringGeometry args={[RI - 0.15, DOME.r, 72]} />
+        </mesh>
+        {/* 四分儀の平らな壁（北）：漆喰と腰板、うしろの上のふた */}
+        <mesh position={[0, T.h / 2 + 0.3, -OLD_PIER.off]} material={mats.plaster}>
+          <planeGeometry args={[PIER_HALF * 2 + 0.06, T.h + 0.6]} />
+        </mesh>
+        <mesh position={[0, 0.575, -OLD_PIER.off + 0.012]} material={mats.wainscot}>
+          <planeGeometry args={[PIER_HALF * 2 + 0.06, 1.15]} />
+        </mesh>
+        <mesh geometry={geos.cap} position={[0, T.h + 0.55, -OLD_PIER.off]} rotation-x={Math.PI / 2} material={mats.beam} />
+      </group>
+
+      {/* 窓：外の夜、窓わく、カーテン。床に、月明かりのうすい窓の形 */}
+      <group position={[winP.x, 0, winP.z]} rotation-y={faceIn(WIN.a)}>
+        <Window mats={mats} />
+      </group>
+      <group position={[poolP.x, FLOOR + 0.006, poolP.z]} rotation-y={faceIn(WIN.a)}>
+        <mesh rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[1.5, 2.4]} />
+          <meshBasicMaterial map={moonPool} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </mesh>
+      </group>
+      {/* 四分儀と、内側の壁画 */}
+      <Quadrant mats={mats} />
+      {/* 東の壁：ティコの宇宙の図と、月のスケッチ、ろうそく立て */}
+      {(() => {
+        const p = towerAt(WALL_AT.tycho, RI - 0.12)
+        return (
+          <group position={[p.x, 0, p.z]} rotation-y={faceIn(WALL_AT.tycho)}>
+            <mesh position={[0, 2.3, 0]} material={mats.gilt}>
+              <boxGeometry args={[1.9, 1.9, 0.05]} />
+            </mesh>
+            <mesh position={[0, 2.3, 0.03]} material={mats.tycho}>
+              <planeGeometry args={[1.72, 1.72]} />
+            </mesh>
+          </group>
+        )
+      })()}
+      {(() => {
+        const p = towerAt(WALL_AT.moon, RI - 0.06)
+        return (
+          <group position={[p.x, 0, p.z]} rotation-y={faceIn(WALL_AT.moon)}>
+            <mesh position={[0, 2.1, 0]} material={mats.gilt}>
+              <boxGeometry args={[0.8, 1.0, 0.04]} />
+            </mesh>
+            <mesh position={[0, 2.1, 0.025]} material={mats.moon}>
+              <planeGeometry args={[0.68, 0.86]} />
+            </mesh>
+          </group>
+        )
+      })()}
+      {(() => {
+        const p = towerAt(WALL_AT.sconce, RI - 0.04)
+        return (
+          <group position={[p.x, 0, p.z]} rotation-y={faceIn(WALL_AT.sconce)}>
+            <mesh position={[0, 1.8, 0.04]} material={mats.brass}>
+              <boxGeometry args={[0.12, 0.3, 0.04]} />
+            </mesh>
+            <mesh position={[0, 1.84, 0.13]} material={mats.brass}>
+              <cylinderGeometry args={[0.05, 0.03, 0.04, 10]} />
+            </mesh>
+          </group>
+        )
+      })()}
+
+      {/* 本棚（北西の壁ぞい） */}
+      <group position={[shelfP.x, 0, shelfP.z]} rotation-y={faceIn(OLD_FURNITURE.shelfA)}>
+        <Bookshelf mat={mats.darkWood} />
+        <mesh geometry={geos.books} material={bookMat} />
+      </group>
+
+      {/* じゅうたんと机 */}
+      <mesh rotation-x={-Math.PI / 2} rotation-z={0.04} position={[tb.x, FLOOR + 0.004, tb.z]} material={mats.rug}>
+        <planeGeometry args={[3.2, 4.2]} />
+      </mesh>
+      <Table mats={mats} />
+      {/* ろうそく（机の上 2 本、壁 1 本）：火と、まわりのにじみ */}
+      {candles.map((p, i) => (
+        <group key={i} position={[p.x, p.y, p.z]}>
+          {i < 2 && (
+            <>
+              <mesh position={[0, -0.2, 0]} material={mats.brass}>
+                <cylinderGeometry args={[0.035, 0.07, 0.2, 12]} />
+              </mesh>
+              <mesh position={[0, -0.3, 0]} material={mats.brass}>
+                <cylinderGeometry args={[0.1, 0.1, 0.015, 16]} />
+              </mesh>
+            </>
+          )}
+          <mesh position={[0, -0.04, 0]} material={mats.wax}>
+            <cylinderGeometry args={[0.022, 0.024, i < 2 ? 0.16 : 0.12, 10]} />
+          </mesh>
+          <mesh ref={(m) => { if (m) flames.current[i] = m }} position={[0, 0.07, 0]} material={mats.flame}>
+            <sphereGeometry args={[0.012, 8, 8]} />
+          </mesh>
+          <sprite ref={(s) => { if (s) glows.current[i] = s }} position={[0, 0.08, 0]} scale={0.32}>
+            <spriteMaterial map={glowMap} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+          </sprite>
+        </group>
+      ))}
+      {/* 人を照らす暖かい光（部屋に入ったときだけ点く） */}
+      <pointLight ref={warm} position={[tb.x, 2.2, tb.z + 0.6]} color="#ffb070" intensity={0} distance={9} decay={1.6} />
+
+      {/* 望遠鏡（ドームのすき間へ） */}
+      <group position={[sc.x, 0, sc.z]}>
+        <Tripod mat={mats.oak} brass={mats.brass} />
+        <group position={[0, 1.45, 0]} rotation-y={scopeYaw}>
+          <group rotation-x={scopeAim}>
+            <mesh rotation-x={-Math.PI / 2} position={[0, 0, -0.35]} material={mats.leather}>
+              <cylinderGeometry args={[0.042, 0.06, 1.7, 16]} />
+            </mesh>
+            {[-1.15, -0.6, 0.0, 0.42].map((z) => (
+              <mesh key={z} rotation-x={-Math.PI / 2} position={[0, 0, z]} material={mats.brass}>
+                <cylinderGeometry args={[z < -1 ? 0.05 : 0.064 - (z + 1.2) * 0.004, z < -1 ? 0.05 : 0.064 - (z + 1.2) * 0.004, 0.05, 16]} />
+              </mesh>
+            ))}
+            <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0.56]} material={mats.brass}>
+              <cylinderGeometry args={[0.022, 0.03, 0.24, 12]} />
+            </mesh>
+          </group>
+        </group>
+      </group>
+
+      {/* 天球儀 */}
+      <group position={[gb.x, 0, gb.z]}>
+        {[0, 1, 2, 3].map((i) => (
+          <mesh key={i} position={[Math.cos(i * 1.57 + 0.78) * 0.36, 0.42, Math.sin(i * 1.57 + 0.78) * 0.36]} rotation={[Math.sin(i * 1.57 + 0.78) * 0.25, 0, -Math.cos(i * 1.57 + 0.78) * 0.25]} material={mats.oak}>
+            <cylinderGeometry args={[0.035, 0.03, 0.86, 8]} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.06, 0]} material={mats.oak}>
+          <cylinderGeometry args={[0.36, 0.4, 0.06, 20]} />
+        </mesh>
+        <mesh position={[0, 0.86, 0]} rotation-x={-Math.PI / 2} material={mats.oak}>
+          <ringGeometry args={[0.47, 0.6, 48]} />
+        </mesh>
+        <mesh position={[0, 0.85, 0]} rotation-x={Math.PI / 2} material={mats.darkWood}>
+          <ringGeometry args={[0.47, 0.6, 48]} />
+        </mesh>
+        <group position={[0, 0.86, 0]} rotation-z={0.41}>
+          <mesh material={mats.globe}>
+            <sphereGeometry args={[0.44, 40, 24]} />
+          </mesh>
+          <mesh rotation-y={Math.PI / 2} material={mats.brass}>
+            <torusGeometry args={[0.47, 0.012, 8, 64]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* 渾天儀：輪がゆっくり回る */}
+      <group position={[ar.x, 0, ar.z]}>
+        <mesh position={[0, 0.5, 0]} material={mats.oak}>
+          <cylinderGeometry args={[0.07, 0.12, 1.0, 14]} />
+        </mesh>
+        <mesh position={[0, 0.04, 0]} material={mats.oak}>
+          <cylinderGeometry args={[0.3, 0.34, 0.08, 18]} />
+        </mesh>
+        <mesh position={[0, 1.02, 0]} material={mats.brass}>
+          <cylinderGeometry args={[0.05, 0.08, 0.06, 14]} />
+        </mesh>
+        <group position={[0, 1.42, 0]}>
+          <mesh material={mats.brass}>
+            <torusGeometry args={[0.36, 0.011, 8, 64]} />
+          </mesh>
+          <mesh rotation-x={Math.PI / 2} material={mats.brass}>
+            <torusGeometry args={[0.36, 0.011, 8, 64]} />
+          </mesh>
+          <group ref={ring} rotation-z={0.41}>
+            <mesh rotation-x={Math.PI / 2} material={mats.bronze}>
+              <torusGeometry args={[0.31, 0.022, 8, 64]} />
+            </mesh>
+            <mesh rotation-y={Math.PI / 2} material={mats.brass}>
+              <torusGeometry args={[0.31, 0.009, 8, 64]} />
+            </mesh>
+            <mesh rotation-x={Math.PI / 2 + 0.41} material={mats.brass}>
+              <torusGeometry args={[0.28, 0.008, 8, 64]} />
+            </mesh>
+            <mesh rotation-x={Math.PI / 2} material={mats.brass}>
+              <cylinderGeometry args={[0.005, 0.005, 0.8, 6]} />
+            </mesh>
+          </group>
+          <mesh material={mats.earth}>
+            <sphereGeometry args={[0.06, 16, 12]} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  )
+}
+
+/** 窓（壁の上に置く。+z が部屋の中、-z が壁の奥） */
+function Window({ mats }: { mats: ReturnType<typeof useMats> }) {
+  const r = WIN.w / 2
+  const frame = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = []
+    parts.push(archFrame(r, WIN.y1 - WIN.y0, 0.1, 0.14, 0).translate(0, WIN.y0, 0.07).toNonIndexed())
+    const top = WIN.y1 - r
+    const v = new THREE.BoxGeometry(0.04, WIN.y1 - WIN.y0 - 0.05, 0.05)
+    v.translate(0, (WIN.y0 + WIN.y1) / 2 - 0.02, -0.06)
+    parts.push(v.toNonIndexed())
+    for (let i = 1; i <= 4; i++) {
+      const y = WIN.y0 + ((top - WIN.y0) * i) / 4.4
+      const h = new THREE.BoxGeometry(WIN.w, 0.035, 0.05)
+      h.translate(0, y, -0.06)
+      parts.push(h.toNonIndexed())
+    }
+    const sill = new THREE.BoxGeometry(WIN.w + 0.4, 0.07, 0.34)
+    sill.translate(0, WIN.y0 - 0.07, 0.08)
+    parts.push(sill.toNonIndexed())
+    return mergeGeometries(parts)!
+  }, [r])
+  const sky = useMemo(() => {
+    const s = new THREE.Shape()
+    s.moveTo(-r, WIN.y0)
+    s.lineTo(-r, WIN.y1 - r)
+    s.absarc(0, WIN.y1 - r, r, Math.PI, 0, true)
+    s.lineTo(r, WIN.y0)
+    const g = new THREE.ShapeGeometry(s, 20)
+    const uv = g.attributes.uv
+    const pos = g.attributes.position
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + r) / WIN.w, (pos.getY(i) - WIN.y0) / (WIN.y1 - WIN.y0))
+    return g
+  }, [r])
+  const curtain = useMemo(() => {
+    const g = new THREE.PlaneGeometry(0.62, 3.3, 24, 8)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i)
+      const y = pos.getY(i)
+      const gather = 0.65 + 0.35 * ((y + 1.65) / 3.3)
+      pos.setZ(i, Math.sin(x * 34) * 0.045 * gather)
+    }
+    g.computeVertexNormals()
+    return g
+  }, [])
+  return (
+    <group>
+      <mesh geometry={sky} position={[0, 0, -0.3]} material={mats.night} />
+      <mesh geometry={sky} position={[0, 0, -0.12]} material={mats.glassDark} />
+      <mesh geometry={frame} material={mats.darkWood} />
+      {/* 窓の奥行き（わきの壁の厚み） */}
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[sx * (r + 0.04), (WIN.y0 + WIN.y1 - r) / 2, -0.15]} rotation-y={(sx * Math.PI) / 2} material={mats.plaster}>
+          <planeGeometry args={[0.32, WIN.y1 - r - WIN.y0]} />
+        </mesh>
+      ))}
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} geometry={curtain} position={[sx * (r + 0.42), 1.95, 0.16]} material={mats.velvet} />
+      ))}
+      <mesh position={[0, 3.62, 0.18]} rotation-z={Math.PI / 2} material={mats.brass}>
+        <cylinderGeometry args={[0.018, 0.018, WIN.w + 1.6, 8]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Quadrant({ mats }: { mats: ReturnType<typeof useMats> }) {
+  const q = QUAD
+  const geos = useMemo(() => {
+    const band = new THREE.RingGeometry(q.r - 0.22, q.r, 64, 1, -Math.PI / 2, Math.PI / 2)
+    const uv = band.attributes.uv
+    const pos = band.attributes.position
+    for (let i = 0; i < uv.count; i++) {
+      const a = Math.atan2(pos.getY(i), pos.getX(i))
+      const rr = Math.hypot(pos.getX(i), pos.getY(i))
+      uv.setXY(i, (a + Math.PI / 2) / (Math.PI / 2), (rr - (q.r - 0.22)) / 0.22)
+    }
+    const rim = (r: number) => {
+      const t = new THREE.TorusGeometry(r, 0.03, 8, 64, Math.PI / 2)
+      t.rotateZ(-Math.PI / 2)
+      return t
+    }
+    const armA = new THREE.BoxGeometry(0.1, q.r, 0.04)
+    armA.translate(0, -q.r / 2, 0)
+    const armB = new THREE.BoxGeometry(q.r, 0.1, 0.04)
+    armB.translate(q.r / 2, 0, 0)
+    const sight = new THREE.BoxGeometry(q.r + 0.15, 0.06, 0.05)
+    sight.translate((q.r + 0.15) / 2, 0, 0.04)
+    const mural = new THREE.CircleGeometry(q.r - 0.2, 48, -Math.PI / 2, Math.PI / 2)
+    const muv = mural.attributes.uv
+    const mpos = mural.attributes.position
+    for (let i = 0; i < muv.count; i++) muv.setXY(i, mpos.getX(i) / q.r, 1 + mpos.getY(i) / q.r)
+    return { band, rim: mergeGeometries([rim(q.r), rim(q.r - 0.22)])!, arms: mergeGeometries([armA, armB])!, sight, mural }
+  }, [q])
+  const sight = useRef<THREE.Mesh>(null)
+  useFrame(({ clock }) => {
+    if (sight.current) sight.current.rotation.z = -0.62 + 0.08 * Math.sin(clock.getElapsedTime() * 0.15)
+  })
+  return (
+    <group position={[q.x, q.y, PIER_Z + 0.04]}>
+      <mesh geometry={geos.mural} position={[0, 0, -0.012]} material={mats.mural} />
+      <mesh geometry={geos.band} material={mats.scale} />
+      <mesh geometry={geos.rim} material={mats.brass} />
+      <mesh geometry={geos.arms} material={mats.bronze} />
+      <mesh ref={sight} geometry={geos.sight} material={mats.brass} />
+      <mesh rotation-x={Math.PI / 2} material={mats.brass}>
+        <cylinderGeometry args={[0.07, 0.07, 0.14, 16]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 本棚（壁の上に置く。うしろが z 0、前が +z、幅は x -1.45〜1.45） */
+function Bookshelf({ mat }: { mat: THREE.Material }) {
+  const geo = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = []
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const g = new THREE.BoxGeometry(w, h, d)
+      g.translate(x, y, z)
+      parts.push(g)
+    }
+    const dz = 0.62
+    add(2.9, 3.2, 0.04, 0, 1.6, 0.02)
+    for (const x of [-1.45, 0, 1.45]) add(0.06, 3.2, dz, x, 1.6, dz / 2)
+    for (let i = 0; i < 6; i++) add(2.9, 0.04, dz, 0, 0.3 + i * 0.6, dz / 2)
+    add(3.0, 0.12, dz + 0.1, 0, 3.24, dz / 2)
+    return mergeGeometries(parts)!
+  }, [])
+  return <mesh geometry={geo} material={mat} />
 }
