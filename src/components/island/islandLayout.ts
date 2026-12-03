@@ -305,7 +305,7 @@ export type CutCam = { pos: [number, number, number]; look: [number, number, num
 const ROADS_TOWN0 = [ROADS[1].pts[1][0] * 0.4 + ROADS[1].pts[2][0] * 0.6, ROADS[1].pts[1][1] * 0.4 + ROADS[1].pts[2][1] * 0.6]
 export const CUTS: Record<IslandCut, CutCam> = {
   // 灯台の坂：坂道の下から灯台を見上げる。左に湾の海
-  lighthouse: { pos: [CAPE_ROAD[8][0] + 1, 0, CAPE_ROAD[8][1]], look: [LIGHTHOUSE.x, -22, LIGHTHOUSE.z], fov: 46, eye: 1.7, turn: 0.43 },
+  lighthouse: { pos: [CAPE_ROAD[8][0] * 0.45 + CAPE_ROAD[9][0] * 0.55 + 1, 0, CAPE_ROAD[8][1] * 0.45 + CAPE_ROAD[9][1] * 0.55], look: [LIGHTHOUSE.x, -16, LIGHTHOUSE.z], fov: 46, eye: 1.7, turn: 0.34 },
   // 湾：岬の東の斜面から、左に崖と灯台、右の湾の向こうに発射場
   bay: { pos: [930, 0, -268], look: [1500, -40, -2000], fov: 32, eye: 2.4, turn: 0.17 },
   // 町の坂道：南の丘の上から北へ。遠くに発射場

@@ -313,7 +313,8 @@ function Lighthouse() {
     [tower, rail, windows, white, glass, dark],
   )
   return (
-    <group position={[LIGHTHOUSE.x, h0 - 0.3, LIGHTHOUSE.z]}>
+    // 1.5 倍：湾の向こうの崖の上からも、灯台の坂の下からも、主役として読める大きさに
+    <group position={[LIGHTHOUSE.x, h0 - 0.3, LIGHTHOUSE.z]} scale={1.5}>
       <mesh geometry={tower} material={white} castShadow receiveShadow />
       {/* ランタン（ガラス）と丸い屋根 */}
       <mesh position-y={16.2} material={glass} castShadow>

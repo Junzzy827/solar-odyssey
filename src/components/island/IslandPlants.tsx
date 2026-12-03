@@ -279,8 +279,8 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
         const grove = Math.min(1, Math.max(0, 0.5 + fbm(x / 45, z / 45, 2) * 1.2))
         if (grove < 0.2 && rb() < 0.4) continue
         const t = rb()
-        const haze = Math.min(1, Math.max(0, (d - 230) / 450)) * 0.7
-        const col = tint(rb, [0.55 + 0.2 * haze, 0.68 + 0.1 * haze, 0.45 + 0.4 * haze], 0.35)
+        const haze = Math.min(1, Math.max(0, (d - 200) / 300))
+        const col = tint(rb, [0.55 + 0.3 * haze, 0.68 + 0.2 * haze, 0.45 + 0.6 * haze], 0.3 - 0.15 * haze)
         const item = { x, y: h - 0.5 + lift * 0.8, z, s: 0.9 + 1.2 * grove + rb() * 0.3, rot: rb() * 6.28, col }
         if (t < 0.2) pines[Math.floor(rb() * 4)].push(item)
         else trees[Math.floor(rb() * 4)].push(item)
@@ -377,7 +377,7 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
   // 画面の外（太陽の側、カメラのうしろ）の木：手前の地面に木の影の帯を落とす（参照は手前の 3〜4 割が影）。
   // 影を落としたい所 [前へ d m, 右へ l m] から、太陽の方へ（木の頭の高さ / tan 高度）ずらした所に木を置く
   const casters: Partial<Record<IslandCut, [number, number][]>> = {
-    lighthouse: [[7, 4]],
+    lighthouse: [[6, 5]],
     park: [
       [2, -9],
       [4, 3],
@@ -444,6 +444,16 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const rh = seeded(Math.round(hs.x * 5 + hs.z * 11))
       const c = Math.cos(hs.rot)
       const sn = Math.sin(hs.rot)
+      // 庭木：家の角に 1〜2 本（家が緑に半分うもれる、参照の町並み）
+      for (let k = 0; k < 2; k++) {
+        if (rh() < 0.45) continue
+        const lx = (rh() < 0.5 ? -1 : 1) * (hs.w / 2 + 1.5 + rh() * 2)
+        const lz = (rh() - 0.3) * hs.d * 1.2
+        const x = hs.x + lx * c + lz * sn
+        const z = hs.z - lx * sn + lz * c
+        if (onRoad(x, z, 2) || near(x, z) < 40) continue
+        trees[Math.floor(rh() * 4)].push({ x, y: heightAt(x, z) - 0.2, z, s: 0.7 + rh() * 0.45, rot: rh() * 6.28, col: tint(rh, [0.58, 0.72, 0.48], 0.3) })
+      }
       // 前（+z）と横（±x）のどちらかに、低い茂みの列
       for (const side of [0, rh() < 0.5 ? 1 : 3]) {
         if (rh() < 0.25) continue
