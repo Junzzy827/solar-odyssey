@@ -1,0 +1,346 @@
+# 主人公の表情（シェイプキー）。館長（kanchou）のやり方：目じるしのまわりの場（ガウス）で頂点を動かす・まばたきは描かれた目を線につぶす・
+# あごは蝶番まわりの回転・口角は唇の外側 1/3 ごとゆるやかに。控えめに。
+import bpy, bmesh, json, os, math, numpy as np
+from mathutils import Vector
+S=__import__('os').environ.get('HERO_WORK','/tmp/hero-work')
+MM=0.001
+def sm(e0,e1,x):
+    t=np.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
+def gauss(P,cx,cz,sx,sz):
+    g=np.exp(-0.5*(((P[:,0]-cx)/sx)**2+((P[:,2]-cz)/sz)**2))
+    return np.where(g>0.04,(g-0.04)/0.96,0)     # すその遠くは 0（動く頂点を顔の近くだけに）
+
+def refine(o,lm):
+    """目・口のまわりを細かく割り、口の合わせ目に切れ目の頂点の列を入れる。合わせ目の頂点の番号を返す"""
+    # 元のなめらかな法線を頂点に覚えておく（割った頂点にも引きつぐ。割った所が平らな面に見えてしみになったため）
+    o.data.shade_smooth()
+    N0=np.array([v.normal[:] for v in o.data.vertices])
+    a=o.data.attributes.new('n0','FLOAT_VECTOR','POINT'); a.data.foreach_set('vector',N0.ravel())
+    bm=bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+    zones=[]
+    for e in lm['eyes']:
+        zones.append((min(e['x'])-5*MM,max(e['x'])+5*MM,min(e['bot'])-6*MM,max(e['top'])+13*MM,e['depth']+0.014))
+    cl,cr=lm['corners']
+    zones.append((cl-10*MM,cr+10*MM,lm['chin']-4*MM,lm['lipTop']+8*MM,lm['mouthDepth']+0.022))
+    def inz(co):
+        return any(a<=co.x<=b and c<=co.z<=d and co.y<=dy for a,b,c,d,dy in zones)
+    # 顔の肌の塊だけ割る（顔の前に下がる髪の房は割らない）：口のまんなかにいちばん近い頂点から、つながっている所
+    seeds=[Vector(((cl+cr)/2,lm['mouthDepth'],lm['seam']))]+[Vector((e['cx'],e['depth'],(max(e['top'])+min(e['bot']))/2)) for e in lm['eyes']]
+    starts=[min(bm.verts,key=lambda v:(v.co-cm).length_squared) for cm in seeds]
+    skin=set(starts); st=list(starts)
+    while st:
+        a=st.pop()
+        for e in a.link_edges:
+            b=e.other_vert(a)
+            if b not in skin and inz(b.co): skin.add(b); st.append(b)
+    edges=[e for e in bm.edges if e.verts[0] in skin and e.verts[1] in skin]
+    if os.environ.get('SUBDIV','1')=='1': bmesh.ops.subdivide_edges(bm,edges=edges,cuts=int(os.environ.get('CUTS','1')),use_grid_fill=True)
+    bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4])
+    # 口の合わせ目で切る
+    seam=lm['seam']
+    if MOUTH:   # もとからある口の奥の面（女の子は唇の裏に袋のような面があった）を消す：同じ (x,z) でいちばん前の面より奥のもの
+        xm=(cl+cr)/2; hw=(cr-cl)/2; V_=[v for v in bm.verts if abs(v.co.x-xm)<hw*1.1 and abs(v.co.z-seam)<9*MM and v.co.y<lm['mouthDepth']+0.03]
+        # 正面から見えない面（唇の裏・もとからある口の奥）だけを消す：正面からの光線でいちばん手前の面の奥行きを測り、
+        # それより奥にある面を消す。正面から見える形は変わらない
+        from mathutils.bvhtree import BVHTree
+        bm.faces.ensure_lookup_table(); T=BVHTree.FromBMesh(bm)
+        def fdepth(x,z):
+            h=T.ray_cast(Vector((x,lm['mouthDepth']-0.05,z)),Vector((0,1,0)))
+            return h[0].y if h[0] is not None else 9
+        GAP=float(os.environ.get('HIDDEN','0.6'))*MM; cache={}
+        def hidden(v):
+            k=v.index
+            if k not in cache: cache[k]=v.co.y>fdepth(v.co.x,v.co.z)+GAP
+            return cache[k]
+        bm.verts.index_update()
+        def inb(f):
+            c=f.calc_center_median(); return abs(c.x-xm)<hw*1.3 and abs(c.z-seam)<15*MM and c.y<lm['mouthDepth']+0.04
+        kill=[f for f in bm.faces if inb(f) and all(hidden(v) for v in f.verts)]
+        # 下唇の上面（上向きの面、表より奥）：開くと口の中にぎざぎざに見えるので消す（閉じた口では上唇の下の細い影の線になる）
+        UP=float(os.environ.get('LIPTOP','0.8'))*MM
+        def liptop(f):
+            c=f.calc_center_median()
+            return abs(c.x-xm)<hw*0.97 and seam-3*MM<c.z<seam+0.2*MM and f.normal.z>0.35 and c.y>fdepth(c.x,seam+0.5*MM)+UP
+        setback=fdepth(xm,seam-1.5*MM)-fdepth(xm,seam+0.5*MM); print('mouth: lower lip set back %.1f mm'%(setback/MM))
+        if THICK:   # 下唇の上面が奥まで作ってある顔（女の子）だけ
+            bm.normal_update(); kill=list(set(kill)|{f for f in bm.faces if liptop(f)})
+        bmesh.ops.delete(bm,geom=kill,context='FACES')
+        bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
+        print('mouth: removed inner faces',len(kill))
+    # 合わせ目と、そのすぐ上下（±0.15 mm）にも切れ目：閉じているときの暗い線をごく細くする
+    for zz in (seam,seam+0.15*MM,seam-0.15*MM):
+        faces=[f for f in bm.faces if all(cl+0.8*MM<=v.co.x<=cr-0.8*MM and abs(v.co.z-seam)<4*MM and v.co.y<lm['mouthDepth']+0.012 for v in f.verts)]
+        geom=list({v for f in faces for v in f.verts})+list({e for f in faces for e in f.edges})+faces
+        bmesh.ops.bisect_plane(bm,geom=geom,plane_co=(0,0,zz),plane_no=(0,0,1),dist=1e-7)
+    bmesh.ops.dissolve_degenerate(bm,edges=bm.edges[:],dist=2e-6)
+    parts=mouth_parts(bm,lm) if MOUTH else None
+    bm.to_mesh(o.data); bm.free()
+    # 割った所の法線がくずれて灰色のしみになる → 手で付けた法線を消し、全体をなめらかな面に
+    bpy.context.view_layer.objects.active=o
+    if o.data.has_custom_normals: bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    o.data.shade_smooth(); o.data.update()
+    print('custom normals left:',o.data.has_custom_normals)
+    P=np.array([v.co[:] for v in o.data.vertices])
+    seamv=np.nonzero((np.abs(P[:,2]-seam)<1e-5)&(P[:,0]>cl)&(P[:,0]<cr)&(P[:,1]<lm['mouthDepth']+0.012))[0]
+    lo=np.zeros(len(P),bool)
+    if parts is not None:
+        lo[parts['seam_lo']]=True
+        # 口の中の部品は、いまのなめらかな法線を n0 に（顔の法線を n0 から付け直すため）
+        n=len(P); N=np.empty(n*3); o.data.attributes['n0'].data.foreach_get('vector',N); N=N.reshape(-1,3)
+        idx=parts['idx']; N[idx]=np.array([o.data.vertices[i].normal[:] for i in idx]); o.data.attributes['n0'].data.foreach_set('vector',N.ravel())
+        mp=o.data.attributes.new('mpart','INT','POINT'); A=np.zeros(n,int); A[idx]=parts['kind']; mp.data.foreach_set('value',A)
+    print('refine: verts',len(P),'seam verts',len(seamv),'lower copies',int(lo[seamv].sum()))
+    return seamv,lo,parts
+
+MOUTH=os.environ.get('MOUTH','1')=='1'
+THICK=os.environ.get('THICKLIP','1' if os.environ.get('WHO')=='girl' else '0')=='1'   # 女の子は唇の上面と口の奥がもとから作ってあった
+SPLITD=float(os.environ.get('SPLITD','6.0'))   # 唇の表からこの深さ（mm）までの合わせ目を切る
+GUM=(0.80,0.42,0.42); TOOTH=(1.0,0.98,0.93); TONGUE=(0.78,0.36,0.36)
+def mouth_parts(bm,lm):
+    """口の中：合わせ目を切りはなし、奥に口の袋（赤く奥ほど暗い）・上の歯・下の歯・舌を足す。
+    返すのは足した頂点の番号・色・あごの動きの重み、合わせ目の下側の頂点"""
+    seam=lm['seam']; cl,cr=lm['corners']; xm=(cl+cr)/2; hw=(cr-cl)/2; md=lm['mouthDepth']
+    sv=[v for v in bm.verts if abs(v.co.z-seam)<1e-6 and cl<v.co.x<cr and v.co.y<md+0.012]
+    S_=set(sv)
+    # 唇の表面の奥行き（x ごと）
+    # 表の面だけ（女の子は唇の裏にも頂点の列があった）：x ごとにいちばん前の奥行き
+    xa=np.array([v.co.x for v in sv]); ya=np.array([v.co.y for v in sv])
+    bins=np.arange(cl,cr+0.5*MM,0.5*MM); xs=[];ys=[]
+    for b0 in bins:
+        m=(xa>=b0)&(xa<b0+0.5*MM)
+        if m.any(): xs.append(b0+0.25*MM); ys.append(ya[m].min())
+    xs=np.array(xs); ys=np.array(ys)
+    ylip=lambda x: np.interp(x,xs,ys)
+    sv=[v for v in sv if v.co.y<float(ylip(v.co.x))+SPLITD*MM]; S_=set(sv)
+    es=[e for e in bm.edges if e.verts[0] in S_ and e.verts[1] in S_]
+    bmesh.ops.split_edges(bm,edges=es)
+    # まだ合わせ目をまたいでいる面（切れなかった細い面）は、開くとのびた柱に見えるので消す
+    cross=[f for f in bm.faces if min(v.co.z for v in f.verts)<seam-1e-6 and max(v.co.z for v in f.verts)>seam+1e-6
+           and abs(f.calc_center_median().x-xm)<hw*0.95 and f.calc_center_median().y<float(ylip(f.calc_center_median().x))+SPLITD*MM]
+    bmesh.ops.delete(bm,geom=cross,context='FACES'); print('mouth: removed crossing faces',len(cross))
+    bm.verts.ensure_lookup_table()
+    lo_v=[]; up_v=[]; both=[]
+    for v in bm.verts:
+        if abs(v.co.z-seam)<1e-6 and cl<v.co.x<cr and v.co.y<float(ylip(v.co.x))+SPLITD*MM and v.link_faces:
+            zs_=[f.calc_center_median().z<seam for f in v.link_faces]
+            (lo_v if all(zs_) else up_v if not any(zs_) else both).append(v)
+    new=[]   # (vert, color, jaw weight, kind)
+    MF=bm.faces.layers.int.new('mface')
+    def V(co,col,jw,kind):
+        v=bm.verts.new(co); new.append((v,col,jw,kind)); return v
+    def F(vs):
+        f=bm.faces.new(vs); f[MF]=1; return f
+    def grid(rows,closed=False):
+        cols=len(rows[0])
+        for i in range(len(rows)-1):
+            for j in range(cols if closed else cols-1):
+                a,b=rows[i][j],rows[i][(j+1)%cols]; c,d=rows[i+1][(j+1)%cols],rows[i+1][j]
+                F((a,b,c,d))
+    # 唇の厚み：合わせ目のまわりに残っている面が、表からどこまで奥にあるか（女の子は唇の上面が奥まで作ってあった）
+    def back(z0,z1):
+        ys_=[v.co.y-float(ylip(v.co.x)) for v in bm.verts if z0<=v.co.z<=z1 and abs(v.co.x-xm)<0.4*hw and v.co.y<md+0.03 and v.link_faces]
+        return max(ys_) if ys_ else 0
+    lowBack=back(seam-3*MM,seam-1e-6); upBack=back(seam+1e-6,seam+3*MM)
+    print('lip depth: upper %.1f mm, lower %.1f mm'%(upBack/MM,lowBack/MM))
+    LO=max(0,lowBack-2.5*MM)   # 下の歯・舌をこれだけ奥へ
+    # 唇の裏：切り口から奥へ細い帯（紙のように薄く見えないように）。合わせ目の頂点につなぐので、唇といっしょに動く。もとから厚い唇には付けない
+    for vs,sg in ((up_v,1),(lo_v,-1)):
+        if (upBack if sg>0 else lowBack)>3*MM: continue
+        row0=sorted([v for v in vs if abs(v.co.x-xm)<0.75*hw],key=lambda v:v.co.x)
+        def inward(v,d,dz):   # 口のまんなかの奥へ向かう（口角の近くで頬から突き出ないように）。はしほど短く
+            t=1-(abs(v.co.x-xm)/(0.75*hw))**4; dx=(xm-v.co.x)*0.6; n=np.hypot(dx,1.0)
+            return (v.co.x+dx/n*d*t,v.co.y+1.0/n*d*t,v.co.z+sg*dz*t)
+        r1=[V(inward(v,1.0*MM,0.45*MM),(0.74,0.42,0.40),0,5) for v in row0]
+        r2=[V(inward(v,2.6*MM,0.9*MM),(0.42,0.16,0.15),0,5) for v in row0]
+        grid([row0,r1,r2])
+    # 口の袋：ふちは唇の裏（上は浅く、下はあごといっしょに動く所まで深く）
+    rx=hw*0.97; rzu=3.2*MM; rzd=12*MM; DEP=17*MM; NT=28
+    rings=[]
+    for v_ in (0,0.25,0.5,0.7,0.85,0.95):
+        sc=np.sqrt(max(1-v_*v_,0.02)); ring=[]
+        for k in range(NT):
+            t=2*np.pi*k/NT; st=np.sin(t)
+            x=xm+rx*sc*np.cos(t); z=seam+(rzu if st>0 else rzd)*sc*st
+            y=float(ylip(x))+2.2*MM+5*MM*max(0,-st)+1.5*MM*max(0,st)+DEP*v_
+            jw=1-sm(seam-4*MM,seam+0.8*MM,z)
+            dark=v_**0.7; col=tuple(np.array((0.50,0.16,0.16))*(1-dark)+np.array((0.11,0.03,0.03))*dark)
+            ring.append(V((x,y,z),col,jw,1))
+        rings.append(ring)
+    grid(rings,closed=True)
+    back=V((xm,float(ylip(xm))+2.2*MM+DEP,seam-3*MM),(0.05,0.01,0.01),0.6,1)
+    for k in range(NT): F((rings[-1][k],rings[-1][(k+1)%NT],back))
+    # 歯：前・下・後ろの面がある細い帯。歯と歯のあいだは少し暗く。上は歯ぐき
+    def teeth(x0,x1,ztop,zbot,yoff,jw,n=8,th=1.4*MM,gum=True,upper=True):
+        cols=[];xsx=[]
+        for i in range(n):
+            for f in (0.02,0.5,0.98): xsx.append(x0+(x1-x0)*(i+f)/n); cols.append(0.82 if f!=0.5 else 1.0)
+        zs=[ztop,ztop+(zbot-ztop)*0.35,zbot] if upper else [zbot,zbot+(ztop-zbot)*0.35,ztop]
+        edge=zbot if upper else ztop
+        def row(z,dy,c0):
+            sc_=lambda i: (0.18*MM if cols[i]<1 else 0)*(1 if upper else -1) if abs(z-edge)<1e-9 else 0
+            e4=lambda x: (abs(x-xm)/(x1-xm))**4
+            lift=lambda x: (1 if upper else -1)*e4(x)*1.5*MM if abs(z-edge)<1e-9 else 0   # はしの歯は短く
+            return [V((x,float(ylip(x))+yoff+dy+((x-xm)/hw)**2*1.2*MM+e4(x)*4.0*MM-(0.25*MM if cols[i]==1 and dy==0 else 0),z+sc_(i)+lift(x)),c0(i),jw,2 if upper else 3) for i,x in enumerate(xsx)]
+        g=lambda i: GUM
+        sh=1.0 if upper else 0.7      # 下の歯は上の歯と唇の影
+        tc=lambda i: tuple(np.array(TOOTH)*(0.9+0.1*cols[i])*sh*(1-0.5*((xsx[i]-xm)/hw)**2)*(1-0.85*(abs(xsx[i]-xm)/(x1-xm))**4))   # 奥（口角側）ほど暗い
+        front=[row(zs[0],0,g if gum else tc),row(zs[1],0,tc),row(zs[2],0,tc)]
+        backr=[row(zs[2],th,tc),row(zs[1],th,tc),row(zs[0],th,g if gum else tc)]
+        grid(front+backr)
+        for j in (0,-1):   # はしのふた（中が見えて裏の面が白く光らないように）
+            for r in range(2): F((front[r][j],front[r+1][j],backr[1-r][j],backr[2-r][j]))
+    SLIT=THICK   # 下唇の上面を消した顔：閉じたときすき間から歯が見えないよう、歯を合わせ目から離す
+    teeth(xm-hw*0.66,xm+hw*0.66,seam+3.4*MM,seam+(-0.9 if SLIT else -1.6)*MM,2.6*MM,0.0,upper=True)
+    teeth(xm-hw*0.6,xm+hw*0.6,seam+(-1.3 if SLIT else 0.5)*MM,seam-3.4*MM-(1.0*MM if SLIT else 0),3.9*MM+LO,1.0,n=8,upper=False)
+    # 舌：平たいだ円体。前は明るく、奥ほど暗く
+    c=np.array((xm,float(ylip(xm))+9.0*MM+LO,seam-3.5*MM)); R=np.array((hw*0.62,8*MM,2.4*MM))
+    rows=[]
+    for a in np.linspace(-np.pi/2,np.pi/2,9)[1:-1]:
+        r=[]
+        for k in range(16):
+            b=2*np.pi*k/16; d=np.array((np.cos(a)*np.cos(b),np.cos(a)*np.sin(b),np.sin(a)))
+            q=c+R*d; dark=sm(c[1]-R[1],c[1]+R[1],q[1])*0.8
+            r.append(V(tuple(q),tuple(np.array(TONGUE)*(1-dark)),1.0,4))
+        rows.append(r)
+    grid(rows,closed=True)
+    bot=V(tuple(c-np.array((0,0,R[2]))),TONGUE,1.0,4); top=V(tuple(c+np.array((0,0,R[2]))),TONGUE,1.0,4)
+    for k in range(16):
+        F((rows[0][(k+1)%16],rows[0][k],bot)); F((rows[-1][k],rows[-1][(k+1)%16],top))
+    bm.verts.index_update()
+    return {'idx':np.array([v.index for v,_,_,_ in new]),'col':np.array([c for _,c,_,_ in new]),'jw':np.array([w for _,_,w,_ in new]),
+            'kind':np.array([k for _,_,_,k in new]),'seam_lo':np.array([v.index for v in lo_v],int),'ylip':(xs,ys)}
+
+def jaw(P,lm,ang,seamv,lo=None):
+    """あごを開く（ang 度）。唇は口角でつながったまま、だ円に開く"""
+    seam=lm['seam']; cl,cr=lm['corners']; xm=(cl+cr)/2; hw=(cr-cl)/2
+    H=np.array([0,lm['mouthDepth']+0.065,seam+0.028])
+    below=P[:,2]<seam-1e-6
+    wx=1-sm(0.030,0.046,np.abs(P[:,0]-xm))
+    wz=1-sm(lm['chin']-0.012,lm['chin']-0.028,P[:,2])   # 首は動かさない（下に行くほど 0）
+    wz=np.where(P[:,2]<lm['chin']-0.012,1-sm(lm['chin']-0.012,lm['chin']-0.028,P[:,2]),1.0)
+    wy=1-sm(H[1]-0.01,H[1]+0.005,P[:,1])
+    lipshape=np.clip(1-((P[:,0]-xm)/(hw*1.02))**2,0,1)**0.6       # 合わせ目では口角に向かって 0
+    deep=sm(0,0.009,seam-P[:,2])
+    w=np.where(below,(lipshape+(1-lipshape)*deep)*wx*wz*wy,0)
+    if lo is not None and lo[seamv].any():
+        up_=seamv[~lo[seamv]]; lo_=seamv[lo[seamv]]
+        w[up_]=0; w[lo_]=(lipshape[lo_])*wx[lo_]*wz[lo_]*wy[lo_]
+    else: w[seamv]=0.5*lipshape[seamv]
+    a=np.radians(ang)*w
+    v=P-H; y=v[:,1]*np.cos(a)-v[:,2]*np.sin(a); z=v[:,1]*np.sin(a)+v[:,2]*np.cos(a)
+    D=np.zeros_like(P); D[:,1]=y-v[:,1]; D[:,2]=z-v[:,2]
+    if lo is None or not lo[seamv].any(): D[seamv,1]+=0.006*ang/10*lipshape[seamv]          # 合わせ目は口の奥へ（暗い色が見える）
+    up=(P[:,2]>=seam)&(P[:,2]<lm['lipTop']+2*MM)&(P[:,1]<lm['mouthDepth']+0.012)
+    D[up,2]+=0.0012*ang/10*lipshape[up]                # 上唇も少し上へ
+    return D
+
+def blink(P,e,front):
+    x=np.array(e['x']); top=np.array(e['top']); bot=np.array(e['bot'])
+    t=np.interp(P[:,0],x,top); b=np.interp(P[:,0],x,bot)
+    zc=b+0.28*(t-b); U=5.5*MM; L=2.5*MM; z=P[:,2]
+    zn=z.copy()
+    # まつげの線（まぶたのふち）は細くまとめ、その上の肌を大きくのばしてまぶたにする：g(u)=2u²-u³（上の端でなめらかにつながる）
+    m1=(z>=t)&(z<t+U); u=(z[m1]-t[m1])/U; zn[m1]=zc[m1]+(2*u*u-u**3)*(t[m1]+U-zc[m1])
+    m2=(z>=zc)&(z<t); zn[m2]=zc[m2]
+    m3=(z>=b)&(z<zc); zn[m3]=zc[m3]
+    m4=(z>=b-L)&(z<b); zn[m4]=b[m4]-L+(z[m4]-(b[m4]-L))*(zc[m4]-(b[m4]-L))/L
+    wx=sm(x.min()-1.5*MM,x.min()+0.5*MM,P[:,0])*(1-sm(x.max()-0.5*MM,x.max()+1.5*MM,P[:,0]))
+    D=np.zeros_like(P); D[:,2]=(zn-z)*wx*front
+    # とじたまぶたは少し前にふくらむ
+    D[:,1]-=0.0012*wx*front*np.exp(-0.5*((z-zc)/(2*MM))**2)*((z>=b-L)&(z<t+U))
+    return D
+
+def build(o,lm):
+    seamv,lo,parts=refine(o,lm)
+    P=np.array([v.co[:] for v in o.data.vertices])
+    eyes=sorted(lm['eyes'],key=lambda e:e['cx'])          # [右目(-x), 左目(+x)]
+    upper=(P[:,1]<max(e['depth'] for e in eyes)+0.014).astype(float)
+    mouthF=(P[:,1]<lm['mouthDepth']+0.02).astype(float)
+    cl,cr=lm['corners']; seam=lm['seam']
+    C=[np.array([cl,seam]),np.array([cr,seam])]
+    def corner(dx_out,dz,dy=0,sx=7*MM,sz=6*MM):
+        D=np.zeros_like(P)
+        for side,c in ((-1,C[0]),(1,C[1])):
+            g=gauss(P,c[0],c[1],sx,sz)*mouthF
+            D[:,0]+=side*dx_out*g; D[:,2]+=dz*g; D[:,1]+=dy*g
+        return D
+    def lips(dz_up,dz_lo,dy=0):
+        D=np.zeros_like(P); xm=(cl+cr)/2
+        g=gauss(P,xm,seam,(cr-cl)*0.55,4*MM)*mouthF
+        D[:,2]+=np.where(P[:,2]>=seam,dz_up,dz_lo)*g; D[:,1]+=dy*g
+        return D
+    def brows(dz_in,dz_out,dx_in=0):
+        D=np.zeros_like(P)
+        for e in eyes:
+            x=np.array(e['x']); bz=max(e['top'])+9*MM
+            inner=x[np.argmin(np.abs(x))]; outer=x[np.argmax(np.abs(x))]
+            gi=gauss(P,inner,bz,6*MM,5*MM)*upper; go=gauss(P,outer,bz,7*MM,5*MM)*upper
+            D[:,2]+=dz_in*gi+dz_out*go; D[:,0]+=-np.sign(inner)*dx_in*gi
+        return D
+    def cheeks(dz,dy):
+        D=np.zeros_like(P)
+        for side,c in ((-1,C[0]),(1,C[1])):
+            g=gauss(P,c[0]+side*6*MM,seam+13*MM,10*MM,8*MM)*upper
+            D[:,2]+=dz*g; D[:,1]+=dy*g
+        return D
+    def lowlid(dz):
+        D=np.zeros_like(P)
+        for e in eyes:
+            x=np.array(e['x']); g=gauss(P,e['cx'],min(e['bot'])-1.5*MM,6*MM,1.8*MM)*upper
+            D[:,2]+=dz*g
+        return D
+    # 顔の肌の塊（口のまんなかからつながっている所）だけ動かす。髪の房は動かさない
+    E=np.array([e.vertices[:] for e in o.data.edges]); n=len(P)
+    import collections
+    adj=[[] for _ in range(n)]
+    for a_,b_ in E: adj[a_].append(b_); adj[b_].append(a_)
+    dd=np.linalg.norm(P-np.array([(cl+cr)/2,lm['mouthDepth'],seam]),axis=1)
+    if parts is not None: dd[parts['idx']]=9
+    s0=int(np.argmin(dd))
+    skin=np.zeros(n,bool); skin[s0]=True; q=collections.deque([s0])
+    while q:
+        a_=q.popleft()
+        for b_ in adj[a_]:
+            if not skin[b_]: skin[b_]=True; q.append(b_)
+    print('face skin verts',int(skin.sum()))
+    upper*=skin; mouthF*=skin
+    def J(a):
+        D=jaw(P,lm,a,seamv,lo)*skin[:,None]
+        if parts is not None:   # 口の中の下の部分（下の歯・舌・袋の下）も、あごと同じ蝶番で回す
+            H=np.array([0,lm['mouthDepth']+0.065,seam+0.028]); keep=parts['kind']!=5; i=parts['idx'][keep]; ang=np.radians(a)*parts['jw'][keep]
+            v=P[i]-H; y=v[:,1]*np.cos(ang)-v[:,2]*np.sin(ang); z=v[:,1]*np.sin(ang)+v[:,2]*np.cos(ang)
+            D[i,1]=y-v[:,1]; D[i,2]=z-v[:,2]
+        return D
+    K={}
+    K['EyeBlinkRight']=blink(P,eyes[0],upper)
+    K['EyeBlinkLeft']=blink(P,eyes[1],upper)
+    K['Mouth_Open']=J(10)
+    # 笑顔：口角を唇の外側 1/3 ごと、ゆるやかに上・外・少し奥へ。頬が上がり、下まぶたが少し上がる
+    K['Smile']=corner(1.4*MM,2.2*MM,0.8*MM,sx=8*MM,sz=6*MM)+cheeks(1.0*MM,-0.6*MM)+lowlid(0.6*MM)
+    K['Sad']=corner(0,-1.6*MM)+brows(1.6*MM,-0.4*MM)
+    K['Angry']=brows(-1.8*MM,0.3*MM,1.0*MM)+lips(-0.5*MM,0.5*MM)+corner(0,-0.6*MM)
+    K['Surprised']=brows(2.4*MM,2.0*MM)+J(4)
+    K['Vowel_A']=J(8)
+    K['Vowel_I']=J(1.5)+corner(2.6*MM,0.4*MM,0.6*MM)
+    K['Vowel_U']=J(2)+corner(-3.2*MM,0)+lips(0,0,-2.4*MM)
+    K['Vowel_E']=J(4)+corner(1.8*MM,0.2*MM)
+    K['Vowel_O']=J(5.5)+corner(-2.4*MM,0)+lips(0,0,-1.6*MM)
+    o.shape_key_add(name='Basis')
+    for n,D in K.items():
+        D[np.linalg.norm(D,axis=1)<2e-5]=0      # ごく小さい動きは 0 に（ファイルが軽くなる）
+        print(n,'moving verts',int((np.abs(D).sum(1)>0).sum()))
+        k=o.shape_key_add(name=n,from_mix=False); k.data.foreach_set('co',(P+D).ravel()); k.value=0.0   # 新しい Blender は 1 で作る
+    # 口の中の暗さ：合わせ目の頂点だけ暗い色（開くと奥が暗く見える。閉じていれば唇の線）
+    col=o.data.color_attributes.new('Col','FLOAT_COLOR','POINT')
+    C4=np.ones((len(P),4)); xm=(cl+cr)/2; hw=(cr-cl)/2
+    f=np.clip(1-((P[seamv,0]-xm)/hw)**2,0,1)**0.7                     # 口角に向かって元の色にもどす（閉じた口角に黒い点が出ないように）
+    C4[seamv,:3]=1-f[:,None]*(1-np.array([0.22,0.07,0.07]))
+    if parts is not None:
+        C4[parts['idx'],:3]=parts['col']
+    if parts is not None and os.environ.get('DBGCOL'):   # 確かめ用：部品ごとに色分け
+        pal=np.array([(1,1,1),(1,0,0),(0,0,1),(0,1,0),(1,1,0),(1,0,1)]); C4[parts['idx'],:3]=pal[parts['kind']]
+    col.data.foreach_set('color',C4.ravel())
+    print('keys',list(K))
+
+def load_lm(who):
+    return json.load(open(f'{S}/out/face-lm.json'))[who]

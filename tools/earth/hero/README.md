@@ -1,0 +1,27 @@
+# 主人公の子ども（Tripo のモデル）に骨を付ける
+
+junji さんが Tripo で作った男の子（boy4）・女の子（girl6）の FBX を、アプリで歩ける glb にする手順。
+作業フォルダ `HERO_WORK`（例 `/tmp/hero-work`）に `in/boy/…fbx(+.fbm)`、`in/girl/…` を置き、`out/` を作っておく。
+Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy（ふつうの python3）。
+
+1. `faceproj.py`（bpy）… 顔を正面から見た絵と、その画素ごとの UV（`out/faceproj-*.png`, `faceuv-*.npy`）
+2. `eyefix.py`（python3）… 男の子の目を女の子の白目・黒目のバランスで描き直してテクスチャに書き戻す。
+   2 人とも目のまわりの法線マップを平らにし、目をつやのある所にする（`out/color-boy-fixed.png`, `normal-*-fixed.png`, `eyegloss-*.npy`）
+3. `face_lm.py`（python3, 引数に HERO_WORK）… 目のまぶたの線・口の位置を測って `out/face-lm.json` に（口の値は 2 人分を手で決めて書いてある）
+   顔の口まわりの絵は `TAG=m ZT=… ZB=… faceproj.py` で撮る
+4. `rig_hero.py`（bpy, `WHO=boy|girl LEG=1.12`：足首〜腰を 1.12 倍にのばす。junji さん「足短い」）… 体の形から関節の位置を測って骨を作り、自前の重みを付ける
+   （髪・顔の塊は頭だけ、女の子のかばんは腰、男の子の胴と一体のかばんは腰と背骨、左右の手足は混ぜない）
+   `EXPR=1` で `expr_hero.py` が表情の形（シェイプキー）12 個を作る：EyeBlinkLeft/Right、Mouth_Open、Smile、Sad、Angry、Surprised、Vowel_A/I/U/E/O。
+   顔の皮膚だけ細かく割り、唇の合わせ目で切って口が開くように。合わせ目の頂点色を暗くして口の中に見せる（glb の COLOR_0）。
+   口角は唇の外側 1/3 といっしょにそっと上げ、どれも控えめ。
+   口の中（`MOUTH=1`、既定）：合わせ目を切りはなし、奥に口の袋（赤く奥ほど暗い）・上下の歯・舌を足す（材質 `hero_*_mouth`、色は頂点色、両面）。
+   下の歯・舌・袋の下はあごと同じ蝶番で回る。正面から見えない面（もとからある口の奥）は消す。
+   女の子は下唇の上面が奥まで作ってあるので、その面も消して歯を合わせ目から離す（`THICKLIP`、WHO=girl で自動）。
+   確かめ：view.html の `?cam=mouth&only=0&my=1.158&mx=-0.05&fov=0.9`（`ma` で横から）。`DBGCOL=1` で部品ごとに色分け
+5. `export_hero.py`（bpy, `WHO=…`）… 色 2048・法線と粗さ 1024 にして glb に → `node tools/glb/compress.mjs public/earth/heroes/*.glb`
+
+骨の名前は VRM の名前そのまま（hips, spine, …, leftUpperArm …）。アプリは `loadHeroPeople()`（src/components/walk/trialPeople.ts）で読み、
+公園の人と同じ動き（public/walk/motions.json）を焼き直して使う。動きの確認は `view.html`（vite で開く）。
+
+表情：瞬き（EyeBlinkLeft/Right）は公園の人と同じく自動。ほかは `VrmPerson.face({ Smile: 0.6 })` のように 0〜1 で。
+view.html の `?cam=face&only=1` と `window.__face({...})` で確かめられる。

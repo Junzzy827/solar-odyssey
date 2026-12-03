@@ -1,8 +1,7 @@
 // 主人公を選ぶ画面の絵（public/earth/hero-<n>.webp）を作る。node tools/earth/portraits.mjs（vite を 127.0.0.1:5173 で動かしておく）
 import * as THREE from 'three'
 import { prepareVrmPeople, VrmPerson, type MotionData } from '../../src/components/walk/vrmPeople'
-import { loadRocketboxPeople } from '../../src/components/walk/trialPeople'
-import { HEROES } from '../../src/components/earth/EarthActors'
+import { HEROES, loadKid } from '../../src/components/earth/EarthActors'
 
 const W = 480
 const H = 640
@@ -16,7 +15,7 @@ document.body.appendChild(r.domElement)
 async function shoot(i: number) {
   await prepareVrmPeople()
   const motions = (await fetch('/walk/motions.json').then((x) => x.json())) as MotionData
-  const [m] = await loadRocketboxPeople('/', motions, [{ ...HEROES[i], age: 'child' }])
+  const m = await loadKid('/', motions, HEROES[i])
   const p = new VrmPerson(m, () => 0.3)
   const scene = new THREE.Scene()
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb0a590, 1.9))

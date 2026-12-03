@@ -339,6 +339,18 @@ export class VrmPerson implements Person {
   private blinkT = -1
 
   /** まばたき：1 分に 10 回ほど。閉じる 0.1 秒、開ける 0.2 秒 */
+  /** 表情の形（主人公の Tripo の子：Mouth_Open, Smile, Sad, Angry, Surprised, Vowel_A/I/U/E/O）の強さ 0〜1。書かなかった形はそのまま */
+  face(weights: Record<string, number>) {
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.morphTargetDictionary || !m.morphTargetInfluences) return
+      for (const [k, w] of Object.entries(weights)) {
+        const i = m.morphTargetDictionary[k]
+        if (i !== undefined) m.morphTargetInfluences[i] = w
+      }
+    })
+  }
+
   private blink(dt: number) {
     if (!this.blinks.length) return
     if (this.blinkT < 0) {
