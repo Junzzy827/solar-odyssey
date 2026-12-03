@@ -787,8 +787,8 @@ const treeWind = { value: 0 }
  * 町の木：コロニーの公園と同じ、枝と葉のある木（public/models/park-trees.glb）。junji 2026-12-01「木とかはコロニーと同じノウハウ」。
  * ただし根張りは付けない（junji：取ってつけたような感じ）。幹は地面より 0.2 m 下から生やして、根もとの継ぎ目を見せない
  */
-export function OakTrees() {
-  const list = useMemo(() => trees().filter((t) => !t.palm), [])
+export function OakTrees({ spots, seed = 91 }: { spots?: { x: number; z: number; s: number; yard?: boolean }[]; seed?: number } = {}) {
+  const list = useMemo(() => spots ?? trees().filter((t) => !t.palm), [spots])
   const group = useRef<THREE.Group>(null)
   useFrame(({ clock }) => (treeWind.value = clock.elapsedTime))
   useEffect(() => {
@@ -801,7 +801,7 @@ export function OakTrees() {
         loader.setMeshoptDecoder(MeshoptDecoder)
         const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/park-trees.glb`)
         if (dead) return
-        const r = rand(91)
+        const r = rand(seed)
         const total = OAKS.reduce((a, k) => a + k[1], 0)
         const pick = () => {
           let x = r() * total
@@ -893,6 +893,6 @@ transformed.z += sin(uWind * 1.7 + ph * 1.3 + position.x * 0.8) * sw * 0.7;`,
         mat.dispose()
       }
     }
-  }, [list])
+  }, [list, seed])
   return <group ref={group} />
 }

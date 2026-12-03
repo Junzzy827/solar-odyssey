@@ -5,7 +5,7 @@ import { useGLTF } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { ui } from '../../i18n'
 import { useEarthTown } from '../../state/earthTown'
-import { ARCH_CY, ARCH_R, CANOPY, CANOPY_POSTS, HUNG, MUSEUM, MUSEUM_IN, SKYWALK, archY, plaqueAt, skywalkH, type Hung } from './townLayout'
+import { ARCH_CY, ARCH_R, CANOPY, CANOPY_POSTS, HUNG, MUSEUM, MUSEUM_IN, SKYLIGHT, SKYWALK, archY, plaqueAt, skywalkH, type Hung } from './townLayout'
 import { SERIF, signTexture } from './earthSigns'
 import { hallDim } from './oldRoomLight'
 
@@ -156,13 +156,13 @@ const archPt = (a: number, off = 0) => new THREE.Vector2(Math.sin(a) * (ARCH_R +
 const A0 = Math.asin((MUSEUM.x1 - MUSEUM.x0) / 2 / ARCH_R)
 
 /** 丸い屋根（z0 から z1 まで）。off で屋根の外側・内側 */
-function vaultGeometry(off: number, z0: number, z1: number, seg = 48) {
+function vaultGeometry(off: number, z0: number, z1: number, seg = 48, a0 = -A0, a1 = A0) {
   const pos: number[] = []
   const nor: number[] = []
   const uv: number[] = []
   const idx: number[] = []
   for (let i = 0; i <= seg; i++) {
-    const a = -A0 + (2 * A0 * i) / seg
+    const a = a0 + ((a1 - a0) * i) / seg
     const p = archPt(a, off)
     const arc = (a + A0) * (ARCH_R + off)
     for (const z of [z0, z1]) {
@@ -181,6 +181,22 @@ function vaultGeometry(off: number, z0: number, z1: number, seg = 48) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   return g
+}
+
+/** ガラスの屋根の鉄のわく：1 枚のふちだけ不透明（切り抜き） */
+function paneTex() {
+  const t = canvasTex(128, 128, (g) => {
+    g.clearRect(0, 0, 128, 128)
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, 128, 5)
+    g.fillRect(0, 0, 5, 128)
+    g.fillRect(0, 123, 128, 5)
+    g.fillRect(123, 0, 5, 128)
+    // 細い中のさん
+    g.fillRect(0, 62, 128, 3)
+  })
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
 }
 
 /** 正面・裏の壁の形（四角＋アーチ）。holes：ガラスの所（四角） */
@@ -289,11 +305,17 @@ export function Hangar() {
       glass: new THREE.MeshStandardMaterial({ color: '#4c6272', metalness: 0.9, roughness: 0.06, transparent: true, opacity: 0.42, depthWrite: false }),
       lamp: new THREE.MeshBasicMaterial({ color: '#fff3dc', toneMapped: false }),
       sky: new THREE.MeshBasicMaterial({ color: '#dfeaf2', toneMapped: false, side: THREE.BackSide }),
+      skyGlass: new THREE.MeshStandardMaterial({ color: '#cfe3ee', metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.6 }),
+      skyFrame: new THREE.MeshStandardMaterial({ map: paneTex(), color: '#3a4048', alphaTest: 0.5, metalness: 0.5, roughness: 0.45, side: THREE.DoubleSide }),
     }
   }, [])
   const geos = useMemo(() => {
-    const roofOut = vaultGeometry(0.35, m.z0 - 0.4, m.z1 + 0.4)
-    const roofIn = vaultGeometry(-0.02, m.z0, m.z1)
+    // 屋根は、ガラスの所（西半分の SKYLIGHT.z0〜z1）をあけて 3 つに分ける
+    const S = SKYLIGHT
+    const vault = (off: number, z0: number, z1: number) =>
+      mergeGeometries([vaultGeometry(off, z0, S.z0), vaultGeometry(off, S.z1, z1), vaultGeometry(off, S.z0, S.z1, 24, 0, A0)])
+    const roofOut = vault(0.35, m.z0 - 0.4, m.z1 + 0.4)
+    const roofIn = vault(-0.02, m.z0, m.z1)
     // 天井の裏のすじは 1.2 m おき
     const uvIn = roofIn.attributes.uv
     for (let i = 0; i < uvIn.count; i++) uvIn.setX(i, uvIn.getX(i) * 0.5)
@@ -307,7 +329,13 @@ export function Hangar() {
       const uv = g.attributes.uv
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 0.3, uv.getY(i) / 6)
     }
-    return { roofOut, roofIn, front, back, truss: trussGeometry(), purlin: purlinGeometry(m.z0 + 0.6, m.z1 - 0.6) }
+    // ガラス（1 枚 2 m × 2.4 m）と、その鉄のわく（同じ形を少し内側に。わくだけ影を落とす）
+    const glass = vaultGeometry(0.12, S.z0, S.z1, 24, -A0, 0)
+    const guv = glass.attributes.uv
+    for (let i = 0; i < guv.count; i++) guv.setXY(i, guv.getX(i) * 0.3, guv.getY(i) * 2.5)
+    const mullion = glass.clone()
+    mullion.translate(0, -0.03, 0)
+    return { roofOut, roofIn, glass, mullion, front, back, truss: trussGeometry(), purlin: purlinGeometry(m.z0 + 0.6, m.z1 - 0.6) }
   }, [m])
   const name = useMemo(
     () =>
@@ -385,6 +413,9 @@ export function Hangar() {
         <planeGeometry args={[MUSEUM_IN.x1 - MUSEUM_IN.x0, MUSEUM_IN.z1 - MUSEUM_IN.z0]} />
       </mesh>
       <mesh geometry={geos.roofIn} material={mats.ceiling} />
+      {/* ガラスの屋根（天文台の庭の上）：わくの影が床に落ちる */}
+      <mesh geometry={geos.glass} material={mats.skyGlass} renderOrder={2} />
+      <mesh name="skylight-frame" geometry={geos.mullion} material={mats.skyFrame} castShadow />
       {[-1, 1].map((sx) => (
         <mesh key={sx} position={[sx * (MUSEUM_IN.x1 - 0.01), m.h / 2, (m.z0 + m.z1) / 2]} rotation-y={-sx * Math.PI / 2} material={mats.sideWall}>
           <planeGeometry args={[L - m.wall * 2, m.h]} />

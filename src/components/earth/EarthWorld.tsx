@@ -9,6 +9,7 @@ import { ApolloExhibit, DisplayCase, GoalMarker, IssExhibit, OrbiterExhibit, Sta
 import { Hangar, HungExhibits } from './EarthHangar'
 import { OldObservatoryRoom } from './EarthOldRoom'
 import { FutureCorner } from './EarthFuture'
+import { ObservatoryGarden } from './EarthGarden'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
 import { EarthDecor } from './EarthDecor'
@@ -154,6 +155,7 @@ function Museum() {
       <IssExhibit />
       <DisplayCase />
       <OldObservatoryRoom />
+      <ObservatoryGarden />
       <FutureCorner />
     </group>
   )

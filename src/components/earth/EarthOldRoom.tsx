@@ -7,6 +7,7 @@ import { ui } from '../../i18n'
 import { radialGlowTexture } from '../radialGlow'
 import { earthWalker } from './EarthActors'
 import { INDOOR_ENV } from './EarthHangar'
+import { Lectern } from './EarthGarden'
 import { OLD_FURNITURE, OLD_PIER, OLD_TOWER, inOldRoom, towerAt } from './townLayout'
 import { SERIF, signTexture } from './earthSigns'
 import { hallDim, roomLightTick, roomLightWorld, roomLit } from './oldRoomLight'
@@ -1001,21 +1002,8 @@ export function OldObservatoryRoom() {
           <meshStandardMaterial map={sign} transparent alphaTest={0.2} roughness={0.8} envMapIntensity={INDOOR_ENV} />
         </mesh>
       </group>
-      {/* 入口の前の説明板 */}
-      <group position={[sx + 2.6, 0, sz + T.r + 1.3]} rotation-y={-0.3}>
-        <mesh position={[0, 0.5, 0]}>
-          <boxGeometry args={[0.1, 1.0, 0.1]} />
-          <meshStandardMaterial color="#3a3d42" />
-        </mesh>
-        <mesh position={[0, 1.08, 0.04]} rotation-x={-0.55}>
-          <boxGeometry args={[1.5, 0.55, 0.04]} />
-          <meshStandardMaterial color="#3a3d42" />
-        </mesh>
-        <mesh position={[0, 1.1, 0.075]} rotation-x={-0.55}>
-          <planeGeometry args={[1.42, 0.5]} />
-          <meshBasicMaterial map={label} toneMapped={false} />
-        </mesh>
-      </group>
+      {/* 説明板：庭の道のわき（扉へ向かう人のほうを向く） */}
+      <Lectern tex={label} x={sx - 2.6} z={-39.2} yaw={0.75} />
 
       {/* ---- 中 ---- */}
       <group position={[sx, 0, sz]}>
