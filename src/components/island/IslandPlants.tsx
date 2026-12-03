@@ -209,9 +209,9 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
     const s = lawn ? 0.2 + r() * 0.12 : cut === 'town' ? 0.18 + tall * 0.45 : cut === 'lighthouse' ? 0.22 + tall * 0.85 : 0.5 + tall * 0.9
     // 色：青い草、オリーブ色、枯れた黄色の株がまざる（ひと色の壁に見えないように）
     // 10〜30 m のまだら：乾いた所は麦わら色、湿った所は濃いオリーブ
-    const patch = Math.min(1, Math.max(0, 0.5 + fbm(x / 22, z / 22, 2) * 1.4))
+    const patch = Math.min(1, Math.max(0, 0.5 + (fbm(x / 22, z / 22, 2) * 0.6 + fbm(x / 7, z / 7, 2) * 0.5) * 1.6))
     const kind = r() * 0.5 + (1 - patch) * 0.5
-    const base: [number, number, number] = lawn ? [1.2, 1.25, 0.9] : kind < 0.3 ? [1.45, 1.15, 0.45] : kind < 0.5 ? [1.05, 0.95, 0.5] : kind > 0.78 ? [0.55, 0.62, 0.42] : [0.85, 0.85, 0.72]
+    const base: [number, number, number] = lawn ? [1.2, 1.25, 0.9] : kind < 0.3 ? [1.6, 1.2, 0.4] : kind < 0.5 ? [1.1, 0.95, 0.48] : kind > 0.72 ? [0.42, 0.52, 0.36] : [0.82, 0.84, 0.7]
     grass[k].push({ x, y: h - 0.02, z, s, rot: r() * 6.28, col: tint(r, base, 0.35) })
   }
   // 低木・森の木（地面を 3 m ごとに見て、森の濃さで置く。カメラから 170 m まで）
@@ -311,6 +311,26 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
       const h = heightAt(x, z)
       if (onRoad(x, z, 4) || h < 3) continue
       pines[Math.floor(r2() * 4)].push({ x, y: h - 0.2, z, s: 0.55 + r2() * 0.5, rot: r2() * 6.28, col: tint(r2, [0.6, 0.7, 0.52]) })
+    }
+  }
+  if (cut === 'lighthouse') {
+    // 灯台の丘の左の肩（柵の下）に、濃い低い茂みのかたまりを点々と（一色の黄緑の丘にしない）
+    const r5 = seeded(79)
+    const pts = ROADS[0].pts
+    for (let i = 0; i < 40; i++) {
+      const t = 0.72 + r5() * 0.25
+      const k = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)))
+      const f = t * (pts.length - 1) - k
+      const cx = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f
+      const cz = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f
+      const dx = pts[k + 1][0] - pts[k][0]
+      const dz = pts[k + 1][1] - pts[k][1]
+      const L = Math.hypot(dx, dz)
+      const off = 6 + r5() * 22
+      const x = cx + (dz / L) * off
+      const z = cz - (dx / L) * off
+      if (onRoad(x, z, 3) || Math.hypot(x - LIGHTHOUSE.x, z - LIGHTHOUSE.z) < 9) continue
+      shrubs[Math.floor(r5() * 4)].push({ x, y: heightAt(x, z) - 0.35, z, s: 0.5 + r5() * 0.6, rot: (r5() - 0.5) * 0.4, col: tint(r5, [0.45, 0.55, 0.35], 0.25) })
     }
   }
   if (cut === 'lighthouse') {
