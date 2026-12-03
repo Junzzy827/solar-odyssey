@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { IslandCut } from '../../state/island'
 import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
 import { PATCH_HALF, canopy } from './IslandTerrain'
-import { ISLAND_PHOTO, usePhotoGrass } from './IslandPhoto'
+import { ISLAND_PHOTO, photoLeafTexture, usePhotoGrass } from './IslandPhoto'
 import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fbm, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
 import { HOUSES, TOWN_TREES } from './islandTown'
 
@@ -116,7 +116,8 @@ function Instanced({ inst }: { inst: Inst }) {
 /** 植物の形と材質（一度だけ作る） */
 function usePlantKit() {
   return useMemo(() => {
-    const broadTex = leafTexture('broad', 3)
+    // 写真の質感では、本物の葉の写真を重ねた葉の束（tools/island/make_leaf_spray.py）
+    const broadTex = ISLAND_PHOTO ? photoLeafTexture() : leafTexture('broad', 3)
     const needleTex = leafTexture('needle', 5)
     const frondTex = leafTexture('frond', 7)
     const bark = new THREE.MeshStandardMaterial({ color: '#5a4a3c', roughness: 0.95, vertexColors: true })
@@ -528,6 +529,13 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number], photo: Phot
       }),
     )
     photo.geos.forEach((g, i) => per[i].length && out.push({ geo: g, mat: photo.mat, items: per[i], shadow: false }))
+    // 背の高い葉（今までの株）も重ねる：参照の草は細長い葉が日に照る。太陽が弱いぶん色を明るく
+    const k = 1.55
+    kit.grass.forEach((g, i) => {
+      if (!grass[i].length || i === 2) return
+      const items = grass[i].filter(() => rp() < 0.7).map((it) => ({ ...it, s: it.s * 1.1, col: new THREE.Color(it.col.r * k * 1.05, it.col.g * k, it.col.b * k * 0.8) }))
+      out.push({ geo: g, mat: kit.grassMat, items, shadow: false })
+    })
   } else kit.grass.forEach((g, i) => grass[i].length && out.push({ geo: g, mat: kit.grassMat, items: grass[i], shadow: false }))
   out.push(...treeInsts(kit.shrubs, kit.shrubsNear, kit.broad, kit.bark, shrubs, pos))
   out.push(...treeInsts(kit.pines, kit.pinesNear, kit.needle, kit.bark, pines, pos))
