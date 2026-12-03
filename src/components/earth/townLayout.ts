@@ -71,18 +71,25 @@ export const EXHIBIT_AT: Record<ExhibitId, ExhibitSpot> = {
   // （ISS の奥の半分の下は「きみの展示ケース」の前なので、近くにしない）
 }
 /**
- * 昔の天文台の部屋（junji 2026-12-03：格納庫の隅に、そこだけノスタルジックな薄暗い一角）。
- * 西の通路の下の壁にくっつけた、木と漆喰の小さな部屋。年表の先（北）。入口は南の壁（年表のほうから入る）。
- * 中は 1600 年ごろの、望遠鏡が生まれたころの観測室：壁の四分儀、夜の窓、机の星図、天球儀、ろうそく
+ * 昔の天文台（junji 2026-12-03：格納庫の隅の、そこだけノスタルジックな薄暗い一角）。
+ * 年表の先（北）に立つ、丸い石の塔と、緑青の銅のドーム（junji 07:34：「取ってつけた小屋」から作り直し）。
+ * 入口は南（年表のほうから入る）。中は 1600 年ごろの観測室：平らな壁の四分儀、夜の窓、ドームのすき間の星、机の星図、天球儀、ろうそく
  */
-export const OLD_ROOM = { x0: SKYWALK.x1, x1: -13, z0: -66, z1: -54, h: 4.4, wall: 0.25, door: { x: -16.2, half: 1.1, h: 2.9 } }
-export const inOldRoom = (x: number, z: number) => x > OLD_ROOM.x0 + OLD_ROOM.wall && x < OLD_ROOM.x1 - OLD_ROOM.wall && z > OLD_ROOM.z0 + OLD_ROOM.wall && z < OLD_ROOM.z1 - OLD_ROOM.wall
-/** 部屋の中の家具（当たり）：机・望遠鏡の三脚・天球儀・渾天儀・本棚 */
+export const OLD_TOWER = { x: -18.5, z: -60, r: 5.35, wall: 0.45, h: 4.7, door: { half: 1.1, h: 2.9 } }
+/** 塔の中（壁の内側）か */
+export const inOldRoom = (x: number, z: number) => Math.hypot(x - OLD_TOWER.x, z - OLD_TOWER.z) < OLD_TOWER.r - OLD_TOWER.wall
+/** 四分儀をかける平らな壁（北）：塔の中心から北へ off の所の、まっすぐな壁 */
+export const OLD_PIER = { off: 3.95 }
+/** 塔の壁の上の角度 a（0 = 南＝入口、+ は東まわり）の点。r は中心からの距離 */
+export const towerAt = (a: number, r = OLD_TOWER.r) => ({ x: OLD_TOWER.x + Math.sin(a) * r, z: OLD_TOWER.z + Math.cos(a) * r })
+/** 部屋の中の家具（当たり）：机・望遠鏡の三脚・天球儀・渾天儀 */
 export const OLD_FURNITURE = {
-  table: { x: -18.2, z: -59.6, w: 2.4, d: 1.3, yaw: 0 },
-  scope: { x: -22.0, z: -57.0, r: 0.55 },
-  globe: { x: -14.5, z: -63.6, r: 0.6 },
-  armillary: { x: -14.6, z: -56.4, r: 0.5 },
+  table: { x: -18.3, z: -59.4, w: 2.4, d: 1.3, yaw: 0 },
+  scope: { x: -21.2, z: -58.6, r: 0.55 },
+  /** 本棚（北西の壁ぞい）：壁の上の角度 */
+  shelfA: -Math.PI / 2 - 0.62,
+  globe: { x: -15.4, z: -62.4, r: 0.6 },
+  armillary: { x: -15.0, z: -57.6, r: 0.5 },
 }
 /**
  * 未来のコーナー（東の壁ぞい、シャトルの右）：このアプリの宇宙船の模型。「ここから先は、きみが飛ぶ番」。
@@ -372,20 +379,28 @@ export function walls(): Box[] {
     const zb = SKYWALK.rampZ1 + ((SKYWALK.rampZ0 - SKYWALK.rampZ1) * (i + 1)) / 4
     out.push({ x0: SKYWALK.x0, x1: SKYWALK.x1, z0: za, z1: zb, h: Math.max(0.2, skywalkH(zb) - 0.1), y0: 0 })
   }
-  // 昔の天文台の部屋：壁（南は入口をあける）と天井（カメラが抜けないように）
+  // 昔の天文台の塔：丸い壁を小さな箱で（入口はあける）。人もカメラも当たる
   {
-    const o = OLD_ROOM
-    const t = o.wall
-    out.push({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z0 + t, h: o.h + 0.3 })
-    out.push({ x0: o.x1 - t, x1: o.x1, z0: o.z0, z1: o.z1, h: o.h + 0.3 })
-    out.push({ x0: o.x0, x1: o.door.x - o.door.half, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3 })
-    out.push({ x0: o.door.x + o.door.half, x1: o.x1, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3 })
-    out.push({ x0: o.door.x - o.door.half, x1: o.door.x + o.door.half, z0: o.z1 - t, z1: o.z1, h: o.h + 0.3, y0: o.door.h })
-    out.push({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, h: o.h + 0.35, y0: o.h })
+    const t = OLD_TOWER
+    const n = 64
+    const mid = t.r - t.wall / 2
+    const gap = (t.door.half + 0.15) / t.r
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
+      const p = towerAt(a, mid)
+      const hw = 0.32
+      if (d < gap) {
+        // 入口の上（カメラだけ）
+        out.push({ x0: p.x - hw, x1: p.x + hw, z0: p.z - hw, z1: p.z + hw, h: t.h + 0.6, y0: t.door.h })
+        continue
+      }
+      out.push({ x0: p.x - hw, x1: p.x + hw, z0: p.z - hw, z1: p.z + hw, h: t.h + 0.6 })
+    }
     const tb = OLD_FURNITURE.table
     out.push({ x0: tb.x - tb.w / 2, x1: tb.x + tb.w / 2, z0: tb.z - tb.d / 2, z1: tb.z + tb.d / 2, h: 0.95 })
-    // 西の壁ぞいの本棚
-    out.push({ x0: o.x0, x1: o.x0 + 0.75, z0: o.z0 + 1.2, z1: o.z0 + 5.2, h: 3.2 })
+    // 四分儀の平らな壁のうしろ（入れない）
+    out.push({ x0: t.x - 3, x1: t.x + 3, z0: t.z - t.r, z1: t.z - OLD_PIER.off, h: t.h })
   }
   // 未来のコーナーのうしろの壁（星空の幕）
   out.push({ x0: MUSEUM_IN.x1 - 0.9, x1: MUSEUM_IN.x1, z0: FUTURE.z - FUTURE.depth, z1: FUTURE.z + FUTURE.depth, h: 5 })
@@ -422,6 +437,12 @@ export function posts(): Circle[] {
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
   out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
   for (const k of ['scope', 'globe', 'armillary'] as const) out.push(OLD_FURNITURE[k])
+  // 本棚（壁ぞいの 2 つの丸い当たり）
+  for (const d of [-0.9, 0.9]) {
+    const a = OLD_FURNITURE.shelfA
+    const p = towerAt(a, OLD_TOWER.r - OLD_TOWER.wall - 0.55)
+    out.push({ x: p.x + Math.cos(a) * d, z: p.z - Math.sin(a) * d, r: 0.55 })
+  }
   for (const k of FUTURE_SHIPS) out.push({ x: k.x, z: k.z, r: PED_R })
   out.push({ x: WELCOME.x, z: WELCOME.z, r: 1.6 })
   out.push({ x: SCOPE.x, z: SCOPE.z, r: SCOPE.r })
