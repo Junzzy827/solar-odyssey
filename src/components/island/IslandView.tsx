@@ -13,6 +13,7 @@ import { IslandProps } from './IslandProps'
 import { IslandPlants } from './IslandPlants'
 import { FOG_COLOR, FOG_DENSITY, HEMI_GROUND, HEMI_INTENSITY, HEMI_SKY, SUN_COLOR, SUN_INTENSITY } from './islandLook'
 import { SUN_DIR, cutPose } from './islandLayout'
+import { ISLAND_PHOTO, IslandPhotoPost, IslandPhotoSky, PHOTO_FOG_COLOR, PHOTO_SUN_I } from './IslandPhoto'
 
 // 島の町（試作）の場面。宇宙の場面とは別の Canvas。今は固定のカメラ（カット）を見て回るだけ。
 // ドラッグで少し見回せる。撮影用：window.__island.cut('town')
@@ -85,8 +86,8 @@ function Sun({ center }: { center: [number, number] }) {
   return (
     <>
       <primitive object={target} />
-      <directionalLight ref={ref} color={SUN_COLOR} intensity={SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1} />
-      <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />
+      <directionalLight ref={ref} color={SUN_COLOR} intensity={ISLAND_PHOTO ? PHOTO_SUN_I : SUN_INTENSITY} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.00025} shadow-normalBias={0.08} shadow-radius={1} />
+      {!ISLAND_PHOTO && <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />}
     </>
   )
 }
@@ -97,7 +98,7 @@ function Look() {
   useEffect(() => {
     gl.toneMapping = THREE.NeutralToneMapping
     gl.toneMappingExposure = 1
-    scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), FOG_DENSITY)
+    scene.fog = new THREE.FogExp2((ISLAND_PHOTO ? PHOTO_FOG_COLOR : FOG_COLOR).getHex(), FOG_DENSITY)
     return () => {
       scene.fog = null
     }
@@ -117,11 +118,12 @@ function World() {
       <Look />
       <CutCamera cut={cut} />
       <Sun center={center} />
-      <IslandSky />
+      {ISLAND_PHOTO ? <IslandPhotoSky /> : <IslandSky />}
       <IslandSea />
       <IslandTerrain center={center} eye={eye} />
       <IslandProps />
       <IslandPlants center={center} cut={cut} />
+      {ISLAND_PHOTO && <IslandPhotoPost />}
     </>
   )
 }

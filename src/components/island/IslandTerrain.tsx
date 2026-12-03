@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLSL_NOISE } from './islandLook'
+import { ISLAND_PHOTO, photoSet } from './IslandPhoto'
 import { cliffness, fieldAt, forestAt, heightAt, lawnAt } from './islandLayout'
 
 // 島の地面：島全体の粗い網（12 m）と、今のカットのまわりだけの細かい網（約 1.2 m）。
@@ -106,6 +107,7 @@ export function makeGroundMaterial(uniforms: { camPos: { value: THREE.Vector3 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.islCam = uniforms.camPos
     sh.uniforms.islPatch = uniforms.patch
+    if (ISLAND_PHOTO) sh.uniforms.phGrass = { value: photoSet('sparse_grass', 1).map }
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
@@ -131,6 +133,7 @@ vIslN = normal;`,
         '#include <common>',
         `#include <common>
 uniform vec4 islPatch;
+${ISLAND_PHOTO ? 'uniform sampler2D phGrass;' : ''}
 varying vec4 vIslMask;
 varying vec3 vIslW;
 varying vec3 vIslN;
@@ -213,11 +216,24 @@ ${isPatch ? '' : 'if (vIslW.x > islPatch.x && vIslW.x < islPatch.z && vIslW.z > 
   c = mix(c, rock, rockAmt);
   c = mix(c, sand, sandAmt);
   c = mix(c, bed, smoothstep(0.2, -0.6, W.y));
+${
+  ISLAND_PHOTO
+    ? `  // 写真の質感：太陽が弱い（空の光で照らす）ぶん明るく、草地は実写の草の絵（2 つの大きさで混ぜてくり返しを消す）
+  c *= 2.1;
+  vec3 pa = texture2D(phGrass, W.xz / 2.6).rgb;
+  vec3 pb = texture2D(phGrass, mat2(0.8, -0.6, 0.6, 0.8) * W.xz / 9.0 + 0.37).rgb;
+  vec3 ph = mix(pa, pb, 0.4 + 0.3 * n2);
+  float gl = dot(g, vec3(0.3, 0.6, 0.1)) / 0.15;
+  ph *= vec3(0.95, 1.4, 0.62) * clamp(gl, 0.6, 1.5);
+  float grassAmt = (1.0 - vIslMask.z) * (1.0 - smoothstep(0.2, 0.6, forestAmt)) * (1.0 - rockAmt) * (1.0 - sandAmt) * (1.0 - vIslMask.w * 0.6);
+  c = mix(c, ph * 1.7, grassAmt);`
+    : ''
+}
   diffuseColor.rgb = c;
 }`,
       )
   }
-  m.customProgramCacheKey = () => `isl-ground-${isPatch}`
+  m.customProgramCacheKey = () => `isl-ground-${isPatch}-${ISLAND_PHOTO}`
   return m
 }
 

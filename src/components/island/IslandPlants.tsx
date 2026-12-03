@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import type { IslandCut } from '../../state/island'
 import { broadTree, grassClump, leafTexture, palm, pine, windShrub, type PlantGeo } from './plantGeometry'
 import { PATCH_HALF, canopy } from './IslandTerrain'
+import { ISLAND_PHOTO, usePhotoGrass } from './IslandPhoto'
 import { LIGHTHOUSE, ROADS, SUN_DIR, cutPose, fbm, fieldAt, forestAt, heightAt, lawnAt, onRoad, seeded, slopeAt } from './islandLayout'
 import { HOUSES, TOWN_TREES } from './islandTown'
 
@@ -171,7 +172,7 @@ function tint(r: () => number, base: [number, number, number], vary = 0.18) {
   return new THREE.Color(base[0] * k * (0.95 + r() * 0.1), base[1] * k, base[2] * k * (0.9 + r() * 0.2))
 }
 
-function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
+function scatter(kit: Kit, cut: IslandCut, center: [number, number], photo: PhotoGrass | null = null) {
   const { pos } = cutPose(cut)
   const r = seeded(9000 + center[0] * 7 + center[1])
   const grass: Inst['items'][] = kit.grass.map(() => [])
@@ -514,7 +515,20 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
     else trees[Math.floor(rr() * 4)].push(item)
   }
   const out: Inst[] = []
-  kit.grass.forEach((g, i) => grass[i].length && out.push({ geo: g, mat: kit.grassMat, items: grass[i], shadow: false }))
+  if (photo) {
+    // 実写スキャンの草：株の高さ（m）＝ 今の株の大きさ × 0.9。色は写真のまま（少しだけ明るさをばらす）
+    const n = photo.geos.length
+    const per: Inst['items'][] = photo.geos.map(() => [])
+    const rp = seeded(606)
+    grass.forEach((list, gi) =>
+      list.forEach((it) => {
+        const v = 0.85 + rp() * 0.3
+        const dry = it.col.r > it.col.g * 1.12
+        per[Math.floor(rp() * n)].push({ ...it, s: it.s * (gi === 2 ? 0.5 : 0.9), col: dry ? new THREE.Color(v * 1.15, v * 1.0, v * 0.7) : new THREE.Color(v, v, v) })
+      }),
+    )
+    photo.geos.forEach((g, i) => per[i].length && out.push({ geo: g, mat: photo.mat, items: per[i], shadow: false }))
+  } else kit.grass.forEach((g, i) => grass[i].length && out.push({ geo: g, mat: kit.grassMat, items: grass[i], shadow: false }))
   out.push(...treeInsts(kit.shrubs, kit.shrubsNear, kit.broad, kit.bark, shrubs, pos))
   out.push(...treeInsts(kit.pines, kit.pinesNear, kit.needle, kit.bark, pines, pos))
   out.push(...treeInsts(kit.trees, kit.treesNear, kit.broad, kit.bark, trees, pos))
@@ -528,8 +542,19 @@ function scatter(kit: Kit, cut: IslandCut, center: [number, number]) {
 }
 
 export function IslandPlants({ center, cut }: { center: [number, number]; cut: IslandCut }) {
+  return ISLAND_PHOTO ? <PhotoPlants center={center} cut={cut} /> : <Plants center={center} cut={cut} photo={null} />
+}
+
+function PhotoPlants({ center, cut }: { center: [number, number]; cut: IslandCut }) {
+  const photo = usePhotoGrass()
+  return <Plants center={center} cut={cut} photo={photo} />
+}
+
+type PhotoGrass = ReturnType<typeof usePhotoGrass>
+
+function Plants({ center, cut, photo }: { center: [number, number]; cut: IslandCut; photo: PhotoGrass | null }) {
   const kit = usePlantKit()
-  const insts = useMemo(() => scatter(kit, cut, center), [kit, cut, center])
+  const insts = useMemo(() => scatter(kit, cut, center, photo), [kit, cut, center, photo])
   useFrame((_, dt) => {
     time.value += Math.min(dt, 0.1)
   })
