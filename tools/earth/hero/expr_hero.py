@@ -34,7 +34,7 @@ def refine(o,lm):
             b=e.other_vert(a)
             if b not in skin and inz(b.co): skin.add(b); st.append(b)
     edges=[e for e in bm.edges if e.verts[0] in skin and e.verts[1] in skin]
-    if os.environ.get('SUBDIV','1')=='1': bmesh.ops.subdivide_edges(bm,edges=edges,cuts=2,use_grid_fill=True)
+    if os.environ.get('SUBDIV','1')=='1': bmesh.ops.subdivide_edges(bm,edges=edges,cuts=int(os.environ.get('CUTS','1')),use_grid_fill=True)
     bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>4])
     # 口の合わせ目で切る
     seam=lm['seam']

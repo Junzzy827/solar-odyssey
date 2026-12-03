@@ -4,12 +4,22 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 S=__import__('os').environ.get('HERO_WORK','/tmp/hero-work')
 WHO=os.environ.get('WHO','boy')
+LMCO=None
 
 def load():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=glob.glob(f'{S}/in/{WHO}/*.fbx')[0])
     o=[x for x in bpy.data.objects if x.type=='MESH'][0]
     o.name='Body'; o.data.name='Body'
+    # 首から下だけ三角形を減らす（DECIM 倍）。顔を細かく割って増えた分をここで返す（CI の SwiftShader で町が重くなった）
+    global LMCO
+    LMCO=np.array([v.co[:] for v in o.data.vertices])   # 関節の位置は減らす前の頂点で測る（減らすと股や脚の断面がずれた）
+    r=float(os.environ.get('DECIM','0.6' if WHO=='girl' else '1'))   # 男の子は脚が細く減らすと角ばった
+    if r<1:
+        g=o.vertex_groups.new(name='dec'); g.add([v.index for v in o.data.vertices if v.co.z<float(os.environ.get('DECZ','0.74'))],1.0,'REPLACE')
+        m=o.modifiers.new('dec','DECIMATE'); m.ratio=r; m.vertex_group='dec'; m.vertex_group_factor=1.0
+        bpy.context.view_layer.objects.active=o; bpy.ops.object.modifier_apply(modifier='dec'); o.vertex_groups.remove(o.vertex_groups['dec'])
+        print('decimated tris',sum(len(p.vertices)-2 for p in o.data.polygons))
     global CHIN
     CHIN=None
     if os.environ.get('EXPR','1')=='1':
@@ -21,6 +31,7 @@ def load():
         za=0.075; zw=float(os.environ.get('WAIST','0.45'))
         z2=np.where(z<za,z,np.where(z<zw,za+(z-za)*k,z+(zw-za)*(k-1)))
         P[:,2]=z2; P/=z2.max()
+        z=LMCO[:,2]; LMCO[:,2]=np.where(z<za,z,np.where(z<zw,za+(z-za)*k,z+(zw-za)*(k-1))); LMCO/=z2.max()
         o.data.vertices.foreach_set('co',P.ravel())
         M=z2.max()
         if o.data.shape_keys:
@@ -42,7 +53,7 @@ def load():
     return o
 
 def landmarks(o):
-    co=np.array([v.co[:] for v in o.data.vertices])
+    co=LMCO if LMCO is not None else np.array([v.co[:] for v in o.data.vertices])
     def sl(z,w=0.006,m=None):
         s=co[np.abs(co[:,2]-z)<w]
         return s if m is None else s[m(s)]
