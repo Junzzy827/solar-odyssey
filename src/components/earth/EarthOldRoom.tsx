@@ -831,6 +831,41 @@ export function OldObservatoryRoom() {
       { serif: true, engrave: true },
     )
   }, [])
+  // 扉の板：ちょうつがいの側（x = 0）から、まん中（x = 幅）へ。上はアーチの 4 分の 1
+  const doorLeaf = useMemo(() => {
+    const w = T.door.half - 0.04
+    const spring = T.door.h - T.door.half - 0.1
+    const sh = new THREE.Shape()
+    sh.moveTo(0, 0)
+    sh.lineTo(w, 0)
+    sh.lineTo(w, spring + w)
+    for (let i = 1; i <= 12; i++) {
+      const t = (i / 12) * (Math.PI / 2)
+      sh.lineTo(w - Math.sin(t) * w, spring + Math.cos(t) * w)
+    }
+    sh.lineTo(0, 0)
+    return new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: false })
+  }, [])
+  const doorMat = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 128
+    c.height = 256
+    const g = c.getContext('2d')!
+    g.fillStyle = '#5a3920'
+    g.fillRect(0, 0, 128, 256)
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = i % 2 ? '#523319' : '#61401f'
+      g.fillRect(i * 26, 0, 24, 256)
+      g.fillStyle = '#2c1a0c'
+      g.fillRect(i * 26 + 24, 0, 2, 256)
+    }
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.repeat.set(1, 0.4)
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.65, side: THREE.DoubleSide, envMapIntensity: INDOOR_ENV })
+  }, [])
+  useEffect(() => () => (doorLeaf.dispose(), doorMat.map?.dispose(), doorMat.dispose()), [doorLeaf, doorMat])
   const label = useMemo(() => {
     const t = ui().earthTown.world.oldRoom
     return signTexture(
@@ -996,6 +1031,20 @@ export function OldObservatoryRoom() {
             </sprite>
           </group>
         ))}
+        {/* 開いた木の扉（上が丸い 2 枚。外へ開いたまま） */}
+        {[-1, 1].map((sd) => (
+          <group key={sd} position={[sd * (T.door.half - 0.02), 0.1, T.r + 0.3]} rotation-y={sd * 1.95} scale={[-sd, 1, 1]}>
+            <mesh geometry={doorLeaf} material={doorMat} castShadow />
+            {[0.55, 1.75].map((y) => (
+              <mesh key={y} position={[0.42, y, 0.04]} material={mats.iron}>
+                <boxGeometry args={[0.8, 0.07, 0.1]} />
+              </mesh>
+            ))}
+            <mesh position={[0.92, 1.15, 0.06]} material={mats.iron}>
+              <torusGeometry args={[0.07, 0.014, 6, 14]} />
+            </mesh>
+          </group>
+        ))}
         {/* 入口の上の、彫った文字 */}
         <mesh position={[0, T.door.h + 0.7, T.r + 0.17]}>
           <planeGeometry args={[2.9, 0.72]} />
@@ -1003,7 +1052,7 @@ export function OldObservatoryRoom() {
         </mesh>
       </group>
       {/* 説明板：庭の道のわき（扉へ向かう人のほうを向く） */}
-      <Lectern tex={label} x={sx - 2.6} z={-39.2} yaw={0.75} />
+      <Lectern tex={label} x={sx - 3.7} z={-42.6} yaw={0.6} />
 
       {/* ---- 中 ---- */}
       <group position={[sx, 0, sz]}>

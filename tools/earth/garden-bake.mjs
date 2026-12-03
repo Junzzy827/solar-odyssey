@@ -33,9 +33,9 @@ const MATS = {
  * いちばん下を y = 0、まん中を x = z = 0 にそろえる（鉢は、鉢と葉をおなじ基準で）
  */
 const PARTS = [
-  { name: 'pot1', from: 'potted_plant_01', nodes: ['potted_plant_01_pot', 'potted_plant_01_pebbles', 'potted_plant_01_stem'], mat: 'pot1', tris: 3200, group: 'pot1' },
+  { name: 'pot1', from: 'potted_plant_01', nodes: ['potted_plant_01_pot', 'potted_plant_01_pebbles', 'potted_plant_01_stem'], mat: 'pot1', tris: 7000, group: 'pot1' },
   { name: 'pot1_leaves', from: 'potted_plant_01', nodes: ['potted_plant_01_leaves'], mat: 'pot1_leaves', tris: 4200, group: 'pot1' },
-  { name: 'pot2', from: 'potted_plant_02', nodes: ['potted_plant_02_pot', 'potted_plant_02_dirt'], mat: 'pot2', tris: 2600, group: 'pot2' },
+  { name: 'pot2', from: 'potted_plant_02', nodes: ['potted_plant_02_pot', 'potted_plant_02_dirt'], mat: 'pot2', tris: 6000, group: 'pot2' },
   { name: 'pot2_leaves', from: 'potted_plant_02', nodes: ['potted_plant_02_leaves'], mat: 'pot2_leaves', tris: 3200, group: 'pot2' },
   { name: 'peri_a', from: 'periwinkle_plant', nodes: ['periwinkle_plant_01_LOD0'], mat: 'periwinkle', tris: 800 },
   { name: 'peri_b', from: 'periwinkle_plant', nodes: ['periwinkle_plant_03_LOD0'], mat: 'periwinkle', tris: 800 },
