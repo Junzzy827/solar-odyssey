@@ -93,6 +93,9 @@ for (const p of people)
     if (!o.material) return
     if (dbg.includes('novc')) o.material.vertexColors = false
     if (dbg.includes('nonm')) o.material.normalMap = null
+    if (dbg.includes('nomap')) o.material.map = null
+    if (dbg.includes('side2')) o.material.side = THREE.DoubleSide
+    if (dbg.includes('nrm')) { o.material = new THREE.MeshNormalMaterial(); return }
     if (dbg.includes('nomip') && o.material.map) { o.material.map.minFilter = THREE.LinearFilter; o.material.map.generateMipmaps = false; o.material.map.needsUpdate = true }
     if (dbg.includes('aniso') && o.material.map) { o.material.map.anisotropy = 16; o.material.map.needsUpdate = true }
     o.material.needsUpdate = true

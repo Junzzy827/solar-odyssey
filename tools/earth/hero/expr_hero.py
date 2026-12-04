@@ -117,6 +117,12 @@ def refine(o,lm):
             w=NB*np.clip((P[m,2]-(seam-LBN))/LBN,0,1)*np.clip(1-((P[m,0]-xm_)/hw_)**2,0,1)**0.5
             N[m]=N[m]*(1-w[:,None])+np.array([0,-0.85,0.5])*w[:,None]; N[m]/=np.linalg.norm(N[m],axis=1,keepdims=True)
             o.data.attributes['n0'].data.foreach_set('vector',N.ravel()); print('lower lip normals tilted',int(m.sum()))
+        # 下唇の裏の折り返しは、つながる唇のふちと同じ向きの法線から始める（法線の向きが急に変わって境目の線に見えた）
+        ns=parts['nsrc']
+        if len(ns):
+            k=ns[:,2]==-1; a_=ns[k]; f=np.array([1.0,0.85,0.6,0.3])[np.clip(a_[:,3],0,3)][:,None]
+            N[a_[:,0]]=N[a_[:,1]]*f+N[a_[:,0]]*(1-f); N[a_[:,0]]/=np.linalg.norm(N[a_[:,0]],axis=1,keepdims=True)+1e-12
+            o.data.attributes['n0'].data.foreach_set('vector',N.ravel())
         mp=o.data.attributes.new('mpart','INT','POINT'); A=np.zeros(n,int); A[idx]=parts['kind']; mp.data.foreach_set('value',A)
     print('refine: verts',len(P),'seam verts',len(seamv),'lower copies',int(lo[seamv].sum()))
     return seamv,lo,parts
@@ -175,27 +181,21 @@ def mouth_parts(bm,lm):
     # 唇の裏：切り口から奥へまるく折り返す帯（紙のように薄く見えないように）。合わせ目の頂点につなぐので唇といっしょに動く。
     # 帯の奥のはしは口の袋の中まで入れて、唇と口の中のあいだにすき間ができないようにする。口角に向かって短く（丸い弧）
     # 唇と口の中の境目をくっきりさせない：手前の2段は唇の絵（テクスチャ）をそのまま続け、頂点色でだんだん暗く。奥の2段から口の中の材質
+    NSRC=[]
     UVL=bm.loops.layers.uv.active
-    # 下唇の上のふち：絵（テクスチャ）に口を閉じた時の暗い線が太く描いてあり、口を開けると黒い帯に見える（隙間に見えた）。
-    # ふちの数 mm は、少し下の唇のピンクの所の UV を使う
-    LB=float(os.environ.get('LIPBAND','0'))*MM
-    newset=set(v for v,_,_,_ in new)
-    def front(v): return v.co.y<float(ylip(v.co.x))+1.5*MM
-    src=[v for v in bm.verts if v.link_loops and v not in newset and abs(v.co.x-xm)<0.95*hw and seam-LB-2.0*MM<v.co.z<seam-LB and front(v)]
-    if src and LB>0:
-        sx=np.array([v.co.x for v in src])
-        n_=0
-        for v in bm.verts:
-            if v in newset or not v.link_loops or abs(v.co.x-xm)>=0.9*hw or not (seam-LB<=v.co.z<=seam+1e-6) or not front(v): continue
-            if abs(v.co.z-seam)<1e-6 and v not in lo_v: continue
-            w=src[int(np.argmin(np.abs(sx-v.co.x)))]; uv=w.link_loops[0][UVL].uv.copy()
-            for lp in v.link_loops: lp[UVL].uv=uv
-            n_+=1
-        print('lower lip band UV moved',n_)
+    # 下唇の上のふち：絵（テクスチャ）には口を閉じた時の暗い線が合わせ目の下まで描いてあり、口を開けると下唇の内側に
+    # 沿った境目の線に見えた。UV を動かすと別の島の絵を拾ってしまうので、面に印（lipfix）を付け、書き出しの時に絵のその三角形を唇の色でぬる
+    LF=bm.faces.layers.int.new('lipfix'); CR=float(os.environ.get('CREASE','1.0'))*MM
+    loset=set(lo_v); n_=0
+    def inband(v): return (v in loset or (seam-CR<v.co.z<seam-1e-6)) and abs(v.co.x-xm)<hw*0.98 and v.co.y<float(ylip(v.co.x))+2*MM
+    for f in bm.faces:
+        if sum(inband(v) for v in f.verts)>=2: f[LF]=1; n_+=1
+        elif (lambda c: seam-4*MM<c.z<seam-1.5*MM and abs(c.x-xm)<0.5*hw and c.y<float(ylip(c.x))+1.5*MM)(f.calc_center_median()): f[LF]=3   # 唇の色の見本
+    print('lower lip crease faces',n_)
     # 唇の絵は合わせ目の上に暗い線が描いてあるので、合わせ目から少し唇の側へ入った所の色（UV）を使う
     # 下唇の裏は前から見えるので、口の中の色にはせず、唇のピンクから少しずつ赤くするだけ（黒い帯に見えて隙間に見えた）
     ROLLS={1:((0.5,0.35,(0.92,0.86,0.84)),(1.4,0.75,(0.70,0.52,0.50)),(2.8,0.95,(0.40,0.18,0.17)),(4.6,1.0,(0.20,0.06,0.05))),
-           -1:((0.7,0.15,(0.80,0.66,0.66)),(1.8,0.30,(0.66,0.46,0.46)),(3.2,0.40,(0.50,0.28,0.28)),(4.8,0.45,(0.30,0.09,0.09)))}
+           -1:((0.7,0.15,(1.0,1.0,1.0)),(1.8,0.30,(0.85,0.72,0.72)),(3.2,0.40,(0.50,0.28,0.28)),(4.8,0.45,(0.30,0.09,0.09)))}
     NTEX={1:2,-1:3}
     UVL=bm.loops.layers.uv.active
     def uvof(v,sg):
@@ -212,12 +212,16 @@ def mouth_parts(bm,lm):
             u=abs(v.co.x-xm)/(0.86*hw); t=max(0.0,1-u*u)**0.8; dx=(xm-v.co.x)*0.6; n=np.hypot(dx,1.0)
             return (v.co.x+dx/n*d*t,v.co.y+1.0/n*d*t,v.co.z+sg*dz*t)
         rows=[row0]+[[V(inward(v,d*MM,dz*MM),c,0,5) for v in row0] for d,dz,c in ROLLS[sg]]
+        for ri,r in enumerate(rows[1:]):
+            for v,src in zip(r,row0): NSRC.append((v,src,sg,ri))
         uv0=[uvof(v,sg) for v in row0]
         for i in range(len(rows)-1):
             for j in range(len(row0)-1):
                 q=(rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j])
                 if i<NTEX[sg]:   # 唇の絵のまま
-                    f=bm.faces.new(q)
+                    f=bm.faces.new(q); f.normal_update()
+                    if sg<0: f[LF]=2
+                    if f.normal.dot(Vector((0,-0.5,-sg)))<0: f.normal_flip()   # 唇の材質は片面だけ描く：口の開いた側を表に（逆だと消えて黒い線に見えた）
                     for lp in f.loops:
                         jj=j if lp.vert in (rows[i][j],rows[i+1][j]) else j+1
                         lp[UVL].uv=uv0[jj]
@@ -276,7 +280,7 @@ def mouth_parts(bm,lm):
     for k in range(16):
         F((rows[0][(k+1)%16],rows[0][k],bot)); F((rows[-1][k],rows[-1][(k+1)%16],top))
     bm.verts.index_update()
-    return {'idx':np.array([v.index for v,_,_,_ in new]),'col':np.array([c for _,c,_,_ in new]),'jw':np.array([w for _,_,w,_ in new]),
+    return {'nsrc':np.array([(v.index,src.index,sg,ri) for v,src,sg,ri in NSRC],int).reshape(-1,4),'idx':np.array([v.index for v,_,_,_ in new]),'col':np.array([c for _,c,_,_ in new]),'jw':np.array([w for _,_,w,_ in new]),
             'kind':np.array([k for _,_,_,k in new]),'seam_lo':np.array([v.index for v in lo_v],int),'ylip':(xs,ys)}
 
 def jaw(P,lm,ang,seamv,lo=None):
