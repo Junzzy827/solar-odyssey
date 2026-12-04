@@ -4,6 +4,7 @@ import { bakeClips, type MobModel, type MotionData, type VrmModel } from './vrmP
 import { MOB_SET } from './trialSet'
 import { lowMemory } from '../../state/quality'
 import { MOB_TOON, toonify } from './toonPeople'
+import { applyHeroLook } from './heroLook'
 
 // 公園の人の素材。ふだんは Rocketbox（junji さんが 3 つを見比べて、いちばん自然と選んだ。2026-11-18）。
 // 見比べ用に ?mobset=makehuman（前の MakeHuman の人、vrmPeople.ts）・?mobset=quaternius も残している。
@@ -280,8 +281,11 @@ async function loadHero(base: string, info: TrialModel) {
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.frustumCulled = false
+    // 体の材質（口の中の材質ではない方）に、髪・肌・目の光り方を足す（heroLook.ts）
+    const mat = mesh.material as THREE.MeshStandardMaterial
+    if (mat?.isMeshStandardMaterial && !/_mouth/.test(mat.name)) applyHeroLook(mat)
   })
-  // 見た目は junji さんの気に入った元のまま（トゥーンにしない）
+  // 見た目は junji さんの気に入った元のまま（トゥーンにしない）。光り方だけ主人公用に足す
   const raw0 = names('hero', root)
   return { scene: stand(root, raw0, info.height), raw: raw0 }
 }

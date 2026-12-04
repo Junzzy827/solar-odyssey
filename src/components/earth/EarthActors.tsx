@@ -251,6 +251,7 @@ export function EarthActors() {
       st.yaw = st.body = t.yaw
       if (t.pitch !== undefined) st.pitch = t.pitch
       if (t.dist !== undefined) st.dist = t.dist
+      if (t.body !== undefined) st.body = t.body
       st.camInit = false
       st.looked = true
       st.vx = st.vz = 0
@@ -725,8 +726,8 @@ export function talkLines() {
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
 export const sessionVisits = { count: 0, last: null as ExhibitId | null }
 
-/** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離 */
-export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number }, scene: null as THREE.Scene | null }
-export function earthTeleport(x: number, z: number, yaw = 0, pitch?: number, dist?: number) {
-  earthCtl.tp = { x, z, yaw, pitch, dist }
+/** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離、body：体の向き（省略時は yaw） */
+export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null }
+export function earthTeleport(x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) {
+  earthCtl.tp = { x, z, yaw, pitch, dist, body }
 }
