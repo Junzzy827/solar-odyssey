@@ -462,7 +462,7 @@ export function EarthActors() {
       st.me.stance(null)
     }
     // 自分も、止まっているときはロケットを見上げる
-    if (st.me instanceof VrmPerson) st.me.look(watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
+    if (st.me instanceof VrmPerson) st.me.look(earthCtl.portrait ? null : watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
     st.me.pose(motion, st.phase, dt, earthWalker.speed)
     earthWalker.yaw = st.body
     // 足音（歩はばごと）
@@ -680,6 +680,13 @@ export function EarthActors() {
       tmp.look.set(st.cam.x - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z - Math.cos(st.yaw) * ce * 10)
       camera.lookAt(tmp.look)
     }
+    // 撮影用（__sv.earth.portrait(dist, side, up)）：主人公の顔を目の高さの前から撮る
+    if (earthCtl.portrait) {
+      const pr = earthCtl.portrait
+      const a = st.body + Math.PI + pr.side
+      camera.position.set(tmp.head.x + Math.sin(a) * pr.dist, tmp.head.y + pr.up, tmp.head.z + Math.cos(a) * pr.dist)
+      camera.lookAt(tmp.head.x, tmp.head.y + pr.up, tmp.head.z)
+    }
     // 望遠鏡をのぞいているあいだ：カメラは望遠鏡の所から、せまい画角で空を見る
     const cam = camera as THREE.PerspectiveCamera
     if (w.scope) {
@@ -727,7 +734,7 @@ export function talkLines() {
 export const sessionVisits = { count: 0, last: null as ExhibitId | null }
 
 /** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離、body：体の向き（省略時は yaw） */
-export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null }
+export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null, portrait: null as null | { dist: number; side: number; up: number } }
 export function earthTeleport(x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) {
   earthCtl.tp = { x, z, yaw, pitch, dist, body }
 }

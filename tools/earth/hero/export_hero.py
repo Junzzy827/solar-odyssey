@@ -1,7 +1,8 @@
 import bpy, os, glob, numpy as np
 from PIL import Image
 S=__import__('os').environ.get('HERO_WORK','/tmp/hero-work'); WHO=os.environ.get('WHO','boy')
-CT=int(os.environ.get('CTEX','2048')); NT=int(os.environ.get('NTEX','1024'))
+CT_OUT=int(os.environ.get('CTEX','2048')); NT=int(os.environ.get('NTEX','1024'))
+CT=4096   # 色の絵は元の 4096 のまま手直しし、書き出すときに CT_OUT へ縮める（顔の細かい絵 face.webp は 4096 から取る）
 src=glob.glob(f'{S}/in/{WHO}/*.fbm')[0]; tex=f'{S}/out/tex-{WHO}'; os.makedirs(tex,exist_ok=True)
 COL=Image.open(f'{S}/out/color-{WHO}-fixed.png' if os.path.exists(f'{S}/out/color-{WHO}-fixed.png') else f'{src}/Color.jpg').convert('RGB').resize((CT,CT),Image.LANCZOS)
 NRM=Image.open(f'{S}/out/normal-{WHO}-fixed.png').convert('RGB').resize((NT,NT),Image.LANCZOS)
@@ -55,7 +56,7 @@ if 'lipfix' in o.data.attributes:
             if LFX[p.index]==2:
                 for li in p.loop_indices: uvd[li].uv=cu
     o.data.attributes.remove(o.data.attributes['lipfix'])
-COL.save(f'{tex}/color.jpg',quality=88)
+COL.resize((CT_OUT,CT_OUT),Image.LANCZOS).save(f'{tex}/color.jpg',quality=88)
 # 主人公の見た目（アプリの heroLook.ts）：orm の R = 髪の重み、B = 目の重み（G はざらつき）。金属感は使わない（アプリで 0 にする）
 # 髪：頭（女の子は長い髪の届く肩まで）の面の中で、髪の色（茶色・こい・暗い）の所
 import colorsys
@@ -135,6 +136,121 @@ if 'mpart' in o.data.attributes:
     o.data.attributes.remove(o.data.attributes['mface'])
     o.data.attributes.remove(o.data.attributes['mpart'])
 for u in list(o.data.uv_layers)[1:]: o.data.uv_layers.remove(u)
+# 顔の細かい絵（face.webp）：顔を正面から写した 2 つめの UV（属性 _FACEUV）と、そこに描いた 1024 の絵。
+# 体の絵（2048 の 1 枚）では顔が 2〜3 % しかなく、目やまつげがにじむ → 元の 4096 の絵から顔だけ取り直し、
+# 少しくっきりさせて、頬の赤みを足す。アプリ（heroLook.ts）は透明度の分だけ体の絵の上にのせる。
+# 正面から見えない面・髪・口の中には使わない（_FACEUV を絵の外に置き、そこは透明）
+if os.environ.get('FACE','1')=='1':
+    FT=int(os.environ.get('FTEX','1024')); me=o.data; me.calc_loop_triangles()
+    ez=float(np.mean([e[2] for e in eyes])); HW=float(os.environ.get('FACEW','0.068'))
+    fz0=ez-HW*1.25; fsz=2*HW   # 正方形：横 ±HW、縦はあごの下から額まで
+    def fuv(co): return ((co[0]+HW)/fsz,(co[2]-fz0)/fsz)
+    uva=me.uv_layers[0].data
+    Hn=H_R.astype(float)/255
+    pc=np.zeros((len(me.polygons),3)); me.polygons.foreach_get('center',pc.ravel())
+    pn=np.zeros((len(me.polygons),3)); me.polygons.foreach_get('normal',pn.ravel())
+    ok=np.zeros(len(me.polygons),bool)
+    for p in me.polygons:
+        if p.material_index!=0 or pn[p.index,1]>-0.2: continue
+        u,v=fuv(pc[p.index])
+        if not (0.01<u<0.99 and 0.01<v<0.99): continue
+        uv=np.mean([uva[li].uv[:] for li in p.loop_indices],axis=0)
+        if Hn[int(np.clip((1-uv[1])*NT,0,NT-1)),int(np.clip(uv[0]*NT,0,NT-1))]>0.3: continue
+        ok[p.index]=True
+    # 頂点ごと：正面から写した位置（_FACEUV）と、まわりの面がみな使える面か（_FACEW、1 か 0。境目の頂点は 0 で、そこへ向けて薄れる）
+    vw=np.ones(len(me.vertices),np.float32)
+    for p in me.polygons:
+        if not ok[p.index]:
+            for vi in p.vertices: vw[vi]=0
+    co=np.zeros((len(me.vertices),3)); me.vertices.foreach_get('co',co.ravel())
+    lay=me.attributes.new('_FACEUV','FLOAT2','POINT'); lay.data.foreach_set('vector',np.stack([(co[:,0]+HW)/fsz,(co[:,2]-fz0)/fsz],-1).astype(np.float32).ravel())
+    lw_=me.attributes.new('_FACEW','FLOAT','POINT'); lw_.data.foreach_set('value',vw)
+    C4=np.asarray(COL).astype(np.float32); T4=C4.shape[0]
+    def samp(u,v):   # 4096 の色を線形補間で
+        x=np.clip(u*T4-0.5,0,T4-1.001); y=np.clip((1-v)*T4-0.5,0,T4-1.001); x0=np.floor(x).astype(int); y0=np.floor(y).astype(int); fx=(x-x0)[...,None]; fy=(y-y0)[...,None]
+        return (C4[y0,x0]*(1-fx)*(1-fy)+C4[y0,x0+1]*fx*(1-fy)+C4[y0+1,x0]*(1-fx)*fy+C4[y0+1,x0+1]*fx*fy)
+    RGB=np.zeros((FT,FT,3),np.float32); A=np.zeros((FT,FT),np.float32); ZB=np.full((FT,FT),9.0,np.float32)
+    def rast(t):
+        P=np.array([fuv(me.vertices[vi].co) for vi in t.vertices])*FT; P[:,1]=FT-P[:,1]
+        x0,y0=np.floor(P.min(0)).astype(int); x1,y1=np.ceil(P.max(0)).astype(int)
+        x0=max(x0,0); y0=max(y0,0); x1=min(x1,FT-1); y1=min(y1,FT-1)
+        if x1<x0 or y1<y0: return None
+        gx,gy=np.meshgrid(np.arange(x0,x1+1)+0.5,np.arange(y0,y1+1)+0.5)
+        v0=P[1]-P[0]; v1=P[2]-P[0]; dd=v0[0]*v1[1]-v1[0]*v0[1]
+        if abs(dd)<1e-9: return None
+        b1=((gx-P[0,0])*v1[1]-v1[0]*(gy-P[0,1]))/dd; b2=(v0[0]*(gy-P[0,1])-(gx-P[0,0])*v0[1])/dd
+        ins=(b1>=-1e-4)&(b2>=-1e-4)&(b1+b2<=1+1e-4)
+        if not ins.any(): return None
+        b0=1-b1-b2; Y=np.array([me.vertices[vi].co[1] for vi in t.vertices])
+        dep=(b0*Y[0]+b1*Y[1]+b2*Y[2])[ins]
+        return gy[ins].astype(int),gx[ins].astype(int),b0[ins],b1[ins],b2[ins],dep
+    tris=[t for t in me.loop_triangles if ok[t.polygon_index]]
+    R=[rast(t) for t in tris]
+    for r in R:   # 1 回目：いちばん手前の深さ（前は -Y）
+        if r is None: continue
+        yy,xx,_,_,_,dep=r; np.minimum.at(ZB,(yy,xx),dep)
+    # 2 回目：手前に見えている所だけ色を取る。ほとんどが奥に隠れている面（唇の折り返し・まぶたの裏など）は使わない
+    EPS=float(os.environ.get('FACEEPS','0.0006'))
+    vis=np.zeros(len(me.polygons)); tot=np.zeros(len(me.polygons))
+    for t,r in zip(tris,R):
+        if r is None: continue
+        yy,xx,b0,b1,b2,dep=r; front=dep<=ZB[yy,xx]+EPS
+        vis[t.polygon_index]+=front.sum(); tot[t.polygon_index]+=len(dep)
+        if not front.any(): continue
+        U=np.array([uva[li].uv[:] for li in t.loops])
+        uu=b0*U[0,0]+b1*U[1,0]+b2*U[2,0]; vv=b0*U[0,1]+b1*U[1,1]+b2*U[2,1]
+        fw=-pn[t.polygon_index,1]; w=float(np.clip((fw-0.45)/0.3,0,1)); w=w*w*(3-2*w)   # 横を向いた面（あご・頬の外）は元の絵へ
+        f=front; RGB[yy[f],xx[f]]=samp(uu[f],vv[f]); A[yy[f],xx[f]]=w
+    hid=(tot>0)&(vis<0.6*tot); ok&=~hid
+    for p in me.polygons:
+        if hid[p.index]:
+            for vi in p.vertices: vw[vi]=0
+    # 境目の頂点をもう 1 列 0 にする（隠れた面と接する面が、手前の面の色を半分ひろって白いふちになった：鼻のわき・あご）
+    for _ in range(int(os.environ.get('FACERING','1'))):
+        z_=vw.copy()
+        for p in me.polygons:
+            if min(vw[vi] for vi in p.vertices)==0:
+                for vi in p.vertices: z_[vi]=0
+        vw=z_
+    lw_.data.foreach_set('value',vw)
+    CNT=(A>0).astype(np.int16)
+    print('hidden faces',int(hid.sum()))
+    # へりはやわらかく（体の絵へなめらかにもどる）。色は透明な所へ少しにじませておく（ミップマップで黒がまざらないよう）
+    # あごから下は元の絵へもどす（正面から写すと、下を向いた面がのびて、あごの線に筋が出た）
+    zz=fz0+(1-(np.arange(FT)+0.5)/FT)*fsz; A*=np.clip((zz-LMJ['chin']-0.004)/0.012,0,1)[:,None].astype(np.float32)
+    Ai=Image.fromarray((A*255).astype(np.uint8)).filter(_IF.MinFilter(11)).filter(_IF.GaussianBlur(4))
+    A=np.asarray(Ai).astype(np.float32)/255
+    has=(CNT>=1)
+    img=Image.fromarray(np.clip(RGB,0,255).astype(np.uint8)); m_=Image.fromarray((has*255).astype(np.uint8))
+    for _ in range(6):
+        big=img.filter(_IF.MaxFilter(3)) if False else img.filter(_IF.GaussianBlur(2)); mb=m_.filter(_IF.GaussianBlur(2))
+        a_=np.asarray(img).astype(np.float32); b_=np.asarray(big).astype(np.float32); ma=np.asarray(m_).astype(np.float32)/255; mbb=np.asarray(mb).astype(np.float32)[...,None]/255
+        fill=b_/np.maximum(mbb,1e-3)
+        a_=np.where(ma[...,None]>0.5,a_,fill); img=Image.fromarray(np.clip(a_,0,255).astype(np.uint8)); m_=Image.fromarray(((ma>0.5)|(mbb[...,0]>0.05)).astype(np.uint8)*255)
+    # くっきり：元の絵を 4 倍ほどにのばしているので、のばした分のにじみを少しもどす
+    US=float(os.environ.get('FACESHARP','0.45'))
+    img=img.filter(_IF.UnsharpMask(radius=3,percent=int(US*100),threshold=1))
+    c=np.asarray(img).astype(np.float32)
+    # 頬の赤み（junji さん 2026-12-04「頬の赤みとかもうっすら」）：目の下・少し外側に、やわらかい楕円
+    BL=float(os.environ.get('BLUSH','0.35'))
+    gx,gy=np.meshgrid((np.arange(FT)+0.5)/FT*fsz-HW,fz0+(1-(np.arange(FT)+0.5)/FT)*fsz)
+    bw=np.zeros((FT,FT),np.float32)
+    for e in eyes:
+        cxx=e[0]*1.18; czz=e[2]-0.027
+        bw=np.maximum(bw,np.exp(-(((gx-cxx)/0.0125)**2+((gy-czz)/0.0085)**2)))
+    tint=np.array([1.0,0.80,0.80],np.float32)
+    c=c*(1-(bw*BL)[...,None])+c*tint*(bw*BL)[...,None]
+    # 唇：少しだけ血色を足す（肌と同じ色に見えて、表情がぼやける）
+    LP=float(os.environ.get('LIPTINT','0.25')); LM=LMJ
+    cxs=LM['corners']; lc=(LM['lipTop']+LM['lipBot'])/2; lh=max(LM['lipTop']-LM['lipBot'],0.004)
+    lw=np.exp(-(((gx-(cxs[0]+cxs[1])/2)/((cxs[1]-cxs[0])*0.45))**4+((gy-lc)/(lh*1.6))**4))
+    red=np.clip((c[...,0]-c[...,1])/np.maximum(c[...,0],1)-0.28,0,0.3)/0.3   # もともと赤みのある所（唇）だけ
+    k=(lw*red*LP)[...,None]; c=c*(1-k)+c*np.array([1.0,0.84,0.86],np.float32)*k
+    c=np.clip(c,0,255).astype(np.uint8)
+    out=np.dstack([c,(A*255).astype(np.uint8)])
+    out[0,:,3]=out[-1,:,3]=out[:,0,3]=out[:,-1,3]=0
+    Image.fromarray(out,'RGBA').save(f'{tex}/face.webp',quality=90,method=6)
+    print('face texture', FT, 'covered %.1f%%'%(100*(A>0.5).mean()), 'faces', int(ok.sum()), 'bytes', os.path.getsize(f'{tex}/face.webp'))
 bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.data.objects['Rig'].select_set(True)
-bpy.ops.export_scene.gltf(filepath=f'{S}/out/hero-{WHO}.glb',export_format='GLB',use_selection=True,export_image_format='JPEG',export_jpeg_quality=88,export_yup=True,export_tangents=False,export_animations=False,export_skins=True,export_morph=True,export_morph_normal=False,export_vertex_color='ACTIVE',export_extras=True)
+bpy.ops.export_scene.gltf(filepath=f'{S}/out/hero-{WHO}.glb',export_format='GLB',use_selection=True,export_image_format='JPEG',export_jpeg_quality=88,export_yup=True,export_tangents=False,export_animations=False,export_skins=True,export_morph=True,export_morph_normal=False,export_vertex_color='ACTIVE',export_extras=True,export_attributes=True)
 print('size',os.path.getsize(f'{S}/out/hero-{WHO}.glb'))
