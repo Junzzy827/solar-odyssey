@@ -4,8 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Sky, useGLTF } from '@react-three/drei'
 import { lowMemory } from '../../state/quality'
 import { useEarthTown } from '../../state/earthTown'
-import { BENCHES, MUSEUM, OLD_TOWER, ROAD, WALK_W, inOldRoom } from './townLayout'
-import { earthWalker } from './EarthActors'
+import { BENCHES, MUSEUM, ROAD, WALK_W } from './townLayout'
+import { FarCulling, MuseumLights, TownCulling } from './townPerf'
 import { ApolloExhibit, DisplayCase, GoalMarker, IssExhibit, OrbiterExhibit, StampFlags } from './EarthMuseumPlay'
 import { Hangar, HungExhibits } from './EarthHangar'
 import { OldObservatoryRoom } from './EarthOldRoom'
@@ -146,11 +146,11 @@ function Benches() {
 
 // ---- 博物館（格納庫）と展示 ----------------------------------------------------------------------
 
-function Museum({ hall }: { hall: RefObject<THREE.Group> }) {
+function Museum({ hall, root }: { hall: RefObject<THREE.Group>; root: RefObject<THREE.Group> }) {
   return (
-    <group>
+    <group ref={root}>
       <Hangar />
-      {/* 塔の中から扉のほうを見ていないときは描かない（RoomCulling） */}
+      {/* 壁で見えないときは描かない（TownCulling：塔の中で扉を見ていない・館の外で正面のガラスが画面にない） */}
       <group ref={hall}>
         <HungExhibits />
         <OrbiterExhibit />
@@ -165,53 +165,6 @@ function Museum({ hall }: { hall: RefObject<THREE.Group> }) {
   )
 }
 
-/** 描かないようにした物（あとで元にもどす） */
-const culled = { outside: [] as THREE.Object3D[], hall: [] as THREE.Object3D[] }
-function setCulled(root: THREE.Object3D | null, list: THREE.Object3D[], hide: boolean) {
-  if (!hide) {
-    for (const o of list) o.visible = true
-    list.length = 0
-    return
-  }
-  if (!root || list.length) return
-  // 光（とその親）の見える・見えないは変えない：変えると、光る材質のシェーダーが全部作り直しになって止まる
-  root.traverse((o) => {
-    const m = o as THREE.Mesh & { isSprite?: boolean; isPoints?: boolean; isLine?: boolean }
-    if ((m.isMesh || m.isSprite || m.isPoints || m.isLine) && m.visible) {
-      m.visible = false
-      list.push(m)
-    }
-  })
-}
-
-/**
- * 昔の天文台の塔の中にいるあいだ、壁で見えない外の物を描かない（junji 2026-12-04：「塔とか建物に入ったら、他の描画は必要ない」）。
- * 町（博物館の外）はずっと、館内の展示と庭は扉（南）のほうを見ていないときだけ。描く数が減って軽くなり、まだ GPU に載っていない画像も載らない
- */
-function RoomCulling({ outside, hall }: { outside: RefObject<THREE.Group>; hall: RefObject<THREE.Group> }) {
-  const fwd = useMemo(() => new THREE.Vector3(), [])
-  // ?cull=off で、比べるために止められる
-  const off = useMemo(() => typeof location !== 'undefined' && /[?&#]cull=off\b/.test(location.href), [])
-  useFrame(({ camera }) => {
-    if (off) return
-    const c = camera.position
-    const inRoom = inOldRoom(earthWalker.x, earthWalker.z) && Math.hypot(c.x - OLD_TOWER.x, c.z - OLD_TOWER.z) < OLD_TOWER.r - 0.25
-    camera.getWorldDirection(fwd)
-    // 扉は塔の南（+z）。扉のほうを向いていれば、扉ごしに見える館内と庭は描く
-    const facingDoor = fwd.z > -0.15
-    setCulled(outside.current, culled.outside, inRoom)
-    setCulled(hall.current, culled.hall, inRoom && !facingDoor)
-  })
-  useEffect(
-    () => () => {
-      setCulled(null, culled.outside, false)
-      setCulled(null, culled.hall, false)
-    },
-    [],
-  )
-  return null
-}
-
 export function EarthWorld() {
   const { scene } = useThree()
   const small = lowMemory()
@@ -219,6 +172,7 @@ export function EarthWorld() {
   const target = useMemo(() => new THREE.Object3D(), [])
   const outside = useRef<THREE.Group>(null)
   const hall = useRef<THREE.Group>(null)
+  const museum = useRef<THREE.Group>(null)
   // 夜（天文台の望遠鏡をのぞくと夜になる）：空を暗く、光を月明かりに
   const night = useEarthTown((s) => s.night)
   useEffect(() => {
@@ -280,8 +234,10 @@ export function EarthWorld() {
         <RocketGarden paving={parkTex('paving', 1)} />
         <EarthLaunch />
       </group>
-      <Museum hall={hall} />
-      <RoomCulling outside={outside} hall={hall} />
+      <Museum hall={hall} root={museum} />
+      <TownCulling outside={outside} hall={hall} />
+      <FarCulling roots={[outside, museum]} />
+      <MuseumLights root={museum} />
       <GoalMarker />
       <StampFlags />
       {PHOTO_LOOK && !night && <EarthAO />}
