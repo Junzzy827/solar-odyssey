@@ -12,7 +12,7 @@ import { formatDate, simDate, SIM_SECONDS_PER_HOUR } from '../data/ephemeris'
 import { ui } from '../i18n'
 import { ShipSection } from './ShipPicker'
 import { scaleFacts, scalePatch, stepName, stepOf } from './ScaleToggle'
-import { useLevel, useQuality, type QualitySetting } from '../state/quality'
+import { looksIntegrated, useLevel, useQuality, type QualitySetting } from '../state/quality'
 import { setLook } from '../state/look'
 import { setLang, useLang } from '../i18n/lang'
 import { isTouchDevice } from '../state/input'
@@ -152,6 +152,12 @@ const LEVEL_NAME: Record<QualitySetting, () => string> = {
   low: () => ui().navPanel.light,
 }
 
+/** GPU の名前を短く（「ANGLE (Intel, Intel(R) UHD Graphics (0x46A3) Direct3D11 …)」→「Intel(R) UHD Graphics」） */
+const gpuName = (r: string) => {
+  const m = /^ANGLE \([^,]+, (.+?)(?: \(0x[0-9a-f]+\))?(?: Direct3D| OpenGL| Vulkan| Metal|,|\)$)/i.exec(r)
+  return (m ? m[1] : r).trim()
+}
+
 /** 画質。自動のときは、いま選んでいる画質と FPS も見せる */
 function QualityPick() {
   useLang()
@@ -159,6 +165,7 @@ function QualityPick() {
   const update = useStore((s) => s.updateSettings)
   const level = useLevel()
   const fps = useQuality((q) => q.fps)
+  const gpu = useQuality((q) => q.gpu)
   return (
     <>
       <div className="nav-check">
@@ -177,6 +184,12 @@ function QualityPick() {
         {' '}
         {ui().navPanel.qualityNote}
       </div>
+      {gpu && (
+        <div className="muted small">
+          {ui().navPanel.gpu}: {gpuName(gpu)}
+          {looksIntegrated(gpu) && !/apple|mali|adreno|powervr|swiftshader|llvmpipe/i.test(gpu) && <> — {ui().navPanel.gpuIntegrated}</>}
+        </div>
+      )}
     </>
   )
 }

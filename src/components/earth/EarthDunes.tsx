@@ -6,6 +6,7 @@ import { useLang } from '../../i18n/lang'
 import { lowMemory } from '../../state/quality'
 import { DUNE, LIFEGUARDS, WALKOVER, WALKOVERS, duneH, walkoverH } from './townLayout'
 import { signTexture } from './earthSigns'
+import { splitInstancesX } from './townPerf'
 
 // フロリダの浜らしさ（junji 2026-11-30「実際のフロリダの町を調べたうえで、エッセンスを取り入れる」）。
 // 調べた本物の浜（ココアビーチ・ケープカナベラル国立海浜公園・UF/IFAS の砂丘の植物）にならって：
@@ -201,16 +202,17 @@ function DunePlants() {
       grapes.setColorAt(g++, c.setHSL(0.22 + r() * 0.06, 0.38, 0.27 + r() * 0.07))
     }
     grapes.count = g
-    for (const im of [oats, grapes]) {
-      im.castShadow = true
-      im.receiveShadow = true
-      im.computeBoundingSphere()
-    }
-    return { oats, grapes }
+    // 草（シーオーツ）は細い葉なので影は落とさない（2,400 本 × 116 三角形を毎コマ影にも描いていた）
+    oats.castShadow = false
+    oats.receiveShadow = true
+    grapes.castShadow = true
+    grapes.receiveShadow = true
+    // 浜辺は町と同じくらい横に長いので、x で区切って画面の外の分は描かないようにする
+    return { oats: splitInstancesX(oats, 12), grapes: splitInstancesX(grapes, 8) }
   }, [time])
   useEffect(
     () => () => {
-      for (const im of [oats, grapes]) {
+      for (const im of [oats[0], grapes[0]]) {
         im.geometry.dispose()
         ;(im.material as THREE.Material).dispose()
       }
@@ -219,8 +221,9 @@ function DunePlants() {
   )
   return (
     <>
-      <primitive object={oats} />
-      <primitive object={grapes} />
+      {[...oats, ...grapes].map((im) => (
+        <primitive key={im.uuid} object={im} />
+      ))}
     </>
   )
 }

@@ -26,6 +26,8 @@ export const navPanelEn: Translation<typeof navPanelJa> = {
   light: 'Light',
   quality: 'Quality',
   qualityNow: 'Now',
+  gpu: 'GPU',
+  gpuIntegrated: 'Drawing on the built-in GPU. If this PC also has an NVIDIA or AMD GPU, set your browser to "High performance" in Windows Settings → Display → Graphics — it will run much faster.',
   qualityNote: '— If planets flicker or motion stutters, pick Light. Auto lowers the quality when drawing falls behind.',
   glow: 'Glow',
   shading: 'Shading',
