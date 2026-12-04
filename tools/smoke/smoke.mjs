@@ -1113,6 +1113,8 @@ for (const name of names) {
   } catch (e) {
     failures.push(name)
     console.log(`FAIL ${name}: ${e.message.split('\n')[0]}`)
+    // 操作の待ちで止まったときは、Playwright の待ちの記録（どの要素を・なぜ押せなかったか）も出す
+    for (const l of e.message.split('\n').slice(1, 12)) if (l.trim()) console.log(`     ${l.trim()}`)
     const state = await page
       .evaluate(() => {
         const c = document.createElement('canvas')
