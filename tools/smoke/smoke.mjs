@@ -338,11 +338,13 @@ async function earthScene(page, name) {
     throw new Error(`${name}: apollo17 exhibit not near`)
   })
   // さわる：サターンV の 1 段目が切りはなされて、一言が出る
+  // （展示のモデルを読む間は 1 コマが数秒かかり、Playwright の「動きが止まるまで待つ」が 30 秒で切れることがある。
+  //   見えていて上に何も重なっていないことは visibleButton で確かめてから force で押す）
   await visibleButton(page, '.earth-use .touch')
-  await page.click('.earth-use .touch')
+  await page.click('.earth-use .touch', { force: true })
   await page.waitForSelector('.earth-touch', { timeout: 10000 })
   await visibleButton(page, '.earth-use button:not(.touch)')
-  await page.click('.earth-use button:not(.touch)')
+  await page.click('.earth-use button:not(.touch)', { force: true })
   await page.waitForSelector('.earth-card', { timeout: 10000 })
   await sleep(1500)
   await page.click('.earth-card-buttons button:not(.go)')
@@ -1113,6 +1115,8 @@ for (const name of names) {
   } catch (e) {
     failures.push(name)
     console.log(`FAIL ${name}: ${e.message.split('\n')[0]}`)
+    // 操作の待ちで止まったときは、Playwright の待ちの記録（どの要素を・なぜ押せなかったか）も出す
+    for (const l of e.message.split('\n').slice(1, 12)) if (l.trim()) console.log(`     ${l.trim()}`)
     const state = await page
       .evaluate(() => {
         const c = document.createElement('canvas')
