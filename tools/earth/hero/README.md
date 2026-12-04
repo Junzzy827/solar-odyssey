@@ -30,3 +30,9 @@ Python は pip の bpy（3.13）。PIL / numpy、eyefix.py は opencv と numpy�
 
 表情：瞬き（EyeBlinkLeft/Right）は公園の人と同じく自動。ほかは `VrmPerson.face({ Smile: 0.6 })` のように 0〜1 で。
 view.html の `?cam=face&only=1` と `window.__face({...})` で確かめられる。
+
+## 主人公の見た目（段階 1：光と材質）
+- export_hero.py が orm.jpg を R = 髪の重み（頭の上の髪色の所）、G = ざらつき、B = 目の重み にして書く。目は法線マップに「目玉の丸み」を足す（目の中心は glb の extras `heroEyes`）。
+- アプリ側は `src/components/walk/heroLook.ts`（`applyHeroLook`）：髪のつや（毛の流れに沿う Kajiya-Kay、髪の色を帯びる）、肌の影のふちを少し赤く（明るさは足さない）、目のキャッチライト、空色の輪郭の光。
+- 確認：`?herolook=off`（元のまま）、`?herolook=region`（髪 赤・肌 緑・目 青）。
+- 注意：日が高いと顔の正面も明暗の境目に近くなる。肌に赤い光を「足す」と顔全体がオレンジになった → 色だけずらす。目の印はまぶたにもかかるので、肌色の所ではつやを出さない（まばたきで白い点）。

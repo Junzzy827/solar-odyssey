@@ -9,7 +9,7 @@ rough=Image.open(glob.glob(f'{src}/*roughness.jpg')[0]).convert('L').resize((NT,
 g=np.asarray(rough).astype(float); g=np.clip(g*0.75+255*0.3,0,255)   # 肌がてかりすぎないよう粗く
 eg=np.asarray(Image.fromarray(np.load(f'{S}/out/eyegloss-{WHO}.npy')).resize((NT,NT),Image.BILINEAR)).astype(float)/255
 g=(g*(1-eg)+45*eg).clip(0,255).astype(np.uint8)   # 目はつやつや   # 肌がてかりすぎないよう少し粗く
-orm=np.stack([np.full_like(g,255),g,np.zeros_like(g)],-1); Image.fromarray(orm).save(f'{tex}/orm.jpg',quality=88)
+ORM_G=g; EYE_B=(eg*255).astype(np.uint8)   # orm は材質を作るところで書く（R に髪、B に目の重みを入れるため）
 bpy.ops.wm.open_mainfile(filepath=f'{S}/out/rig-{WHO}.blend')
 o=bpy.data.objects['Body']
 # 下唇のふち（lipfix=1）：絵の暗い線を唇の色でぬる。折り返しの帯（lipfix=2）の UV はぬった所のまんなかへ。見本は lipfix=3
@@ -56,6 +56,66 @@ if 'lipfix' in o.data.attributes:
                 for li in p.loop_indices: uvd[li].uv=cu
     o.data.attributes.remove(o.data.attributes['lipfix'])
 COL.save(f'{tex}/color.jpg',quality=88)
+# 主人公の見た目（アプリの heroLook.ts）：orm の R = 髪の重み、B = 目の重み（G はざらつき）。金属感は使わない（アプリで 0 にする）
+# 髪：頭（女の子は長い髪の届く肩まで）の面の中で、髪の色（茶色・こい・暗い）の所
+import colorsys
+o.data.update(); uvd_=o.data.uv_layers.active.data
+HZ=float(os.environ.get('HAIRZ','0.80' if WHO=='boy' else '0.62'))
+mz=Image.new('L',(NT,NT),0); dz=ImageDraw.Draw(mz) if 'ImageDraw' in dir() else None
+from PIL import ImageDraw as _ID, ImageFilter as _IF
+dz=_ID.Draw(mz)
+for p in o.data.polygons:
+    if p.material_index==0 and p.center.z>HZ:
+        dz.polygon([(uvd_[li].uv[0]*NT,(1-uvd_[li].uv[1])*NT) for li in p.loop_indices],fill=255,outline=255)
+c_=np.asarray(COL.resize((NT,NT),Image.BILINEAR)).astype(float)/255
+mx=c_.max(-1); mn=c_.min(-1); v_=mx; s_=np.where(mx>0,(mx-mn)/np.maximum(mx,1e-6),0)
+rr,gg,bb=c_[...,0],c_[...,1],c_[...,2]
+hue=np.degrees(np.arctan2(np.sqrt(3)*(gg-bb),2*rr-gg-bb))%360
+def ss(e0,e1,x): t=np.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
+hairw=ss(0.40,0.50,s_)*(1-ss(0.44,0.54,v_))*ss(8,16,hue)*(1-ss(36,44,hue))   # かばんの革ひも（少し明るい茶）は入れない
+hairw*=np.asarray(mz.filter(_IF.GaussianBlur(1))).astype(float)/255
+H_R=(np.asarray(Image.fromarray((hairw*255).astype(np.uint8)).filter(_IF.GaussianBlur(0.8)))).astype(np.uint8)
+print('hair texels %.1f%%'%(100*(H_R>128).mean()))
+# 目玉の中心（アプリで目のつやを丸い目玉として光らせる）：face-lm の目の位置から、表面の少し奥
+import json
+LMJ=json.load(open(f'{S}/out/face-lm.json'))[WHO]; R_EYE=float(os.environ.get('EYER','0.0085'))
+eyes=[]
+for e in LMJ['eyes']:
+    xs=np.array(e['x']); i=int(np.argmin(np.abs(xs-e['cx']))); zc=(e['top'][i]+e['bot'][i])/2
+    eyes.append([e['cx'],e['depth']+R_EYE*0.75,zc])
+o['heroEyes']=json.dumps({'centers':eyes,'r':R_EYE}); print('eyes',eyes)
+# 目：法線の絵に丸い目玉のふくらみを描く（目は顔に描いた絵なので、平らなままだと光が目に映らない）。目の中心から外向きの向きを、
+# 面ごとの絵の向き（接空間）に直して書く。まわりの肌とは目の重みでなめらかにつなぐ
+if os.environ.get('EYEDOME','1')=='1':
+    o.data.calc_loop_triangles(); NA=np.asarray(NRM).astype(float).copy(); ew=EYE_B.astype(float)/255; nd=0
+    for t in o.data.loop_triangles:
+        if o.data.polygons[t.polygon_index].material_index!=0: continue
+        Pc=np.array([o.data.vertices[v].co[:] for v in t.vertices])
+        Cn=np.mean(Pc,axis=0)
+        ce=min(eyes,key=lambda c:np.linalg.norm(Cn-np.array(c)))
+        if np.linalg.norm(Cn-np.array(ce))>R_EYE*1.6: continue
+        U=np.array([uvd_[li].uv[:] for li in t.loops])
+        e1=Pc[1]-Pc[0]; e2=Pc[2]-Pc[0]; d1=U[1]-U[0]; d2=U[2]-U[0]; det=d1[0]*d2[1]-d2[0]*d1[1]
+        if abs(det)<1e-12: continue
+        T=(e1*d2[1]-e2*d1[1])/det; B=(e2*d1[0]-e1*d2[0])/det; N=np.cross(e1,e2); N/=np.linalg.norm(N)+1e-12
+        T=T-N*np.dot(N,T); T/=np.linalg.norm(T)+1e-12; Bs=np.sign(np.dot(np.cross(N,T),B)) or 1.0; Bo=np.cross(N,T)*Bs
+        px=U*np.array([NT,NT]); px[:,1]=NT-px[:,1]
+        x0,y0=np.floor(px.min(0)).astype(int); x1,y1=np.ceil(px.max(0)).astype(int)
+        for yy in range(max(y0,0),min(y1+1,NT)):
+            for xx in range(max(x0,0),min(x1+1,NT)):
+                q=np.array([xx+0.5,yy+0.5]); v0=px[1]-px[0]; v1=px[2]-px[0]; v2=q-px[0]
+                dd=v0[0]*v1[1]-v1[0]*v0[1]
+                if abs(dd)<1e-9: continue
+                b1=(v2[0]*v1[1]-v1[0]*v2[1])/dd; b2=(v0[0]*v2[1]-v2[0]*v0[1])/dd
+                if b1<-0.02 or b2<-0.02 or b1+b2>1.02: continue
+                Pp=Pc[0]+b1*(Pc[1]-Pc[0])+b2*(Pc[2]-Pc[0]); nn=Pp-np.array(ce); nn/=np.linalg.norm(nn)+1e-12
+                ts=np.array([np.dot(nn,T),np.dot(nn,Bo),max(np.dot(nn,N),0.2)]); ts/=np.linalg.norm(ts)
+                w=ew[yy,xx]
+                if w<=0: continue
+                old=NA[yy,xx]/127.5-1; nv=old*(1-w)+ts*w; nv/=np.linalg.norm(nv)+1e-12
+                NA[yy,xx]=(nv+1)*127.5; nd+=1
+    NRM=Image.fromarray(np.clip(NA,0,255).astype(np.uint8)); NRM.save(f'{tex}/normal.jpg',quality=88); print('eye dome texels',nd)
+orm=np.stack([H_R,ORM_G,EYE_B],-1); Image.fromarray(orm).save(f'{tex}/orm.jpg',quality=92)
 NRM.save(f'{tex}/normal.jpg',quality=88)
 m=bpy.data.materials.new(f'hero_{WHO}'); m.use_nodes=True; nt=m.node_tree; bs=nt.nodes['Principled BSDF']
 def img(p,cs):
@@ -76,5 +136,5 @@ if 'mpart' in o.data.attributes:
     o.data.attributes.remove(o.data.attributes['mpart'])
 for u in list(o.data.uv_layers)[1:]: o.data.uv_layers.remove(u)
 bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.data.objects['Rig'].select_set(True)
-bpy.ops.export_scene.gltf(filepath=f'{S}/out/hero-{WHO}.glb',export_format='GLB',use_selection=True,export_image_format='JPEG',export_jpeg_quality=88,export_yup=True,export_tangents=False,export_animations=False,export_skins=True,export_morph=True,export_morph_normal=False,export_vertex_color='ACTIVE')
+bpy.ops.export_scene.gltf(filepath=f'{S}/out/hero-{WHO}.glb',export_format='GLB',use_selection=True,export_image_format='JPEG',export_jpeg_quality=88,export_yup=True,export_tangents=False,export_animations=False,export_skins=True,export_morph=True,export_morph_normal=False,export_vertex_color='ACTIVE',export_extras=True)
 print('size',os.path.getsize(f'{S}/out/hero-{WHO}.glb'))
