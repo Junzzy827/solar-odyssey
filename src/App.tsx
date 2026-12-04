@@ -70,6 +70,7 @@ import { NewContent } from './ui/NewContent'
 import { evaScene, useEva } from './state/eva'
 import { LazyScenes } from './ui/LazyScenes'
 import { useWalk, walkScene } from './state/walk'
+import { ParkSpaceScene } from './components/ParkSpaceScene'
 import { earthScene, useEarthTown } from './state/earthTown'
 import { useIsland } from './state/island'
 import { missionScene, useMoonMission } from './state/moonMission'
@@ -123,6 +124,7 @@ export default function App() {
       <Canvas frameloop={onSurface ? 'never' : 'always'} style={{ visibility: onSurface ? 'hidden' : 'visible' }} shadows="percentage" dpr={dpr} camera={{ position: [0, 120, 220], fov: 50, near: 0.01, far: 200_000 }} gl={{ logarithmicDepthBuffer: true }}>
         <SimClock />
         <QualityGovernor />
+        <ParkSpaceScene parked={onSurface} />
         <SpaceLighting />
         {/* 宇宙には回り込む光がほとんど無いので、環境光はごく弱く（影の側が暗く締まる） */}
         <ambientLight intensity={0.04} />
