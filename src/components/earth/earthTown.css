@@ -906,8 +906,8 @@ body.touch .earth-touch {
   position: absolute;
   left: 16px;
   top: calc(env(safe-area-inset-top) + 82px);
-  width: 250px;
-  padding: 10px 12px;
+  width: 230px;
+  padding: 8px 12px;
   border-radius: 14px;
   background: rgba(10, 16, 26, 0.55);
   border: 1px solid rgba(255, 214, 150, 0.32);
@@ -1152,4 +1152,10 @@ body.touch .earth-touch {
   inset: 0;
   background: #000;
   pointer-events: none;
+}
+
+/* 町の人を待つ表示：主人公に重ならないように、画面の下へ */
+.earth-people-loading {
+  top: auto;
+  bottom: 84px;
 }

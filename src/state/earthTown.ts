@@ -347,7 +347,7 @@ export function flyShip(id: FutureShipId) {
       // 宇宙に出たら、最初の行き先は月（町から見えていた、いちばん近い星）
       const st = useStore.getState()
       if (!st.targetId) st.setTarget('moon')
-      st.showToast(ui().earthTown.depart.toast)
+      st.showToast(ui().earthTown.depart.toast.replace('{ship}', ui().ships[id].name))
     })
   })
 }
@@ -355,8 +355,8 @@ export function flyShip(id: FutureShipId) {
 /** 町から自分の船で宇宙へ出た旅（段階 4：帰ってきたとき、町が「おかえり」を言う）。この起動のあいだだけ覚える */
 export const spaceTrip = { ship: null as FutureShipId | null, since: 0 }
 
-/** おかえりの場面の時間（秒）。暗転 → 空から船が降りてくる（望遠）→ 着いた（広く、子が手をふる）→ 暗転して町を歩く */
-export const ARRIVE = { fade: 0.7, land: 8.5, wide: 7, out: 12, end: 12.8 }
+/** おかえりの場面の時間（秒）。暗転 → カプセルがパラシュートで降りてくる（望遠）→ 着水 → 広く（子が手をふる）→ 暗転して町を歩く */
+export const ARRIVE = { fade: 0.7, land: 8.5, wide: 9.4, out: 12.8, end: 13.6 }
 /** 宇宙から町へ帰る（自分の船で）。船が発射台に降りる場面のあと、通りの端に立つ */
 export function comeHome() {
   if (useEarthTown.getState().phase !== 'none') return
@@ -370,15 +370,13 @@ export function beginArrive() {
   if (!useEarthTown.getState().arrivePending) return
   const at = earthNow()
   useEarthTown.setState({ arrive: at, arrivePending: false })
-  window.setTimeout(() => {
-    if (useEarthTown.getState().arrive === at) useEarthTown.setState({ arrive: 0, departShip: null })
-  }, ARRIVE.end * 1000)
 }
 export const skipArrive = () => useEarthTown.setState({ arrive: 0, arrivePending: false, departShip: null })
 
 // ---- 旅立ちの場面（段階 3）：搭乗券 → 町から見える発射台で、自分の船が浮かび、空へ ----
-/** 旅立ちの場面の時間（秒）。暗転 → 発射台の船（秒読み）→ 点火 → 上がる → 暗転して宇宙へ */
-export const DEPART = { fade: 0.7, ignite: 6.2, up: 7.2, out: 18.5, end: 19.4 }
+/** 旅立ちの場面の時間（秒）。見送り → 望遠で発射台のロケット（秒読み）→ 点火 → 上がる → 広い絵で空へ → 暗転して宇宙へ。
+ *  大きな宇宙船は地上から飛ばない：ロケットで軌道へ上がり、軌道で待つ船に乗りかえる（junji 2026-12-05） */
+export const DEPART = { fade: 0.7, tele: 2.6, ignite: 5, wide: 12.5, out: 20.5, end: 21.5 }
 /** 搭乗券を出す（未来のコーナーの「この船で宇宙へ」） */
 export const openPass = (id: FutureShipId) => {
   if (document.pointerLockElement) document.exitPointerLock()
@@ -390,10 +388,6 @@ export function startDeparture(id: FutureShipId) {
   const s = useEarthTown.getState()
   if (s.phase !== 'town' || s.depart) return
   useEarthTown.setState({ pass: null, depart: earthNow(), departShip: id, talk: null, card: null, book: false, riding: false, night: false })
-  window.setTimeout(() => {
-    const t = useEarthTown.getState()
-    if (t.depart && t.departShip === id) flyShip(id)
-  }, DEPART.end * 1000)
 }
 
 /** 展示の出来事を始める（町を閉じてから）。どれも、ふだんの入口と同じ関数を呼ぶ */
