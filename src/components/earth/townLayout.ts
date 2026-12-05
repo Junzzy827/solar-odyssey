@@ -509,7 +509,6 @@ export function posts(): Circle[] {
   // 花だん（博物館の前）
   for (const bx of [-17, -9, 9, 17]) for (const dx of [-1.6, 0, 1.6]) out.push({ x: bx + dx, z: 4, r: 1.25 })
   for (const k of ROCKETS) out.push({ x: k.x, z: k.z, r: k.r * 0.62 })
-  out.push({ x: KID.x, z: KID.z, r: 0.3 })
   for (let i = 0; i < 3; i++) out.push({ ...caseSpot(i), r: 0.75 })
   out.push({ x: OBS.x, z: OBS.z, r: OBS.r + 0.3 })
   for (const k of ['scope', 'globe', 'armillary'] as const) out.push(OLD_FURNITURE[k])

@@ -193,6 +193,8 @@ const sv = {
     input: earthInput,
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist, body)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),
+    /** 段階 2：相棒の位置と、いる場所の名前 */
+    partner: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthPartner })),
     scene: () => import('./components/earth/EarthActors').then((m) => m.earthCtl.scene),
   },
   // 宇宙ステーション（ISS）の見本（?iss=sample）。open() で実験棟に入る
