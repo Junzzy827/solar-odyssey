@@ -33,7 +33,7 @@ describe('宇宙VRラリー', () => {
     for (const id of RALLY) expect(RALLY_RIGHT[id]).toBeGreaterThanOrEqual(0), expect(RALLY_RIGHT[id]).toBeLessThan(3)
   })
   it('文言の正しい答えの位置が合っている（日本語・英語）', () => {
-    const want = { apollo17: ['サターンV', 'Saturn V'], shuttle: ['約 590 km', 'About 590 km'], iss: ['約 90 分', 'About 90 minutes'], voyage: ['月', 'The Moon'] }
+    const want = { apollo17: ['サターンV', 'Saturn V'], shuttle: ['約 590 km', 'About 590 km'], iss: ['ゴリラ', 'A gorilla'], voyage: ['月', 'The Moon'] }
     for (const id of RALLY) {
       expect(earthTownJa.rally.q[id].choices[RALLY_RIGHT[id]]).toBe(want[id][0])
       expect((earthTownEn as typeof earthTownJa).rally.q[id].choices[RALLY_RIGHT[id]]).toBe(want[id][1])

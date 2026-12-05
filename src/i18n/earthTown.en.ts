@@ -331,7 +331,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     q: {
       apollo17: { where: 'the Apollo 17 VR', q: 'Which rocket carried the Apollo 17 astronauts to the Moon?', choices: ['Space Shuttle', 'Saturn V', "Sputnik's rocket"], hint: 'The tall white rocket standing on the pad at dusk, at the start of the VR.' },
       shuttle: { where: 'the Space Shuttle VR', q: 'How high above the ground does the Hubble Space Telescope fly?', choices: ['About 59 km', 'About 5,900 km', 'About 590 km'], hint: 'At the start of the Shuttle VR, the height was shown next to "STS-61".' },
-      iss: { where: 'the ISS VR', q: 'How long does the ISS take to go once around the Earth?', choices: ['About 90 minutes', 'About 9 minutes', 'About 900 minutes'], hint: 'Think of what you learned looking at Earth from the ISS windows. The Sun rises many times a day up there.' },
+      iss: { where: 'the ISS VR', q: 'Someone is hiding on the ISS as a joke. What animal is it?', choices: ['A gorilla', 'A penguin', 'A panda'], hint: 'In Leonardo, the storage room, open the big bag that keeps wriggling.' },
       voyage: { where: 'the "Your Voyage" VR', q: 'After lifting off from Coral Point, where do you go first?', choices: ['Mars', 'The Moon', 'Saturn'], hint: 'It was shown when you boarded your ship in orbit. It is the closest world to the town.' },
     },
     ok2: 'CORRECT',
