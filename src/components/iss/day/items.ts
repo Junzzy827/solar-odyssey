@@ -6,10 +6,11 @@ import type { Vec3 } from '../station'
 //   stuck  … at から toward の向きに、壁（模型の当たり判定）を探して、そこに面ファスナーでとめてある
 //   bag    … 荷物の袋（bag の id）の中。袋をタップして開けると、ふわっと出てくる
 //   reward … 置かない。遊び（activity）をすると、もらえる
+//   secret … ひみつ。置き方は物ごとに決める（ゴリラ：gorilla.ts と、collectibles.ts の GORILLA_BAG）
 // 場所は three の座標（m、原点はノード 1 の真ん中、+Y 天頂、−Z 前）。部屋のまん中の通り道から少し外れた所
 
-export type ItemKind = 'food' | 'souvenir'
-export type ItemHow = 'float' | 'stuck' | 'bag' | 'reward'
+export type ItemKind = 'food' | 'souvenir' | 'secret'
+export type ItemHow = 'float' | 'stuck' | 'bag' | 'reward' | 'secret'
 /** 形（itemMeshes.ts の作り方と、本の絵 ItemIcon の名前） */
 export type ItemShape =
   | 'tortilla'
@@ -36,6 +37,7 @@ export type ItemShape =
   | 'cableTie'
   | 'spoon'
   | 'clip'
+  | 'gorilla'
 
 export type ItemDef = {
   id: string
@@ -81,6 +83,9 @@ export const ITEMS: ItemDef[] = [
   { id: 'cableTie', kind: 'souvenir', module: 'columbus', how: 'stuck', shape: 'cableTie', at: [3.7, -0.35, -14.6], toward: [0, 0, 1] },
   { id: 'spoon', kind: 'souvenir', module: 'jlp', how: 'float', shape: 'spoon', at: [-9.7, 3.35, -14.85] },
   { id: 'clip', kind: 'souvenir', module: 'pmm', how: 'bag', shape: 'clip', bag: 'pmmBag2', at: [-7.0, 0.35, -4.3], toward: [-1, 0, 0] },
+  // ---- ひみつ（本の数には入れない） ----
+  // ゴリラの着ぐるみ：レオナルドのもぞもぞ動く大きな袋の中に、ゴリラがかくれている（2016 年の本当の話）
+  { id: 'gorilla', kind: 'secret', module: 'pmm', how: 'secret', shape: 'gorilla', bag: 'gorillaBag', at: [-6.45, -0.6, -5.2], toward: [0, -1, 0] },
 ]
 
 /** 袋（中に物が入っていない袋も、さがす楽しみに置く） */
@@ -93,3 +98,5 @@ export const EMPTY_BAGS: BagDef[] = [
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id)
 export const FOODS = ITEMS.filter((i) => i.kind === 'food')
 export const SOUVENIRS = ITEMS.filter((i) => i.kind === 'souvenir')
+export const SECRETS = ITEMS.filter((i) => i.kind === 'secret')
+export const GORILLA = itemById('gorilla')!

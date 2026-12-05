@@ -139,7 +139,7 @@ export function BookButton() {
         <path d="M37 20 L40 28 L48 28 L42 33 L44 41 L37 36 L30 41 L32 33 L26 28 L34 28 Z" fill="#ffd34d" />
       </svg>
       <span>
-        {items.length}/{total}
+        {items.filter((id) => itemById(id)?.kind !== 'secret').length}/{total}
       </span>
     </button>
   )

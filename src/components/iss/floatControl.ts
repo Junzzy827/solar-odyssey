@@ -103,6 +103,14 @@ export class FloatController {
     this.cols = list.map((c) => makeCol(c.bvh, c.matrixWorld))
   }
 
+  /** ほかの体（ふつうは自分の体）と、同じ当たり判定・動ける範囲・口の手助けを使う（毎フレーム呼んでも軽い） */
+  shareWorld(o: FloatController) {
+    this.cols = o.cols
+    this.regions = o.regions
+    this.bounds = o.bounds
+    this.funnels = o.funnels
+  }
+
   /** 出られない箱（体の中心が動ける範囲） */
   setBounds(box: THREE.Box3 | null) {
     this.bounds = box
