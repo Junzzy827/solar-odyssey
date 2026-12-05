@@ -79,8 +79,8 @@ export function setIssAmbience(on: boolean) {
 }
 
 // 段階 3：遊びの短い音（合成）。pop：ふくろが開く、catch：つかまえた、zip：ジッパー、step：足音、
-// ding：物をゲット、crunch：シャキッ、splash：水の玉
-export type IssSound = 'pop' | 'catch' | 'zip' | 'step' | 'ding' | 'crunch' | 'splash'
+// ding：物をゲット、crunch：シャキッ、splash：水の玉、uho：ゴリラの声（uhoSoft は袋の中のこもった声）、drum：ゴリラが胸をたたく
+export type IssSound = 'pop' | 'catch' | 'zip' | 'step' | 'ding' | 'crunch' | 'splash' | 'uho' | 'uhoSoft' | 'drum'
 
 let shortNoise: AudioBuffer | null = null
 
@@ -139,6 +139,19 @@ export function playIssSound(kind: IssSound) {
   } else if (kind === 'splash') {
     tone(300, 900, 0.15, 0.15, 'sine')
     hiss(0.12, 0.08, 1200, 1)
+  } else if (kind === 'uho' || kind === 'uhoSoft') {
+    // 「ウッ、ホッ」：低い声を 2 つ（袋の中は小さく、こもった音）
+    const k = kind === 'uho' ? 1 : 0.35
+    tone(210, 150, 0.16, 0.22 * k, 'triangle')
+    tone(140, 95, 0.2, 0.3 * k, 'sine')
+    tone(260, 170, 0.18, 0.22 * k, 'triangle', 0.24)
+    tone(175, 110, 0.22, 0.3 * k, 'sine', 0.24)
+  } else if (kind === 'drum') {
+    // 胸をポコポコ
+    for (let i = 0; i < 6; i++) {
+      tone(150, 90, 0.08, 0.28, 'sine', i * 0.13)
+      hiss(0.05, 0.08, 400, 2, i * 0.13)
+    }
   }
   setTimeout(() => out.disconnect(), 1500)
 }

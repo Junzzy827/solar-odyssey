@@ -5,7 +5,9 @@ import { FloatController } from '../floatControl'
 import type { LoadedModule } from '../moduleLoader'
 import { setAnchor } from '../anchors'
 import { playIssSound } from '../issAudio'
-import { EMPTY_BAGS, ITEMS, type ItemDef } from './items'
+import { EMPTY_BAGS, GORILLA, ITEMS, type ItemDef } from './items'
+import { Gorilla } from './gorilla'
+import { ui } from '../../../i18n'
 import { makeItemKit, SCALE, type ItemKit } from './itemMeshes'
 import { giveItem } from './dayActions'
 
@@ -15,6 +17,7 @@ import { giveItem } from './dayActions'
 // - stuck・袋は、決めた向きに当たり判定の壁をさがして、そこにくっつける
 // - 目印：小さなきらきら。近く（REACH m 以内）で前に見えている物は「ひろう」の札（HUD）
 // - ひろう：タップ（物そのもの・札）か E キー。光って、カメラへ寄って消え、本のボタンへとぶ
+// - ひみつのゴリラ（gorilla.ts）：見つける前はレオナルドの大きな袋（ときどき、もぞもぞ動く）。見つけたあとは、ついてくる
 
 const REACH = 1.7
 const TAP_REACH = 3.2
@@ -35,7 +38,11 @@ type Placed = {
   hidden: boolean
 }
 
-type Bag = { id: string; module: string; root: THREE.Group; lid: THREE.Object3D; open: number; opened: boolean; item: string | null; center: THREE.Vector3; out: THREE.Vector3; bvh: MeshBVH }
+type Bag = { id: string; module: string; root: THREE.Group; lid: THREE.Object3D; open: number; opened: boolean; item: string | null; center: THREE.Vector3; out: THREE.Vector3; bvh: MeshBVH; base: THREE.Quaternion; wiggle: boolean }
+
+/** ゴリラの袋：もぞもぞする間隔（秒）と、ゆれる長さ */
+const WIGGLE_EVERY = 3.2
+const WIGGLE_FOR = 0.7
 
 type Burst = { pts: THREE.Points; t: number; vel: Float32Array }
 
@@ -45,6 +52,8 @@ const _ray = new THREE.Ray()
 const _s = new THREE.Sphere()
 const _p = new THREE.Vector3()
 const Z = new THREE.Vector3(0, 0, 1)
+const _q = new THREE.Quaternion()
+const _e = new THREE.Euler()
 
 export class Collectibles {
   group = new THREE.Group()
@@ -54,12 +63,16 @@ export class Collectibles {
   private bursts: Burst[] = []
   private reachKey: string | null = null
   private none = { x: 0, y: 0, z: 0 }
+  private gorilla: Gorilla
+  private lastWiggle = -1
 
   constructor(
     private ctrl: FloatController,
     private camera: THREE.PerspectiveCamera,
   ) {
     this.group.name = 'iss-collectibles'
+    this.gorilla = new Gorilla(ctrl, camera, ui().iss.gorilla.uho)
+    this.group.add(this.gorilla.group)
   }
 
   dispose() {
@@ -71,6 +84,7 @@ export class Collectibles {
       ;(b.pts.material as THREE.Material).dispose()
     }
     this.kit.dispose()
+    this.gorilla.dispose()
     setAnchor('pick', _v.set(0, -100, 0), 0)
   }
 
@@ -85,7 +99,7 @@ export class Collectibles {
       this.bags.delete(id)
     }
     for (const def of ITEMS) {
-      if (def.how === 'reward' || found.has(def.id) || this.placed.has(def.id)) continue
+      if (def.how === 'reward' || def.how === 'secret' || found.has(def.id) || this.placed.has(def.id)) continue
       const mod = mods.get(def.module)
       if (!mod || !def.at) continue
       if (def.how === 'bag') {
@@ -97,6 +111,17 @@ export class Collectibles {
     for (const b of EMPTY_BAGS) {
       const mod = mods.get(b.module)
       if (mod && !this.bags.has(b.id)) this.addBag(b.id, b.module, b.at, b.toward, mod.bvh, null)
+    }
+    // ゴリラ：まだなら袋の中、見つけてあれば（はじめの部屋が見えたら）目の前に
+    if (found.has(GORILLA.id)) {
+      if (!this.gorilla.active && shown.length) this.gorilla.appear()
+    } else {
+      const mod = mods.get(GORILLA.module)
+      if (mod && !this.bags.has(GORILLA.bag!)) {
+        this.addBag(GORILLA.bag!, GORILLA.module, GORILLA.at!, GORILLA.toward!, mod.bvh, null, 1.75)
+        // 袋のある部屋に来た：ゴリラの模型を先に読んでおく（開けたらすぐ出られるように）
+        this.gorilla.preload()
+      }
     }
   }
 
@@ -111,8 +136,10 @@ export class Collectibles {
     return { point: hit.point.clone(), normal: n }
   }
 
-  private addBag(id: string, module: string, at: [number, number, number], toward: [number, number, number], bvh: MeshBVH, item: string | null) {
+  private addBag(id: string, module: string, at: [number, number, number], toward: [number, number, number], bvh: MeshBVH, item: string | null, scale = 1) {
     const { root, lid, size } = this.kit.bag(module === 'node1' ? '#e6d7b4' : '#ece9df')
+    root.scale.multiplyScalar(scale)
+    size.multiplyScalar(scale)
     const a = new THREE.Vector3(...at)
     const dir = new THREE.Vector3(...toward).normalize()
     const w = this.wall(bvh, a, dir)
@@ -125,7 +152,7 @@ export class Collectibles {
     root.rotateY((id.length * 1.7) % Math.PI)
     root.name = `iss-bag-${id}`
     this.group.add(root)
-    const bag: Bag = { id, module, root, lid, open: 0, opened: false, item, center, out, bvh }
+    const bag: Bag = { id, module, root, lid, open: 0, opened: false, item, center, out, bvh, base: root.quaternion.clone(), wiggle: id === GORILLA.bag }
     this.bags.set(id, bag)
     return bag
   }
@@ -183,6 +210,12 @@ export class Collectibles {
     const b = this.bags.get(id)
     if (!b || b.opened) return
     b.opened = true
+    if (b.wiggle) {
+      // ゴリラが飛び出す！
+      b.root.quaternion.copy(b.base)
+      this.gorilla.burst(b.center, b.out)
+      return
+    }
     playIssSound('pop')
     const p = b.item ? this.placed.get(b.item) : null
     if (p) {
@@ -231,6 +264,7 @@ export class Collectibles {
 
   /** 3D の中のタップ：物か袋に当たったら、ひろう・開ける */
   tap(ray: THREE.Ray) {
+    if (this.gorilla.tap(ray)) return true
     let best: { kind: 'item' | 'bag'; id: string; d: number } | null = null
     for (const [id, p] of this.placed) {
       if (p.gone >= 0 || p.hidden) continue
@@ -321,7 +355,21 @@ export class Collectibles {
         reachAt = p.root.position
       }
     }
+    this.gorilla.frame(t, dt)
     for (const [id, b] of this.bags) {
+      if (b.wiggle && !b.opened) {
+        // ゴリラの袋：ときどき、もぞもぞ。近くにいると「ウホ…」とこもった声
+        const k = (t % WIGGLE_EVERY) / WIGGLE_FOR
+        if (k < 1) {
+          const a = Math.sin(k * Math.PI) * 0.16
+          b.root.quaternion.copy(b.base).multiply(_q.setFromEuler(_e.set(Math.sin(t * 31) * a, 0, Math.sin(t * 23) * a)))
+          const n = Math.floor(t / WIGGLE_EVERY)
+          if (n !== this.lastWiggle) {
+            this.lastWiggle = n
+            if (b.center.distanceTo(cam) < 5 && useIss.getState().activity === null) playIssSound('uhoSoft')
+          }
+        } else b.root.quaternion.copy(b.base)
+      }
       if (b.opened) {
         b.open = Math.min(1, b.open + dt * 2.5)
         b.lid.rotation.x = -b.open * 1.9
@@ -362,6 +410,8 @@ export class Collectibles {
     const out: Record<string, number[]> = {}
     for (const [id, p] of this.placed) out[id] = p.root.position.toArray().map((x) => Math.round(x * 100) / 100)
     for (const [id, b] of this.bags) out[`bag:${id}`] = b.center.toArray().map((x) => Math.round(x * 100) / 100)
+    const g = this.gorilla.position()
+    if (g) out.gorilla = g
     return out
   }
 }
