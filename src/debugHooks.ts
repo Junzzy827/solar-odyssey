@@ -1,6 +1,6 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
 import { collectStamp } from './state/stamps'
-import { comeHome, openPass, startDeparture, awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown } from './state/earthTown'
+import { comeHome, openPass, startDeparture, awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown, openQuiz, answerRally, finishRally } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -185,6 +185,11 @@ const sv = {
     /** 段階 4（おかえり）：home()（宇宙から町へ帰る）、collect('moon')（宇宙のスタンプを押す。帰ったときの話に出る） */
     home: comeHome,
     collect: collectStamp,
+    /** 宇宙VRラリー（段階 1）：quiz('iss')（問いのカード）、answer('iss', 0)、finish()（表彰式）、reset()（ラリーを最初から） */
+    quiz: openQuiz,
+    answer: answerRally,
+    finish: finishRally,
+    resetRally: () => useEarthTown.setState({ rally: {}, rallyDone: 0, quiz: null, award: false }),
     input: earthInput,
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist, body)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),
