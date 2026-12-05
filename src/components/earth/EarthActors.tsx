@@ -109,6 +109,8 @@ export function EarthActors() {
       side: 0,
       kidCalled: false,
       kidHeight: 1.36,
+      /** 主人公が見えた時刻（相棒を待つのはここから） */
+      heroAt: 0,
       /** 相棒の今の所・いる場所の名前・走っていく道・見えないうちに移る */
       px: 0,
       pz: 0,
@@ -164,6 +166,7 @@ export function EarthActors() {
     const loadHero = async (hero: number) => {
       if (hero === loadedHero) return
       loadedHero = hero
+      st.heroAt = 0
       await prepareVrmClone()
       motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
       // 相棒は、選ばなかったほうの主人公（段階 2。前は Rocketbox の近所の子）
@@ -308,8 +311,10 @@ export function EarthActors() {
 
     // ---- 冒頭の場面（段階 2）：町と相棒がそろったら始める。相棒が読めなかったら、とばす ----
     if (w.introPending && w.phase === 'town' && w.heroShown && w.worldReady && !w.picking && w.hero !== null) {
+      // 相棒を待つのは主人公が見えてから 40 秒（町に着いた時から数えると、遅い PC では主人公を読むだけで 40 秒を過ぎ、場面がとばされた）
+      if (!st.heroAt) st.heroAt = now
       if (st.kid) startIntro()
-      else if (now - w.since > 40) endIntro()
+      else if (now - st.heroAt > 40) endIntro()
     }
     if (w.intro) {
       earthWalker.x = INTRO.me.x

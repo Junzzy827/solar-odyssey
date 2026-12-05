@@ -261,7 +261,7 @@ async function loadRocketbox(base: string, info: TrialModel) {
   // 顔の細かい絵（段階 2、heroLook.ts）。無ければ体の絵だけ
   const [gltf, faceTex] = await Promise.all([
     loadGltf(`${base}${info.src}${info.file}.glb`),
-    new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null),
+    info.src === HERO ? new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null) : null,
   ])
   if (faceTex) {
     faceTex.colorSpace = THREE.SRGBColorSpace
@@ -284,7 +284,7 @@ async function loadHero(base: string, info: TrialModel) {
   // 顔の細かい絵（段階 2、heroLook.ts）。無ければ体の絵だけ
   const [gltf, faceTex] = await Promise.all([
     loadGltf(`${base}${info.src}${info.file}.glb`),
-    new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null),
+    info.src === HERO ? new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null) : null,
   ])
   if (faceTex) {
     faceTex.colorSpace = THREE.SRGBColorSpace
