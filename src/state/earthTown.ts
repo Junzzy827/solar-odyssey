@@ -337,6 +337,11 @@ export function flyShip(id: FutureShipId) {
   spaceTrip.since = Date.now()
   leaveEarthTown(() => {
     useEarthTown.setState({ depart: 0, departShip: null, pass: null })
+    // 宇宙に出たら、地球のそば（町の上の空から出たように）
+    void import('./flight').then((f) => {
+      f.flightControl.jumpTo = 'earth'
+      f.flightControl.jumps++
+    })
     void import('../ui/ShipPicker').then((m) => {
       m.chooseShip(id)
       // 宇宙に出たら、最初の行き先は月（町から見えていた、いちばん近い星）

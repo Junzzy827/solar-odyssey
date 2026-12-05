@@ -159,9 +159,9 @@ function EarthEntry() {
   const shuttle = useShuttle((s) => s.phase !== 'none')
   const iss = useIss((s) => s.phase !== 'none')
   const busy = moon || shuttle || iss
-  if (!EARTH_SAMPLE || !none || busy) return null
-  // 町から自分の船で出てきた：「コーラルポイントへ帰る」（船が町の発射台に降りる）
+  // 町から自分の船で出てきた：「コーラルポイントへ帰る」（船が町の発射台に降りる）。試しの URL でなくても出す
   const home = spaceTrip.ship !== null
+  if ((!EARTH_SAMPLE && !home) || !none || busy) return null
   return (
     <button
       className="earth-entry"
