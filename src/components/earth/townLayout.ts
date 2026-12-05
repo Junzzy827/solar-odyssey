@@ -186,7 +186,8 @@ export const CASE = { x: 0, z: MUSEUM_IN.z0 + 2.4, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
 export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'future' | ExhibitId): { x: number; z: number; y: number } {
-  if (goal === 'future') return { x: FUTURE.x - FUTURE.half - 0.6, z: FUTURE.z, y: 3.2 }
+  // 未来のコーナー：まん中の台（SV-01）の前。ここに立つと「この船で宇宙へ」が出る（入口の手前だと、となりのシャトルの展示のボタンが出てしまう）
+  if (goal === 'future') return { x: FUTURE_SHIPS[0].x - PED_R - 0.9, z: FUTURE_SHIPS[0].z, y: 3.4 }
   if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
   if (goal === 'observatory') return { x: SCOPE.x, z: SCOPE.z, y: 6.5 }
   if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }

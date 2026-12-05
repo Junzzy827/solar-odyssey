@@ -1,21 +1,19 @@
-import { Suspense, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { shipSpec } from '../../data/ships'
-import { ARRIVE, DEPART, earthNow, useEarthTown, type FutureShipId } from '../../state/earthTown'
-import { ShipModel } from '../ship/ShipModel'
-import { VariantModel } from '../ship/VariantModel'
+import { ARRIVE, DEPART, earthNow, useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
-import { Fit } from './EarthFuture'
+import { launch, scheduleLaunch } from './earthLaunch'
 import { LAUNCH_PAD, START } from './townLayout'
 import { signTexture } from './earthSigns'
 import { ui } from '../../i18n'
 
 const START_X = START.street.x
 
-// 旅立ちの場面（段階 3、2026-12-05）：未来のコーナーでえらんだ船が、町から見える発射台（6 km 先）に本物の大きさで立ち、
-// 秒読みのあと、ゆっくり浮かんで空へ上がる。カメラは通りの端から（近所の子が見送る）→ 望遠で発射台 → また広く。
-// カメラと近所の子は EarthActors が departCam / departKid で動かす。
+// 旅立ちの場面（段階 3、2026-12-05 作り直し）：大きな宇宙船は地上から飛ばない（junji「ソーラーボイジャーが地上から飛び立つのはおかしい」）。
+// 町の発射台（6 km 先）の再使用ロケットに乗って軌道へ上がり、軌道で待つ船に乗りかえる。はじめに町で見上げたのと同じロケットに、こんどは自分が乗る。
+// おかえりは、カプセルがパラシュートで、発射台の手前の野原に降りてくる。
+// カメラは通りの端から（近所の子が見送る）→ 望遠で発射台 → また広く。カメラと近所の子は EarthActors が departCam / DEPART_KID で動かす。
 
 /** カメラを置く所：通りの端（発射台の方向に、博物館も木もかからない所。光線で確かめた） */
 export const DEPART_CAM = new THREE.Vector3(-3.4, 1.65, 40.5)
@@ -25,14 +23,19 @@ const right = new THREE.Vector3(-toPad.z, 0, toPad.x)
 export const DEPART_KID = DEPART_CAM.clone().addScaledVector(toPad, 6.5).addScaledVector(right, 1.9).setY(0)
 export const DEPART_KID_YAW = Math.atan2(-toPad.x, -toPad.z)
 
-/** 点火からの高さ（m）：はじめはそっと、だんだん速く */
-export const departHeight = (t: number) => {
-  const k = Math.max(0, t - DEPART.up)
-  return 6 * k * k + 1.2 * k * k * k
-}
+/** 旅立ちのロケットの時間の速さ（短い場面のうちに、空高くまで上がるように） */
+const DEPART_RATE = 2.4
+/** おかえりのカプセルが降りる所：発射台の少し右の方向、町から 2.6 km の野原（パラシュートの形が見える近さ。
+ *  望遠の画面に、手前の街灯と柱が入らない向き。写真で確かめた） */
+const SPLASH_D = 2600
+const SPLASH_TURN = -0.8 * (Math.PI / 180)
+const toSplash = toPad.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), SPLASH_TURN)
+export const SPLASH = { x: DEPART_CAM.x + toSplash.x * SPLASH_D, z: DEPART_CAM.z + toSplash.z * SPLASH_D }
+/** パラシュート 3 つの広がり（m）。望遠の画角を決める */
+const CHUTE_SPAN = 62
 
-/** 場面の今の値（カメラ・音が読む） */
-export const departView = { ship: new THREE.Vector3(LAUNCH_PAD.x, 60, LAUNCH_PAD.z), rumble: 0, len: 600 }
+/** 場面の今の値（カメラ・音が読む）。at = カメラが見る所、dist = そこまでの距離、span = 画面に入れたい大きさ（m） */
+export const departView = { ship: new THREE.Vector3(LAUNCH_PAD.x, 40, LAUNCH_PAD.z), rumble: 0, span: 75, dist: 6000 }
 
 /** 旅立ち（up）・おかえり（down）の場面の何秒目か（出ていなければ null） */
 export function sceneT(): { mode: 'up' | 'down'; t: number } | null {
@@ -46,41 +49,42 @@ export const departT = () => {
   const at = useEarthTown.getState().depart
   return at ? earthNow() - at : -1
 }
-/** おかえり：降りてくる高さ（着く時刻に 0。終わりはそっと） */
+/** おかえり：カプセルの高さ（着く時刻に 0。パラシュートで、ほぼ同じ速さ） */
 export const arriveHeight = (t: number) => {
   const k = Math.max(0, ARRIVE.land - t)
-  return 5 * k * k + 1.1 * k * k * k
+  return 9 * k + 0.3 * k * k
 }
 /** 広いカットか（町と、見送り・出むかえの子が入る） */
-const wideCut = (mode: 'up' | 'down', t: number) => (mode === 'up' ? t < 3.4 || t >= 13.5 : t >= ARRIVE.wide)
-const cutAt = (mode: 'up' | 'down', t: number) => (mode === 'up' ? Math.abs(t - 3.4) < 0.05 || Math.abs(t - 13.5) < 0.05 : Math.abs(t - ARRIVE.wide) < 0.05)
+const wideCut = (mode: 'up' | 'down', t: number) => (mode === 'up' ? t < DEPART.tele || t >= DEPART.wide : t >= ARRIVE.wide)
+const cutAt = (mode: 'up' | 'down', t: number) => (mode === 'up' ? Math.abs(t - DEPART.tele) < 0.05 || Math.abs(t - DEPART.wide) < 0.05 : Math.abs(t - ARRIVE.wide) < 0.05)
 
-/** 望遠：船が画面の横はばの 3 分の 1 ほどになるように（小さい船ほど、強い望遠） */
+/** 望遠：見る物が画面の高さの 3 分の 1 ほどになるように */
 function teleFov() {
-  const d = Math.hypot(LAUNCH_PAD.x - DEPART_CAM.x, LAUNCH_PAD.z - DEPART_CAM.z)
-  const h = 2 * Math.atan((1.5 * departView.len) / d) * (180 / Math.PI)
-  return Math.min(16, Math.max(3.5, h / 1.78))
+  const h = 2 * Math.atan((1.45 * departView.span) / departView.dist) * (180 / Math.PI)
+  return Math.min(16, Math.max(2, h))
 }
 /** 画角（度）：旅立ちは、はじめ広く → 望遠 → 広く。おかえりは、望遠 → 広く */
 export function departFov(mode: 'up' | 'down', t: number) {
-  if (mode === 'up') return t < 3.4 ? 50 : t < 13.5 ? teleFov() : 46
+  if (mode === 'up') return t < DEPART.tele ? 50 : t < DEPART.wide ? teleFov() : 46
   return t < ARRIVE.wide ? teleFov() : 50
 }
 
 const look = new THREE.Vector3()
 let lookInit = false
-/** カメラ：通りの端から、発射台の船を見る（カットの切りかわりで、すぐ向く） */
+/** カメラ：通りの端から、発射台のロケット（おかえりはカプセル）を見る（カットの切りかわりで、すぐ向く） */
 export function departCam(cam: THREE.PerspectiveCamera, mode: 'up' | 'down', t: number, dt: number) {
   cam.position.copy(DEPART_CAM)
   const want = departView.ship
-  const cut = t < 0.1 || cutAt(mode, t)
-  if (!lookInit || cut) {
+  // はじめの 0.5 秒（暗転のあいだ）は、すぐ向く（場面の的が決まる前の向きを引きずらない）
+  const cut = t < 0.5 || cutAt(mode, t)
+  // 望遠のあいだは、的をそのまま追う（せまい画角では、少しのおくれで画面から外れる）。広いカットでは、なめらかに
+  const wide = wideCut(mode, t)
+  if (!lookInit || cut || !wide) {
     look.copy(want)
     lookInit = true
-  } else look.lerp(want, Math.min(1, dt * 3))
+  } else look.lerp(want, Math.min(1, dt * 4))
   // 広いカットでは、少し下（町と子）も入れる
-  const wide = wideCut(mode, t)
-  cam.lookAt(look.x, wide ? look.y * 0.55 : look.y, look.z)
+  cam.lookAt(look.x, wide ? Math.max(look.y * 0.55, 60) : look.y, look.z)
   if (departView.rumble > 0) {
     const k = departView.rumble * 0.03
     cam.position.x += (Math.random() - 0.5) * k
@@ -89,93 +93,131 @@ export function departCam(cam: THREE.PerspectiveCamera, mode: 'up' | 'down', t: 
 }
 export const resetDepartCam = () => (lookInit = false)
 
-function DepartShip({ id, at, mode }: { id: FutureShipId; at: number; mode: 'up' | 'down' }) {
-  const g = useRef<THREE.Group>(null)
-  const glow = useRef<THREE.Sprite>(null)
-  const dust = useRef<THREE.Sprite>(null)
-  const spec = shipSpec(id)
-  const len = spec.lengthM
-  const tex = useMemo(() => radialGlowTexture([[0, 1, 0.95, 0.85, 1], [0.35, 0.75, 0.85, 1, 0.45], [1, 0.4, 0.55, 1, 0]]), [])
-  const dustTex = useMemo(() => radialGlowTexture([[0, 0.92, 0.9, 0.86, 0.8], [0.6, 0.85, 0.84, 0.82, 0.3], [1, 0.8, 0.8, 0.8, 0]]), [])
-  // 船を、カメラから見て横向きに（いちばん形がわかる）
-  const yaw = Math.atan2(toPad.x, toPad.z) + Math.PI / 2
-  // 6 km 先でも船の形がわかるように、船には霧をかけない（楽しさを先に。2026-12-05）
-  const noFog = useRef(false)
-  useFrame(() => {
-    const grp0 = g.current
-    if (grp0 && !noFog.current) {
-      let n = 0
-      grp0.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
-        if (!m) return
-        for (const x of Array.isArray(m) ? m : [m]) if ('fog' in x && (x as THREE.MeshStandardMaterial).fog) {
-          ;(x as THREE.MeshStandardMaterial).fog = false
-          x.needsUpdate = true
-          n++
-        }
-      })
-      if (n > 4) noFog.current = true
+/** 旅立ち：発射台のロケットを、場面の時刻に合わせて点火する（絵は EarthLaunch。ここは時刻とカメラの的だけ） */
+function DepartRocket({ at }: { at: number }) {
+  useEffect(() => {
+    scheduleLaunch(Math.max(0.1, DEPART.ignite - (earthNow() - at)))
+    launch.rate = DEPART_RATE
+    return () => {
+      departView.rumble = 0
     }
+  }, [at])
+  useFrame(() => {
+    departView.span = 75
+    departView.dist = 6000
+    departView.ship.copy(launch.pos)
+    // 望遠では、機体のまん中より少し上（炎より機体を画面のまん中に）
+    departView.rumble = launch.rumble
+  })
+  return null
+}
+
+/** パラシュートの布：オレンジと白の、たてじま */
+function chuteTexture() {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 16
+  const g = c.getContext('2d')!
+  for (let i = 0; i < 16; i++) {
+    g.fillStyle = i % 2 ? '#f4f1ea' : '#e8622a'
+    g.fillRect(i * 16, 0, 16, 16)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** おかえり：カプセルが、3 つのパラシュートで野原に降りる */
+function ArriveCapsule({ at }: { at: number }) {
+  const g = useRef<THREE.Group>(null)
+  const chutes = useRef<THREE.Group>(null)
+  const splash = useRef<THREE.Sprite>(null)
+  const parts = useMemo(() => {
+    const tex = chuteTexture()
+    const cloth = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9, fog: false })
+    const body = new THREE.MeshStandardMaterial({ color: '#e9e7e1', roughness: 0.5, metalness: 0.2, fog: false })
+    const shield = new THREE.MeshStandardMaterial({ color: '#3a3532', roughness: 0.8, fog: false })
+    const line = new THREE.LineBasicMaterial({ color: '#d8d4cc', transparent: true, opacity: 0.7, fog: false })
+    // かさ：半球より少し浅い
+    const dome = new THREE.SphereGeometry(17, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.42)
+    // カプセル：円すい台（本物の 2 倍ほど。遠くからでも形がわかるように）
+    const cap = new THREE.CylinderGeometry(2.2, 4.4, 6.4, 20)
+    const base = new THREE.SphereGeometry(4.4, 20, 6, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5).scale(1, 0.25, 1)
+    // 着いたときの土けむり
+    const splashTex = radialGlowTexture([[0, 0.86, 0.8, 0.68, 0.9], [0.5, 0.84, 0.78, 0.66, 0.5], [1, 0.82, 0.76, 0.64, 0]])
+    // 3 つのかさの位置と、ひも
+    const spots = [0, 1, 2].map((i) => {
+      const a = (i / 3) * Math.PI * 2 + 0.5
+      return { x: Math.cos(a) * 17, z: Math.sin(a) * 17, a }
+    })
+    const pts: number[] = []
+    for (const s of spots)
+      for (let k = 0; k < 8; k++) {
+        const b = (k / 8) * Math.PI * 2
+        pts.push(0, 4, 0, s.x + Math.cos(b) * 15.5, 46, s.z + Math.sin(b) * 15.5)
+      }
+    const lines = new THREE.BufferGeometry()
+    lines.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    return { tex, cloth, body, shield, line, dome, cap, base, splashTex, spots, lines }
+  }, [])
+  useEffect(
+    () => () => {
+      for (const k of ['tex', 'cloth', 'body', 'shield', 'line', 'dome', 'cap', 'base', 'splashTex', 'lines'] as const) parts[k].dispose()
+      departView.rumble = 0
+    },
+    [parts],
+  )
+  useFrame(() => {
     const t = earthNow() - at
-    const h = mode === 'up' ? departHeight(t) : arriveHeight(t)
+    const h = arriveHeight(t)
     const grp = g.current
     if (!grp) return
-    // 上がるにつれて、船首を少し上へ
-    const tilt = mode === 'up' ? Math.min(0.5, Math.max(0, (t - DEPART.up - 3) * 0.08)) : Math.min(0.35, h / 3000)
-    grp.position.set(LAUNCH_PAD.x, 1 + h, LAUNCH_PAD.z)
-    grp.rotation.set(0, yaw, 0)
-    grp.rotateZ(tilt)
-    departView.len = len
-    departView.ship.set(LAUNCH_PAD.x, 1 + h + len * 0.12, LAUNCH_PAD.z)
-    // 光：旅立ちは点火から強く。おかえりは降りるあいだ強く、着いたら弱く
-    const lit = mode === 'up' ? (t < DEPART.ignite ? 0.18 : Math.min(1, 0.18 + (t - DEPART.ignite) * 0.6)) : t < ARRIVE.land ? 0.85 : Math.max(0.15, 0.85 - (t - ARRIVE.land) * 0.5)
-    if (glow.current) {
-      glow.current.scale.setScalar(len * (0.55 + lit * 0.9))
-      ;(glow.current.material as THREE.SpriteMaterial).opacity = lit
+    // ゆっくり、ゆれながら降りる
+    grp.position.set(SPLASH.x + Math.sin(t * 0.7) * 3, h, SPLASH.z)
+    grp.rotation.set(Math.sin(t * 0.9) * 0.05, t * 0.08, Math.cos(t * 0.8) * 0.05)
+    // 着いたら、かさがしぼんで地面に落ちる
+    const down = Math.max(0, t - ARRIVE.land)
+    if (chutes.current) {
+      const k = Math.max(0, 1 - down / 2.2)
+      chutes.current.scale.set(1 + (1 - k) * 0.25, 0.08 + 0.92 * k, 1 + (1 - k) * 0.25)
+      chutes.current.rotation.z = (1 - k) * 0.5
     }
-    // 地面のけむり：点火で広がり、船が上がるとうすれる
-    if (dust.current) {
-      const k = mode === 'up' ? (t < DEPART.ignite ? 0 : Math.min(1, (t - DEPART.ignite) / 3)) : Math.max(0, Math.min(1, 1 - h / 900)) * Math.max(0, 1 - Math.max(0, t - ARRIVE.land - 1) / 3)
-      dust.current.position.set(LAUNCH_PAD.x, 20 + k * 60, LAUNCH_PAD.z)
-      dust.current.scale.set(len * (0.6 + k * 2.2), len * (0.25 + k * 0.6), 1)
-      ;(dust.current.material as THREE.SpriteMaterial).opacity = k * Math.max(0, 1 - h / 1500) * 0.85
+    if (splash.current) {
+      const k = down <= 0 ? 0 : Math.min(1, down / 0.5) * Math.max(0, 1 - (down - 0.5) / 2.5)
+      splash.current.scale.set(30 + down * 34, 12 + down * 16, 1)
+      ;(splash.current.material as THREE.SpriteMaterial).opacity = k * 0.9
     }
-    // 町のごう音（光より少しおくれて）
-    if (mode === 'up') {
-      const ts = t - DEPART.ignite - 1.2
-      departView.rumble = ts < 0 ? 0 : Math.min(1, ts / 1.5) * Math.max(0, 1 - Math.max(0, t - DEPART.out + 1.5) / 1.5) * (1 / (1 + h / 4000))
-    } else departView.rumble = t < 1.5 || t > ARRIVE.land + 1 ? 0 : 0.5 / (1 + h / 2000)
+    departView.span = CHUTE_SPAN
+    departView.dist = SPLASH_D
+    departView.ship.set(grp.position.x, h + (down > 0 ? 8 : 26), SPLASH.z)
+    departView.rumble = 0
   })
   return (
     <>
       <group ref={g}>
-        <Fit len={len}>{id === 'sv01' ? <ShipModel floods={false} env={false} /> : <VariantModel spec={spec} floods={false} env={false} />}</Fit>
-        <sprite ref={glow} position={[0, -len * 0.02, 0]}>
-          <spriteMaterial map={tex} transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0} fog={false} />
-        </sprite>
+        <mesh geometry={parts.cap} material={parts.body} position={[0, 3.2, 0]} />
+        <mesh geometry={parts.base} material={parts.shield} />
+        <group ref={chutes}>
+          <lineSegments geometry={parts.lines} material={parts.line} />
+          {parts.spots.map((s, i) => (
+            <mesh key={i} geometry={parts.dome} material={parts.cloth} position={[s.x * 0.92, 39, s.z * 0.92]} rotation={[Math.sin(s.a) * 0.32, 0, -Math.cos(s.a) * 0.32]} />
+          ))}
+        </group>
       </group>
-      <sprite ref={dust}>
-        <spriteMaterial map={dustTex} transparent depthWrite={false} opacity={0} />
+      <sprite ref={splash} position={[SPLASH.x, 5, SPLASH.z]}>
+        <spriteMaterial map={parts.splashTex} transparent depthWrite={false} opacity={0} fog={false} />
       </sprite>
     </>
   )
 }
 
-/** 旅立ち・おかえりの場面の船（場面のあいだだけ読む） */
+/** 旅立ち・おかえりの場面（場面のあいだだけ） */
 export function EarthDeparture() {
-  const id = useEarthTown((s) => s.departShip)
   const depart = useEarthTown((s) => s.depart)
   const arrive = useEarthTown((s) => s.arrive)
-  const at = depart || arrive
-  if (!id || !at) {
-    departView.rumble = 0
-    return null
-  }
-  return (
-    <Suspense fallback={null}>
-      <DepartShip key={depart ? 'up' : 'down'} id={id} at={at} mode={depart ? 'up' : 'down'} />
-    </Suspense>
-  )
+  if (depart) return <DepartRocket at={depart} />
+  if (arrive) return <ArriveCapsule at={arrive} />
+  return null
 }
 
 /** 宇宙から帰ってきたとき、通りの端にわたす「WELCOME HOME」の幕（帰ってきた人が最初に見る所） */

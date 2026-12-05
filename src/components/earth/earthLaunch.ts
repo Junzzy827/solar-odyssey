@@ -33,6 +33,10 @@ export const launch = {
   count: 0,
   /** はじめの打ち上げを、カメラが映画のように追っている（画面の上下に黒い帯を出す） */
   cine: false,
+  /** 時間の速さ（ふだんは 1）。旅立ちの場面では速回し（短い場面のうちに、空高くまで上がるように） */
+  rate: 1,
+  /** 予約しなおした回数（絵が、前の打ち上げの煙を消す合図） */
+  resets: 0,
 }
 
 /** 次の打ち上げを予約する（秒後） */
@@ -44,6 +48,8 @@ export function scheduleLaunch(inSeconds: number, opening = false) {
   launch.h = 0
   launch.rumble = 0
   launch.count = 0
+  launch.rate = 1
+  launch.resets++
 }
 
 /** 点火から t 秒の高さ（m）。はじめはゆっくり、だんだん速く */
@@ -60,10 +66,11 @@ export function stepLaunch() {
     launch.count++
   }
   if (launch.ignite >= 0) {
-    launch.t = now - launch.ignite
+    launch.t = (now - launch.ignite) * launch.rate
     launch.h = launchHeight(launch.t)
     if (launch.t > FLIGHT) {
-      launch.next = launch.ignite + LAUNCH_EVERY
+      launch.rate = 1
+      launch.next = now + LAUNCH_EVERY - FLIGHT
       launch.ignite = -1
       launch.t = -1
       launch.h = 0

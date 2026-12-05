@@ -50,6 +50,8 @@ const KICK = 7.5
 const KICK_FAST = 11
 /** 主人公が出て町の絵がそろってから、はじめの打ち上げの点火まで（秒）。10 から数える */
 const OPEN_IGNITE = 10.5
+/** はじめの打ち上げ：点火から、望遠で追う秒数（はじめは強い望遠、14 秒から少し引いて、煙の柱ごと見せる） */
+const OPEN_TELE = 30
 /** 展示から帰ってきたとき、次の打ち上げまで（秒） */
 const LATER_LAUNCH = 75
 const G = 9.8
@@ -102,6 +104,8 @@ export function EarthActors() {
       camInit: false,
       /** はじめの打ち上げ：自分で見回したら、カメラを空へ向けるのをやめる */
       looked: false,
+      /** はじめの打ち上げを追うあいだ、カメラを右へずらす量（m） */
+      side: 0,
       kidCalled: false,
       lastCount: 99,
     }),
@@ -274,8 +278,8 @@ export function EarthActors() {
     if (scn) {
       earthWalker.x = DEPART_CAM.x
       earthWalker.z = DEPART_CAM.z
-      // ふだんの打ち上げは止める（発射台は、きみの船のもの）
-      if (launch.next !== Infinity || launch.ignite >= 0) scheduleLaunch(Infinity)
+      // おかえりのあいだ、ふだんの打ち上げは止める（旅立ちは、発射台のロケットに乗る：EarthDeparture が点火の時刻を決める）
+      if (scn.mode === 'down' && (launch.next !== Infinity || launch.ignite >= 0)) scheduleLaunch(Infinity)
     }
     const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0 || w.pass !== null || w.depart > 0 || w.arrive > 0
     const inside = insideMuseum(earthWalker.x, earthWalker.z)
@@ -339,7 +343,7 @@ export function EarthActors() {
     }
     // はじめの打ち上げ：秒読みの終わりから、カメラが発射台のほうを向き、上がるロケットを追う（自分で見回したら、やめる）
     const watching = launch.t >= 0 && launch.t < 42
-    const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < 26))
+    const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < OPEN_TELE))
     launch.cine = openingCam
     if (openingCam) {
       const dx = launch.pos.x - earthWalker.x
@@ -625,7 +629,7 @@ export function EarthActors() {
       kd.pose(scn.mode === 'down' || scn.t > 6.6 ? 'wave' : 'idle', 0, dt)
     } else if (st.kid) {
       const kd = st.kid
-      if (launch.opening && launch.t > 15 && !st.kidCalled) {
+      if (launch.opening && launch.t > OPEN_TELE + 1 && !st.kidCalled) {
         st.kidCalled = true
         st.kidWave = 5
         useEarthTown.setState({ kidNote: now, ...(w.garden ? {} : { goal: 'garden' as const }) })
@@ -696,6 +700,12 @@ export function EarthActors() {
     }
     st.cam.lerp(tmp.want, Math.min(1, dt * (isTouchDevice() ? 10 : 14)))
     camera.position.copy(st.cam)
+    // はじめの打ち上げを追うあいだ：カメラを右へずらす（発射台は主人公のまっすぐ先なので、そのままだと体のかげになる）
+    st.side += ((openingCam ? 1.5 : 0) - st.side) * Math.min(1, dt * 2.5)
+    const sideX = Math.cos(st.yaw) * st.side
+    const sideZ = -Math.sin(st.yaw) * st.side
+    camera.position.x += sideX
+    camera.position.z += sideZ
     // 打ち上げのごう音で、地面がふるえる
     const shake = launch.rumble * (inside ? 0.012 : 0.035)
     if (shake > 0) {
@@ -703,12 +713,12 @@ export function EarthActors() {
       camera.position.y += (Math.random() - 0.5) * shake
       camera.position.z += (Math.random() - 0.5) * shake
     }
-    if (st.pitch >= LOW) camera.lookAt(tmp.head.x, tmp.head.y + 0.15, tmp.head.z)
+    if (st.pitch >= LOW) camera.lookAt(tmp.head.x + sideX, tmp.head.y + 0.15, tmp.head.z + sideZ)
     else {
       // LOW より下：見る向きの上下だけを変える（LOW のとき、ちょうど頭を見る向きとつながる）
       const e = -LOW + (LOW - st.pitch) * 1.05
       const ce = Math.cos(e)
-      tmp.look.set(st.cam.x - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z - Math.cos(st.yaw) * ce * 10)
+      tmp.look.set(st.cam.x + sideX - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z + sideZ - Math.cos(st.yaw) * ce * 10)
       camera.lookAt(tmp.look)
     }
     // 望遠鏡をのぞいているあいだ：カメラは望遠鏡の所から、せまい画角で空を見る
@@ -720,11 +730,19 @@ export function EarthActors() {
     }
     // 旅立ちの場面：カメラは通りの端から、発射台の自分の船を見る。主人公は船に乗っているので、町にはいない
     const sc2 = sceneT()
-    st.me.group.visible = !sc2
     if (sc2) departCam(cam, sc2.mode, Math.max(0, sc2.t), dt)
     else resetDepartCam()
+    // はじめの打ち上げ：点火の少し前から 13 秒、望遠で発射台のロケットを見る（6 km 先は、ふつうの画角では点にしか見えない）
+    const openTele = openingCam && !sc2 && !w.scope && ((launch.ignite < 0 && launch.next - now < 1.2) || (launch.t >= 0 && launch.t < OPEN_TELE))
+    if (openTele) {
+      cam.position.copy(DEPART_CAM)
+      cam.lookAt(launch.pos.x, launch.pos.y + 22, launch.pos.z)
+    }
+    const teleK = THREE.MathUtils.smoothstep(launch.t, 14, 20)
+    const openFov = 3.2 + (11 - 3.2) * teleK
+    st.me.group.visible = !sc2
     // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
-    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : WALK_FOV
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : WALK_FOV
     const nearZ = w.scope ? 20 : 0.1
     if (Math.abs(cam.fov - fov) > 1e-4 || cam.near !== nearZ) {
       cam.fov = fov
