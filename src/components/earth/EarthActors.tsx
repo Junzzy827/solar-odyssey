@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
+import { rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
@@ -511,7 +511,8 @@ export function EarthActors() {
     let near: EarthNear = null
     let best = Infinity
     const dg = Math.hypot(earthWalker.x - GUIDE.x, earthWalker.z - GUIDE.z)
-    if (dg < 2.8) {
+    // 受付のリナは台のうしろ（台の前から話せる）
+    if (dg < 3.6) {
       near = 'guide'
       best = dg - 1
     }
@@ -585,10 +586,14 @@ export function EarthActors() {
     }
     if (earthInput.use) {
       earthInput.use = false
-      if (w.depart || w.arrive) {
+      if (w.depart || w.arrive || w.vrOn) {
         // 場面のあいだは何もしない
       } else if (w.pass) startDeparture(w.pass)
-      else if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
+      else if (w.award) useEarthTown.setState({ award: false })
+      else if (w.quiz) {
+        // 問いのカードは、ボタンでえらぶ（E では閉じない）
+      } else if (w.celebrate || w.gift) closeParty()
+      else if (w.book) useEarthTown.setState({ book: false })
       else if (w.scope) {
         if (w.found) releaseSky()
         else closeScope()
@@ -632,7 +637,7 @@ export function EarthActors() {
       if (launch.opening && launch.t > OPEN_TELE + 1 && !st.kidCalled) {
         st.kidCalled = true
         st.kidWave = 5
-        useEarthTown.setState({ kidNote: now, ...(w.garden ? {} : { goal: 'garden' as const }) })
+        useEarthTown.setState({ kidNote: now })
       }
       st.kidWave = Math.max(0, st.kidWave - dt)
       const toPad = watching && st.kidWave <= 0
@@ -770,11 +775,12 @@ function tripPlaces(until: number) {
 export function talkLines() {
   const t = ui().earthTown
   const s = useEarthTown.getState()
+  // 受付のリナ：宇宙VRラリー（ラリーカードを渡す・次の一歩のヒント・表彰式）
+  if (s.who === 'guide') return rallyLines()
   // 宇宙から帰ってきた（この町にいるあいだ）：行ってきた所をほめる
-  if (s.homeAt && (s.who === 'kid' || s.who === 'guide')) {
+  if (s.homeAt && s.who === 'kid') {
     const places = tripPlaces(s.homeAt)
-    const lines = s.who === 'kid' ? (places ? t.home.kid : t.home.kidNone) : places ? t.home.guide : t.home.guideNone
-    return lines.map((l) => l.replace('{places}', places))
+    return (places ? t.home.kid : t.home.kidNone).map((l) => l.replace('{places}', places))
   }
   if (s.who === 'kid') return stampCount(s.stamps) > 0 ? t.kid.proud : s.garden ? t.kid.after : t.kid.lines
   if (s.who === 'astro') {
@@ -784,21 +790,19 @@ export function talkLines() {
     const next = SKY_IDS.find((id) => !s.sky[id])!
     return [n ? t.astro.some.replace('{n}', String(n)) : t.astro.again, t.astro.hint[next]]
   }
-  // はじめて：あいさつの終わりに手帳をくれる
+  return []
+}
+/** 受付のリナの話。リナはヒントだけ（答えは言わない） */
+function rallyLines() {
+  const t = ui().earthTown
+  const s = useEarthTown.getState()
   if (!s.passport) return [...t.guide.lines, t.guide.gift]
-  // 旅も星もすんだら、未来のコーナー（自分の船）へ
-  if (!s.voyage && stampCount(s.stamps) > 0 && skyCount(s.sky) > 0) {
-    const back = sessionVisits.last && s.stamps[sessionVisits.last] ? [t.guide.back[sessionVisits.last][0]] : []
-    return [...back, ...t.guide.voyage]
-  }
-  const next = EXHIBITS.find((id) => !s.stamps[id])
-  // 星さがしが残っていれば、天文台のことも教える
-  const obs = skyCount(s.sky) < SKY_IDS.length ? [t.guide.obs] : []
-  const more = [...(next ? [t.guide.more.replace('{next}', t.exhibit[next].title)] : t.guide.all), ...obs]
-  // 旅から帰ってきた：その旅の話と、次のおすすめ
-  const last = sessionVisits.last
-  if (last && s.stamps[last]) return [...t.guide.back[last], ...more]
-  return next ? [t.guide.again[0], ...more] : t.guide.all
+  const step = rallyStep(s)
+  if (!step) return t.guide.after
+  if (step.kind === 'finish') return t.guide.finish
+  // 宇宙から帰ってきたばかり：おかえり（行ってきた所）＋ ヒント
+  const home = s.homeAt ? (tripPlaces(s.homeAt) ? t.home.guide : t.home.guideNone).slice(0, 1) : []
+  return [...home, step.kind === 'answer' ? t.guide.hint.answer : t.guide.hint[step.id]]
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
 export const sessionVisits = { count: 0, last: null as ExhibitId | null }

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { useStore } from './store'
 import { registerSave, saveSlot } from './save'
 import { ui } from '../i18n'
+import { RALLY, RALLY_RIGHT, rallyCount, rallyReady, type RallyAnswers, type RallyId } from './earthRally'
 
 // 地球の町（cratercamper さんの案、junji 2026-11-30「地球の町を優先」）。試しの URL（?earth=sample）だけ。
 // 今の地球の小さな通りを歩き、宇宙の博物館に入る。歴史の人（案内役）と話し、展示に近づくと、
@@ -32,8 +33,8 @@ export type Stamps = Partial<Record<ExhibitId, number>>
 export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false, voyage: false }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0 }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -43,6 +44,8 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const n = Object.keys(stamps).length
   const sky: SkyFound = {}
   if (o.sky && typeof o.sky === 'object') for (const id of SKY_IDS) if (o.sky[id] === true) sky[id] = true
+  const rally: RallyAnswers = {}
+  if (o.rally && typeof o.rally === 'object') for (const id of RALLY) if (typeof o.rally[id] === 'number') rally[id] = o.rally[id]
   return {
     hero,
     garden: o.garden === true,
@@ -52,11 +55,13 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
     sky,
     astro: o.astro === true || Object.keys(sky).length > 0,
     voyage: o.voyage === true,
+    rally,
+    rallyDone: typeof o.rallyDone === 'number' && rallyCount(rally) === RALLY.length ? o.rallyDone : 0,
   }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -146,6 +151,16 @@ type EarthState = {
   arrivePending: boolean
   /** 宇宙から帰ってきた時刻（町の「WELCOME HOME」の幕と、みんなの「おかえり」。0 は帰ってきていない） */
   homeAt: number
+  /** 宇宙VRラリー：答えた問いと、クリアした時刻（0 はまだ） */
+  rally: RallyAnswers
+  rallyDone: number
+  /** 開いている問いのカード */
+  quiz: RallyId | null
+  /** 表彰式の幕を出している */
+  award: boolean
+  /** VR ゴーグルをかけた・外した時刻（0 は出さない） */
+  vrOn: number
+  vrOff: number
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -193,6 +208,12 @@ export const useEarthTown = create<EarthState>(() => ({
   arrive: 0,
   arrivePending: false,
   homeAt: 0,
+  rally: slot.load().rally,
+  rallyDone: slot.load().rallyDone,
+  quiz: null,
+  award: false,
+  vrOn: 0,
+  vrOff: 0,
 }))
 
 /** 主人公を選ぶ（記録する） */
@@ -283,7 +304,7 @@ export function goToSky(id: SkyId) {
   leaveEarthTown(() => useStore.getState().setTarget(id))
 }
 
-export { earthGoal, questDone, QUESTS, type EarthGoal, type QuestId } from './earthGoal'
+export { earthGoal, type EarthGoal } from './earthGoal'
 
 export const toggleRide = () => {
   earthInput.ride = true
@@ -306,7 +327,8 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0 })
+  const fromVr = (EXHIBITS as string[]).includes(start)
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0 })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -371,7 +393,12 @@ export function beginArrive() {
   const at = earthNow()
   useEarthTown.setState({ arrive: at, arrivePending: false })
 }
-export const skipArrive = () => useEarthTown.setState({ arrive: 0, arrivePending: false, departShip: null })
+/** おかえりの場面の終わり：VR ゴーグルを外し、「自分の船」の問いが答えられれば、カードを開く */
+export function skipArrive() {
+  const s = useEarthTown.getState()
+  const quiz = rallyReady(s) === 'voyage' ? ('voyage' as const) : null
+  useEarthTown.setState({ arrive: 0, arrivePending: false, departShip: null, vrOff: earthNow(), quiz })
+}
 
 // ---- 旅立ちの場面（段階 3）：搭乗券 → 町から見える発射台で、自分の船が浮かび、空へ ----
 /** 旅立ちの場面の時間（秒）。見送り → 望遠で発射台のロケット（秒読み）→ 点火 → 上がる → 広い絵で空へ → 暗転して宇宙へ。
@@ -386,7 +413,17 @@ export const closePass = () => useEarthTown.setState({ pass: null })
 /** 発射台へ：旅立ちの場面を始める。終わったら flyShip */
 export function startDeparture(id: FutureShipId) {
   const s = useEarthTown.getState()
-  if (s.phase !== 'town' || s.depart) return
+  if (s.phase !== 'town' || s.depart || s.vrOn) return
+  // まず VR ゴーグルをかける（「きみの航海」も VR 体験）
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ vrOn: earthNow(), pass: null })
+  window.setTimeout(() => {
+    if (useEarthTown.getState().phase !== 'town') return
+    useEarthTown.setState({ vrOn: 0 })
+    beginDeparture(id)
+  }, VR_GOGGLES * 1000)
+}
+function beginDeparture(id: FutureShipId) {
   useEarthTown.setState({ pass: null, depart: earthNow(), departShip: id, talk: null, card: null, book: false, riding: false, night: false })
 }
 
@@ -394,7 +431,18 @@ export function startDeparture(id: FutureShipId) {
 export function startExhibit(id: ExhibitId) {
   const s = useStore.getState()
   if (s.mode === 'map') s.setMode('flight')
+  const w = useEarthTown.getState()
+  if (w.vrOn || w.phase !== 'town') return
+  // まず VR ゴーグルをかける（宇宙VRラリー）。かけ終わったら町を出る
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ vrOn: earthNow(), card: null, talk: null })
+  window.setTimeout(() => goExhibit(id), VR_GOGGLES * 1000)
+}
+/** VR ゴーグルをかける時間（秒） */
+export const VR_GOGGLES = 1.6
+function goExhibit(id: ExhibitId) {
   leaveEarthTown(async () => {
+    useEarthTown.setState({ vrOn: 0 })
     earthTrip.from = id
     earthTrip.ok = false
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
@@ -411,11 +459,47 @@ export const nextTalk = (lines: number) => {
   const end = t === null || t + 1 >= lines
   useEarthTown.setState({ talk: end ? null : t + 1 })
   // 学芸員の話を最後まで聞いたら、手帳をもらう
-  if (end && t !== null && s.who === 'guide') givePassport()
+  if (end && t !== null && s.who === 'guide') {
+    givePassport()
+    finishRally()
+  }
   if (end && t !== null && s.who === 'astro') meetAstro()
 }
 export const closeCards = () => useEarthTown.setState({ talk: null, card: null, book: false })
 export const openCard = (card: ExhibitId) => useEarthTown.setState({ card, talk: null })
+
+// ---- 宇宙VRラリー（段階 1） ----
+export { RALLY, RALLY_SEATS, rallyStep, rallyReady, rallyOpen, rallyCount, boardCount, type RallyId, type RallyStep } from './earthRally'
+/** スタンプ・手帳の幕を閉じる。帰ってきた展示の問いが答えられれば、そのままカードを開く */
+export function closeParty() {
+  const s = useEarthTown.getState()
+  const id = s.celebrate
+  const quiz = id && !s.rally[id] ? id : null
+  useEarthTown.setState({ gift: false, celebrate: null, quiz })
+}
+export const openQuiz = (id: RallyId) => {
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ quiz: id, book: false, talk: null, card: null })
+}
+export const closeQuiz = () => useEarthTown.setState({ quiz: null })
+/** 問いに答える。正しければカードに書いて記録する（true） */
+export function answerRally(id: RallyId, choice: number) {
+  if (RALLY_RIGHT[id] !== choice) return false
+  const s = useEarthTown.getState()
+  if (!s.rally[id]) {
+    useEarthTown.setState({ rally: { ...s.rally, [id]: Date.now() } })
+    persist()
+  }
+  return true
+}
+/** ぜんぶ答えて受付のリナと話した：表彰式 */
+export function finishRally() {
+  const s = useEarthTown.getState()
+  if (s.rallyDone || rallyCount(s.rally) < RALLY.length) return
+  useEarthTown.setState({ rallyDone: Date.now(), award: true, talk: null })
+  persist()
+}
+export const closeAward = () => useEarthTown.setState({ award: false })
 
 // ---- 入力（キーボードと画面のボタンの両方から書き込む） ------------------------------------
 

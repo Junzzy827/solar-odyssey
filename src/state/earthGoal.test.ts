@@ -1,26 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { earthGoal, questDone } from './earthGoal'
+import { earthGoal } from './earthGoal'
 
-const base = { goal: null, passport: false, stamps: {}, caseSeen: 0, garden: false, inside: false, sky: {}, voyage: false }
+const base = { goal: null, passport: false, stamps: {}, sky: {}, voyage: false, rally: {}, rallyDone: 0 }
 
-describe('今日の冒険の案内', () => {
-  it('庭 → 手帳 → 旅 → 星 → 自分の船 の順', () => {
+describe('宇宙VRラリーの案内', () => {
+  it('ブース → VR → （答える）→ 次の VR → 自分の船 → ブース', () => {
+    expect(earthGoal(base)).toBe('guide')
+    const card = { ...base, passport: true }
+    expect(earthGoal(card)).toBe('apollo17')
+    expect(earthGoal({ ...card, stamps: { apollo17: 1 } })).toBeNull()
+    expect(earthGoal({ ...card, stamps: { apollo17: 1 }, rally: { apollo17: 1 } })).toBe('shuttle')
+    const three = { ...card, stamps: { apollo17: 1, shuttle: 1, iss: 1 }, rally: { apollo17: 1, shuttle: 1, iss: 1 } }
+    expect(earthGoal(three)).toBe('future')
+    expect(earthGoal({ ...three, voyage: true, rally: { ...three.rally, voyage: 1 } })).toBe('guide')
+  })
+  it('クリアしたら星さがし。近所の子の「庭へ」は先', () => {
+    const done = { ...base, passport: true, rallyDone: 1 }
+    expect(earthGoal(done)).toBe('observatory')
+    expect(earthGoal({ ...done, sky: { moon: true as const, jupiter: true as const, saturn: true as const } })).toBeNull()
     expect(earthGoal({ ...base, goal: 'garden' })).toBe('garden')
-    expect(earthGoal({ ...base, garden: true })).toBe('guide')
-    expect(earthGoal({ ...base, garden: true, passport: true, inside: true })).toBe('apollo17')
-    const tripped = { ...base, garden: true, passport: true, inside: true, stamps: { apollo17: 1 }, caseSeen: 1 }
-    expect(earthGoal(tripped)).toBe('observatory')
-    expect(earthGoal({ ...tripped, sky: { moon: true as const } })).toBe('future')
-    expect(earthGoal({ ...tripped, sky: { moon: true as const }, voyage: true })).toBe('shuttle')
-  })
-  it('外にいて星をまだ見ていなければ、旅より先に天文台', () => {
-    expect(earthGoal({ ...base, garden: true, passport: true, inside: false })).toBe('observatory')
-  })
-  it('新しい持ち帰り品があれば、展示ケースが先', () => {
-    expect(earthGoal({ ...base, garden: true, passport: true, inside: true, stamps: { iss: 1 }, caseSeen: 0 })).toBe('case')
-  })
-  it('すんだ冒険の数', () => {
-    const d = questDone({ garden: true, passport: true, stamps: { iss: 1 }, sky: {}, voyage: false })
-    expect(d).toEqual({ garden: true, passport: true, trip: true, star: false, voyage: false })
   })
 })

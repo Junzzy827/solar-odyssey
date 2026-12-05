@@ -6,7 +6,8 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, EXHIBITS, QUESTS, questDone, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
+import { RALLY_RIGHT } from '../../state/earthRally'
+import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
 import { EarthDeparture, WelcomeHome, departT, sceneT } from './EarthDeparture'
@@ -300,7 +301,7 @@ function ExhibitCard() {
       ))}
       <div className="earth-card-buttons">
         <button className="go" onClick={() => startExhibit(card)}>
-          🚀 {ui().earthTown.exhibit.go}
+          🥽 {ui().earthTown.exhibit.go}
         </button>
         <button onClick={closeCards}>{ui().earthTown.exhibit.close}</button>
       </div>
@@ -375,51 +376,77 @@ function GoalChip() {
   )
 }
 
-/** 今日の冒険（5 つ）。すんだものに印。はじめてすんだものは少しのあいだ光る。
- *  PC は左上にいつも出す。スマホは場所をとるので、手帳の中だけ（inBook） */
-function QuestList({ inBook = false }: { inBook?: boolean }) {
-  // 文字列で選ぶ（毎回新しい物を返すと、zustand が描き直しをくり返す）
+/** 宇宙VRラリーの小さなカード（左上）：何問解けたか・次の一歩。答えられる問いがあれば「答える」 */
+function RallyChip() {
   const key = useEarthTown((s) => {
-    const d = questDone(s)
-    return QUESTS.map((q) => (d[q] ? 1 : 0)).join('')
+    if (!s.passport) return 'none'
+    const st = rallyStep(s)
+    return `${rallyCount(s.rally)}|${st ? (st.kind === 'finish' ? 'finish' : `${st.kind}:${st.id}`) : 'done'}`
   })
-  const done = Object.fromEntries(QUESTS.map((q, i) => [q, key[i] === '1'])) as Record<(typeof QUESTS)[number], boolean>
-  const prev = useRef(key)
-  const [just, setJust] = useState<string | null>(null)
+  const prevN = useRef(key.split('|')[0])
+  const [glow, setGlow] = useState(false)
   useEffect(() => {
-    const was = prev.current
-    prev.current = key
-    const i = [...key].findIndex((c, n) => c === '1' && was[n] === '0')
-    if (i < 0) return
-    setJust(QUESTS[i])
-    const id = window.setTimeout(() => setJust(null), 4000)
+    const n = key.split('|')[0]
+    if (n === prevN.current) return
+    prevN.current = n
+    setGlow(true)
+    const id = window.setTimeout(() => setGlow(false), 4000)
     return () => window.clearTimeout(id)
   }, [key])
-  const t = ui().earthTown.quest
-  const n = QUESTS.filter((q) => done[q]).length
-  const next = QUESTS.find((q) => !done[q])
+  const t = ui().earthTown.rally
+  if (key === 'none') return null
+  const [n, step] = key.split('|')
+  const [kind, id] = step.split(':') as [string, RallyId | undefined]
   return (
-    <div className={`earth-quest${inBook ? ' in-book' : ''}`}>
+    <div className={`earth-quest earth-rally-chip${glow ? ' glow' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
       <header>
         <b>{t.title}</b>
-        <small>{t.count.replace('{n}', String(n))}</small>
+        <small>{t.count.replace('{n}', n)}</small>
       </header>
-      {n === QUESTS.length ? (
-        <p className="all">{t.all}</p>
+      {kind === 'done' ? (
+        <p className="all">{t.done}</p>
+      ) : kind === 'finish' ? (
+        <p className="all">{t.finish}</p>
+      ) : kind === 'answer' && id ? (
+        <button className="earth-rally-answer" onClick={() => openQuiz(id)}>
+          ✏️ {t.next.answer}
+        </button>
       ) : (
-        <ol>
-          {QUESTS.filter((q) => inBook || q === next || q === just).map((q) => (
-            <li key={q} className={`${done[q] ? 'done' : ''}${q === next ? ' next' : ''}${q === just ? ' just' : ''}`}>
-              <i />
-              {t[q]}
-            </li>
-          ))}
-        </ol>
+        id && <p>{t.play.replace('{where}', t.q[id].where)}</p>
       )}
     </div>
   )
 }
 
+/** 謎解き用紙の問い 1 つ：Q 番号・問い・答えの空欄（まだ：？？？と鍵・答えられる：「答える」・答えた：手書きの答えと「正解」の印） */
+function RallyRow({ id, n }: { id: RallyId; n: number }) {
+  const done = useEarthTown((s) => !!s.rally[id])
+  const open = useEarthTown((s) => rallyOpen(id, s))
+  const t = ui().earthTown.rally
+  const q = t.q[id]
+  return (
+    <li className={`earth-sheet-q${done ? ' done' : open ? ' ready' : ''}`}>
+      <em>Q{n}</em>
+      <div>
+        <p>{q.q}</p>
+        <div className="blank">
+          {done ? (
+            <>
+              <b>{q.choices[RALLY_RIGHT[id]]}</b>
+              <i>{t.ok2}</i>
+            </>
+          ) : open ? (
+            <button onClick={() => openQuiz(id)}>{t.answer}</button>
+          ) : (
+            <span>
+              ？？？<small>🔒 {q.where}</small>
+            </span>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
 /** 手帳のスタンプ 1 つ（押してあれば日付、まだなら条件） */
 function Stamp({ id, at, pop }: { id: ExhibitId; at?: number; pop?: boolean }) {
   const t = ui().earthTown
@@ -433,34 +460,178 @@ function Stamp({ id, at, pop }: { id: ExhibitId; at?: number; pop?: boolean }) {
   )
 }
 
-/** 宇宙飛行士手帳（スタンプ 3 つ） */
+/** ラリーカード（謎解き用紙）：方眼の紙に、上に帯と参加者の札、4 つの問いと答えの空欄、VR の印、星さがし */
 function PassportCard() {
   const book = useEarthTown((s) => s.book)
   const stamps = useEarthTown((s) => s.stamps)
   const hero = useEarthTown((s) => s.hero)
+  const n = useEarthTown((s) => rallyCount(s.rally))
+  const done = useEarthTown((s) => s.rallyDone > 0)
   if (!book) return null
-  const t = ui().earthTown.passport
-  const n = stampCount(stamps)
+  const t = ui().earthTown.rally
   return (
-    <div className="earth-book" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="earth-book earth-sheet" onPointerDown={(e) => e.stopPropagation()}>
       <header>
-        <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
-        <div>
+        <div className="band">
+          <small>{ui().earthTown.world.booth.sub}</small>
           <b>{t.title}</b>
-          <small>{n === EXHIBITS.length ? t.all : t.sub}</small>
         </div>
-        <strong>{t.count.replace('{n}', String(n))}</strong>
+        <div className="id">
+          <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
+          <small>{t.solved}</small>
+          <strong>
+            {n}
+            <span>/4</span>
+          </strong>
+        </div>
       </header>
-      <div className="earth-stamps">
-        {EXHIBITS.map((id) => (
-          <Stamp key={id} id={id} at={stamps[id]} />
+      <p className="lead">{done ? t.done : n === RALLY.length ? t.finish : t.sub}</p>
+      <ol className="earth-sheet-qs">
+        {RALLY.map((id, i) => (
+          <RallyRow key={id} id={id} n={i + 1} />
         ))}
+      </ol>
+      <div className="earth-sheet-foot">
+        <small>{t.vrMarks}</small>
+        <div className="earth-stamps small">
+          {EXHIBITS.map((id) => (
+            <Stamp key={id} id={id} at={stamps[id]} />
+          ))}
+        </div>
       </div>
-      <QuestList inBook />
+      {done && <div className="earth-sheet-clear">CLEAR</div>}
       <SkySearch />
-      <button onClick={closeCards}>{t.close}</button>
+      <button onClick={closeCards}>{ui().earthTown.passport.close}</button>
     </div>
   )
+}
+
+/** 問いのカード：3 つからえらぶ。ちがえばヒント（もう一度えらべる）、正しければカードに書く */
+function QuizCard() {
+  const id = useEarthTown((s) => s.quiz)
+  const [wrong, setWrong] = useState<number[]>([])
+  const [right, setRight] = useState(false)
+  useEffect(() => {
+    setWrong([])
+    setRight(false)
+  }, [id])
+  if (!id) return null
+  const t = ui().earthTown.rally
+  const q = t.q[id]
+  const pick = (i: number) => {
+    if (right) return
+    if (answerRally(id, i)) {
+      setRight(true)
+      fanfare()
+    } else {
+      setWrong((w) => [...w, i])
+      tick(false)
+    }
+  }
+  return (
+    <div className="earth-quiz-wrap" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={`earth-quiz earth-sheet-paper${right ? ' right' : ''}`}>
+        <header>
+          <em>Q{RALLY.indexOf(id) + 1}</em>
+          <b>{t.title}</b>
+          <small>{q.where}</small>
+        </header>
+        <p className="q">{q.q}</p>
+        <div className="earth-quiz-choices">
+          {q.choices.map((c, i) => (
+            <button key={i} className={wrong.includes(i) ? 'wrong' : right && RALLY_RIGHT[id] === i ? 'right' : ''} disabled={wrong.includes(i) || right} onClick={() => pick(i)}>
+              {c}
+            </button>
+          ))}
+        </div>
+        {right && <i className="earth-quiz-stamp">{t.ok2}</i>}
+        {right ? <p className="note ok">{t.right}</p> : wrong.length > 0 && <p className="note" key={wrong.length}>{`${t.wrong} ${q.hint}`}</p>}
+        <div className="earth-card-buttons">
+          {right ? (
+            <button className="go" onClick={closeQuiz}>
+              {t.ok}
+            </button>
+          ) : (
+            <button onClick={closeQuiz}>{t.later}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 表彰式（仮）：先着 5 名の 5 人目。4 つの席の人と、きみ */
+function AwardCard() {
+  const on = useEarthTown((s) => s.award)
+  const hero = useEarthTown((s) => s.hero)
+  useEffect(() => {
+    if (!on) return
+    const id = window.setTimeout(fanfare, 300)
+    return () => window.clearTimeout(id)
+  }, [on])
+  if (!on) return null
+  const a = ui().earthTown.rally.award
+  return (
+    <div className="earth-party earth-award" onPointerDown={(e) => e.stopPropagation()} onClick={closeAward}>
+      <div className="earth-party-card">
+        <small>{a.sub}</small>
+        <b>🏅 {a.title}</b>
+        <div className="earth-award-seats">
+          {Array.from({ length: RALLY_SEATS }, (_, i) =>
+            i < RALLY_SEATS - 1 ? (
+              <span key={i}>{i + 1}</span>
+            ) : (
+              <span key={i} className="me">
+                <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
+                <em>{a.seat}</em>
+              </span>
+            ),
+          )}
+        </div>
+        <p>{a.text}</p>
+        <p className="prize">🥇 {a.prize}</p>
+        <button>
+          {a.ok}
+          <kbd>E</kbd>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** VR ゴーグル：かける（レンズの形にまわりが暗くなり、とじる）・外す（ひらいて町がもどる） */
+function VrGoggles() {
+  const on = useEarthTown((s) => s.vrOn)
+  const off = useEarthTown((s) => s.vrOff)
+  const ready = useEarthTown((s) => s.worldReady)
+  const [, setTick] = useState(0)
+  const showOff = off > 0 && ready
+  useEffect(() => {
+    if (!showOff) return
+    const id = window.setTimeout(() => useEarthTown.setState({ vrOff: 0 }), 1700)
+    return () => window.clearTimeout(id)
+  }, [showOff])
+  useEffect(() => {
+    if (!on) return
+    const id = window.setInterval(() => setTick((n) => n + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [on])
+  const t = ui().earthTown.rally.goggles
+  if (on)
+    return (
+      <div className="earth-vr in" style={{ animationDuration: `${VR_GOGGLES}s` }}>
+        <div className="lens" style={{ animationDuration: `${VR_GOGGLES}s` }} />
+        <b>{t.on}</b>
+      </div>
+    )
+  if (showOff)
+    return (
+      <div className="earth-vr out">
+        <div className="lens" />
+        <b>{t.off}</b>
+      </div>
+    )
+  return null
 }
 
 /** 手帳をもらった・スタンプが押された（スタンプが押される動きだけ。紙吹雪はやめた。押すと閉じる） */
@@ -476,7 +647,7 @@ function Celebration() {
   }, [gift, id])
   if (!gift && !id) return null
   const t = ui().earthTown
-  const close = () => useEarthTown.setState({ gift: false, celebrate: null })
+  const close = closeParty
   return (
     <div className="earth-party" onPointerDown={(e) => e.stopPropagation()} onClick={close}>
       <div className="earth-party-card">
@@ -571,7 +742,7 @@ function EarthPanel() {
   const hero = useEarthTown((s) => s.hero)
   const picking = useEarthTown((s) => s.picking)
   const passport = useEarthTown((s) => s.passport)
-  const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null)
+  const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null || s.quiz !== null || s.award || s.vrOn > 0)
   const notYet = useEarthTown((s) => s.notYet)
   const since = useEarthTown((s) => s.since)
   const night = useEarthTown((s) => s.night)
@@ -655,7 +826,7 @@ function EarthPanel() {
       </div>
       <div className="walk-buttons" onPointerDown={stop}>
         {night && <button onClick={() => setEarthNight(false)}>{ui().earthTown.scope.morning}</button>}
-        {passport && <button onClick={() => useEarthTown.setState({ book: true, talk: null, card: null })}>{ui().earthTown.passport.open}</button>}
+        {passport && <button onClick={() => useEarthTown.setState({ book: true, talk: null, card: null })}>{ui().earthTown.rally.open}</button>}
         <button onClick={() => useEarthTown.setState({ picking: true })}>{ui().earthTown.hero.change}</button>
         <button title={ui().earthTown.backTip} onClick={() => leaveEarthTown()}>
           {ui().earthTown.back}
@@ -695,6 +866,8 @@ function EarthPanel() {
       {!busy && near === 'case' && <CaseBanner />}
       <PassportCard />
       <Celebration />
+      <QuizCard />
+      <AwardCard />
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       <TalkCard />
       <ExhibitCard />
@@ -703,10 +876,11 @@ function EarthPanel() {
       <Cover />
       <HeroPicker />
       <Dusk />
+      <VrGoggles />
       {!busy && rocketNear && <RocketBanner />}
       {!busy && !inside && !scene && <Countdown />}
       {!busy && !cine && <GoalChip />}
-      {!busy && !touch && worldReady && !cine && <QuestList />}
+      {!busy && worldReady && !cine && <RallyChip />}
       {!peopleReady && !choosing && worldReady && <div className="walk-loading earth-people-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
       {homeNote > 0 && !busy && <TimedNote at={homeNote} secs={8} text={ui().earthTown.home.note} />}

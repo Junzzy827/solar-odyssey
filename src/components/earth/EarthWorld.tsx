@@ -13,6 +13,7 @@ import { FutureCorner } from './EarthFuture'
 import { ObservatoryGarden } from './EarthGarden'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
+import { EarthBooth } from './EarthBooth'
 import { EarthDecor } from './EarthDecor'
 import { NightSky, Observatory } from './EarthObservatory'
 import { EarthAO, PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky, breakTiling } from './EarthPhotoSky'
@@ -221,6 +222,7 @@ export function EarthWorld() {
       <group ref={outside}>
         <Ground />
         <EarthDecor />
+        <EarthBooth />
         <Observatory />
         <Coast />
         <FloridaBeach />

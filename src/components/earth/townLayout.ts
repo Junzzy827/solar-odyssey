@@ -195,8 +195,11 @@ export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'futu
   const e = EXHIBIT_AT[goal]
   return { x: e.x + Math.sin(e.yaw) * (e.r + 0.9), z: e.z + Math.cos(e.yaw) * (e.r + 0.9), y: 2.4 }
 }
-/** 案内役（入口のすぐ中、入ってくる人のほうを向く） */
-export const GUIDE = { x: -6, z: -16, yaw: 0.35 }
+/** 宇宙VRラリーのイベントブース（junji 2026-12-05：博物館の入口の右の空き地。ひさしと街灯のあいだ）。
+ *  テントの下に受付の台、左に「クリアした人数」の掲示板。通りのほう（+z）を向く */
+export const BOOTH = { x: 17, z: -4.6, w: 3.4, d: 2.4, counter: { w: 2.6, d: 0.6, h: 1.05, z: 0.3 }, board: { x: -2.6, z: 0.6, w: 1.5, h: 1.05, top: 2.25 } }
+/** 案内役（受付のリナ：ブースの台のうしろで、来る人のほうを向く） */
+export const GUIDE = { x: BOOTH.x, z: BOOTH.z - 0.75, yaw: 0 }
 
 /** はじめの場所と向き（yaw 0 = 北を向く） */
 export const START = {
@@ -478,6 +481,11 @@ export function walls(): Box[] {
     const z1 = h.z + h.d / 2 + (h.front > 0 ? porch : 0)
     out.push({ x0: h.x - h.w / 2, x1: h.x + h.w / 2, z0, z1, h: h.h + 3 })
   }
+  // イベントブースの受付の台
+  {
+    const c = BOOTH.counter
+    out.push({ x0: BOOTH.x - c.w / 2, x1: BOOTH.x + c.w / 2, z0: BOOTH.z + c.z - c.d / 2, z1: BOOTH.z + c.z + c.d / 2, h: c.h })
+  }
   out.push({ x0: WATER_TOWER.x - 3.6, x1: WATER_TOWER.x + 3.6, z0: WATER_TOWER.z - 3.6, z1: WATER_TOWER.z + 3.6, h: 30 })
   return (boxes = out)
 }
@@ -493,6 +501,9 @@ export function posts(): Circle[] {
   // 広場の旗の柱
   for (const x of [-22, -13, 13, 22]) out.push({ x, z: MUSEUM.z1 + 9, r: 0.15 })
   out.push({ x: GUIDE.x, z: GUIDE.z, r: 0.35 })
+  // イベントブース：テントの柱と、掲示板の脚
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.push({ x: BOOTH.x + (sx * BOOTH.w) / 2, z: BOOTH.z + (sz * BOOTH.d) / 2, r: 0.1 })
+  for (const dx of [-0.6, 0.6]) out.push({ x: BOOTH.x + BOOTH.board.x + dx, z: BOOTH.z + BOOTH.board.z, r: 0.12 })
   for (const b of BENCHES) out.push({ x: b.x, z: b.z, r: 0.9 })
   for (const l of LAMPS) out.push({ x: l.x, z: l.z, r: 0.14 })
   // 花だん（博物館の前）
