@@ -17,6 +17,7 @@ export const playCardsJa = {
   chapterOf: (n: number, total: number) => `第${n}章 / ${total}`,
   saveTried: '「遊ぶ」で遊んだカード',
   cards: {
+    earthTown: { title: '地球の町から', desc: 'フロリダの町で博物館をめぐり、自分の船で宇宙へ' },
     moonMission: { title: 'アポロ17号', desc: '月へ有人飛行。打ち上げから月面まで' },
     voyager2: { title: 'ボイジャー2号', desc: '木星・土星・天王星・海王星をめぐる旅' },
     hayabusa2: { title: 'はやぶさ2', desc: '小惑星リュウグウにタッチダウン' },
