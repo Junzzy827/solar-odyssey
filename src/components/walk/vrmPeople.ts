@@ -303,7 +303,8 @@ export class VrmPerson implements Person {
     this.mixer = new THREE.AnimationMixer(body)
     const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
     this.choice = {
-      idle: model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
+      // 主人公（earth/heroes）は idleHappy にしない：あごが約 27 度上がったままになり、いつも上を向いて見える
+      idle: /heroes\//.test((model.info as { src?: string }).src ?? '') ? pick(['idleBreath', 'idle']) : model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
       sit: pick(['sitIdle', 'sitIdle2', 'sitIdle3', 'sitFidget']),
       ground: pick(['groundSit', 'groundSit2']),
       wave: pick(['wave', 'waveShort']),
