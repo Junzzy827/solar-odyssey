@@ -32,8 +32,8 @@ export type Stamps = Partial<Record<ExhibitId, number>>
 export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false, voyage: false }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -51,11 +51,12 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
     caseSeen: typeof o.caseSeen === 'number' ? Math.max(0, Math.min(n, Math.floor(o.caseSeen))) : 0,
     sky,
     astro: o.astro === true || Object.keys(sky).length > 0,
+    voyage: o.voyage === true,
   }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -71,7 +72,7 @@ type EarthState = {
   phase: EarthPhase
   since: number
   /** はじめに立つ所。street：通りの端（博物館が正面）、museum：博物館の中、ex：その展示の前 */
-  start: 'street' | 'museum' | ExhibitId
+  start: 'street' | 'museum' | 'home' | ExhibitId
   /** 近くにあるもの（ボタンを出す） */
   near: EarthNear
   /** 開いているカード：話（何行目か）と相手、展示の説明 */
@@ -132,6 +133,19 @@ type EarthState = {
   dusk: number
   /** 未来のコーナーで、いちばん近い模型（near が 'future' のとき） */
   fship: FutureShipId | null
+  /** 自分の船で町から宇宙へ飛び立ったことがある（今日の冒険の最後） */
+  voyage: boolean
+  /** 搭乗券のカードを出している船（未来のコーナーで船をえらんだ） */
+  pass: FutureShipId | null
+  /** 旅立ちの場面：始めた時刻（0 は出ていない）と、その船 */
+  depart: number
+  departShip: FutureShipId | null
+  /** おかえりの場面：始めた時刻（0 は出ていない）。船は departShip */
+  arrive: number
+  /** おかえりの場面を、町がそろうのを待って始める */
+  arrivePending: boolean
+  /** 宇宙から帰ってきた時刻（町の「WELCOME HOME」の幕と、みんなの「おかえり」。0 は帰ってきていない） */
+  homeAt: number
 }
 
 export const earthNow = () => performance.now() / 1000
@@ -172,6 +186,13 @@ export const useEarthTown = create<EarthState>(() => ({
   foundNew: false,
   dusk: 0,
   fship: null,
+  voyage: slot.load().voyage,
+  pass: null,
+  depart: 0,
+  departShip: null,
+  arrive: 0,
+  arrivePending: false,
+  homeAt: 0,
 }))
 
 /** 主人公を選ぶ（記録する） */
@@ -262,18 +283,8 @@ export function goToSky(id: SkyId) {
   leaveEarthTown(() => useStore.getState().setTarget(id))
 }
 
-/** いまの行き先：庭 → 学芸員（手帳）→ 展示ケース（新しい品）→ 外では天文台（星さがしが残っていれば）→ まだスタンプのない展示。なければ null */
-export type EarthGoal = 'garden' | 'guide' | 'case' | 'observatory' | ExhibitId
-export function earthGoal(s: Pick<EarthState, 'goal' | 'passport' | 'stamps' | 'caseSeen' | 'garden' | 'inside' | 'sky'> = useEarthTown.getState()): EarthGoal | null {
-  if (s.goal === 'garden') return 'garden'
-  // 庭をまだ見ていなくても、博物館に入ったら中の案内をする
-  if (!s.garden && !s.inside && !s.passport) return null
-  if (!s.passport) return 'guide'
-  if (stampCount(s.stamps) > s.caseSeen) return 'case'
-  // 手帳をもらったあと、外に出たら天文台へ（中にいるあいだは展示へ）
-  if (!s.inside && skyCount(s.sky) < SKY_IDS.length) return 'observatory'
-  return EXHIBITS.find((id) => !s.stamps[id]) ?? null
-}
+export { earthGoal, questDone, QUESTS, type EarthGoal, type QuestId } from './earthGoal'
+
 export const toggleRide = () => {
   earthInput.ride = true
 }
@@ -295,7 +306,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0 })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0 })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -314,13 +325,70 @@ export function leaveEarthTown(then?: () => void) {
   }, EARTH_FADE * 1000)
 }
 
-/** 未来のコーナーの模型の船に乗りかえて、町から宇宙へ */
+/** 未来のコーナーの模型の船に乗りかえて、町から宇宙へ（旅立ちの場面のあと。場面を飛ばすときも、これ） */
 export function flyShip(id: FutureShipId) {
   const s = useStore.getState()
   if (s.mode === 'map') s.setMode('flight')
+  if (useEarthTown.getState().phase === 'town' && !useEarthTown.getState().voyage) {
+    useEarthTown.setState({ voyage: true })
+    persist()
+  }
+  spaceTrip.ship = id
+  spaceTrip.since = Date.now()
   leaveEarthTown(() => {
-    void import('../ui/ShipPicker').then((m) => m.chooseShip(id))
+    useEarthTown.setState({ depart: 0, departShip: null, pass: null })
+    void import('../ui/ShipPicker').then((m) => {
+      m.chooseShip(id)
+      // 宇宙に出たら、最初の行き先は月（町から見えていた、いちばん近い星）
+      const st = useStore.getState()
+      if (!st.targetId) st.setTarget('moon')
+      st.showToast(ui().earthTown.depart.toast)
+    })
   })
+}
+
+/** 町から自分の船で宇宙へ出た旅（段階 4：帰ってきたとき、町が「おかえり」を言う）。この起動のあいだだけ覚える */
+export const spaceTrip = { ship: null as FutureShipId | null, since: 0 }
+
+/** おかえりの場面の時間（秒）。暗転 → 空から船が降りてくる（望遠）→ 着いた（広く、子が手をふる）→ 暗転して町を歩く */
+export const ARRIVE = { fade: 0.7, land: 8.5, wide: 7, out: 12, end: 12.8 }
+/** 宇宙から町へ帰る（自分の船で）。船が発射台に降りる場面のあと、通りの端に立つ */
+export function comeHome() {
+  if (useEarthTown.getState().phase !== 'none') return
+  const ship = spaceTrip.ship ?? 'sv01'
+  openEarthTown('home')
+  // 場面は、主人公と町の絵がそろってから（EarthActors が beginArrive を呼ぶ）
+  useEarthTown.setState({ departShip: ship, arrivePending: true, homeAt: Date.now() })
+}
+/** おかえりの場面を始める（町がそろったとき） */
+export function beginArrive() {
+  if (!useEarthTown.getState().arrivePending) return
+  const at = earthNow()
+  useEarthTown.setState({ arrive: at, arrivePending: false })
+  window.setTimeout(() => {
+    if (useEarthTown.getState().arrive === at) useEarthTown.setState({ arrive: 0, departShip: null })
+  }, ARRIVE.end * 1000)
+}
+export const skipArrive = () => useEarthTown.setState({ arrive: 0, arrivePending: false, departShip: null })
+
+// ---- 旅立ちの場面（段階 3）：搭乗券 → 町から見える発射台で、自分の船が浮かび、空へ ----
+/** 旅立ちの場面の時間（秒）。暗転 → 発射台の船（秒読み）→ 点火 → 上がる → 暗転して宇宙へ */
+export const DEPART = { fade: 0.7, ignite: 6.2, up: 7.2, out: 18.5, end: 19.4 }
+/** 搭乗券を出す（未来のコーナーの「この船で宇宙へ」） */
+export const openPass = (id: FutureShipId) => {
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ pass: id, talk: null, card: null, book: false, riding: false })
+}
+export const closePass = () => useEarthTown.setState({ pass: null })
+/** 発射台へ：旅立ちの場面を始める。終わったら flyShip */
+export function startDeparture(id: FutureShipId) {
+  const s = useEarthTown.getState()
+  if (s.phase !== 'town' || s.depart) return
+  useEarthTown.setState({ pass: null, depart: earthNow(), departShip: id, talk: null, card: null, book: false, riding: false, night: false })
+  window.setTimeout(() => {
+    const t = useEarthTown.getState()
+    if (t.depart && t.departShip === id) flyShip(id)
+  }, DEPART.end * 1000)
 }
 
 /** 展示の出来事を始める（町を閉じてから）。どれも、ふだんの入口と同じ関数を呼ぶ */

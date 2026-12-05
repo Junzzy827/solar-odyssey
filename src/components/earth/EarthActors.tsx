@@ -3,13 +3,16 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, flyShip, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
+import { spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
 import { ASTRO, CASE, EXHIBIT_AT, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
+import { useStamps } from '../../state/stamps'
+import { bodies } from '../../state/registry'
+import { DEPART_CAM, DEPART_KID, DEPART_KID_YAW, departCam, departFov, departView, resetDepartCam, sceneT } from './EarthDeparture'
 import { KICK_DECK, KickScooter } from './kickScooter'
 import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
 
@@ -109,7 +112,7 @@ export function EarthActors() {
   useEffect(() => {
     const s0 = useEarthTown.getState()
     const s = s0.start
-    const at = s === 'street' ? START.street : s === 'museum' ? START.museum : startAt(s)
+    const at = s === 'street' || s === 'home' ? START.street : s === 'museum' ? START.museum : startAt(s)
     earthWalker.x = at.x
     earthWalker.z = at.z
     earthWalker.h = 0
@@ -123,7 +126,9 @@ export function EarthActors() {
     // 回線が遅いと、人がそろう前に打ち上げが終わっていた。2026-12-05）
     if (s !== 'street') scheduleLaunch(LATER_LAUNCH)
     else scheduleLaunch(Infinity, true)
-    const openingGo = (t: { heroShown: boolean; worldReady: boolean; phase: string }) => {
+    const openingGo = (t: { heroShown: boolean; worldReady: boolean; phase: string; arrivePending: boolean }) => {
+      // 宇宙から帰ってきた：おかえりの場面
+      if (s === 'home' && t.arrivePending && t.heroShown && t.worldReady && t.phase === 'town') return beginArrive()
       if (s !== 'street' || !t.heroShown || !t.worldReady || t.phase !== 'town') return
       if (launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
     }
@@ -264,7 +269,15 @@ export function EarthActors() {
       st.vx = st.vz = 0
       earthCtl.tp = null
     }
-    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0
+    // 旅立ちの場面：主人公（かくれている）を、カメラの所（外）へ。中・外の明かりや描く物が、カメラに合う
+    const scn = sceneT()
+    if (scn) {
+      earthWalker.x = DEPART_CAM.x
+      earthWalker.z = DEPART_CAM.z
+      // ふだんの打ち上げは止める（発射台は、きみの船のもの）
+      if (launch.next !== Infinity || launch.ignite >= 0) scheduleLaunch(Infinity)
+    }
+    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0 || w.pass !== null || w.depart > 0 || w.arrive > 0
     const inside = insideMuseum(earthWalker.x, earthWalker.z)
 
     // ---- 望遠鏡：なぞって向きを変え、天体をまん中に入れて少し待つと「見つけた」 ----
@@ -568,7 +581,10 @@ export function EarthActors() {
     }
     if (earthInput.use) {
       earthInput.use = false
-      if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
+      if (w.depart || w.arrive) {
+        // 場面のあいだは何もしない
+      } else if (w.pass) startDeparture(w.pass)
+      else if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
       else if (w.scope) {
         if (w.found) releaseSky()
         else closeScope()
@@ -576,7 +592,7 @@ export function EarthActors() {
       else if (w.card) useEarthTown.setState({ card: null })
       else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
       else if (near === 'scope') openScope()
-      else if (near === 'future' && w.fship) flyShip(w.fship)
+      else if (near === 'future' && w.fship) openPass(w.fship)
       else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
     }
 
@@ -600,7 +616,14 @@ export function EarthActors() {
     }
 
     // ---- 近所の子：打ち上げを見上げ、そのあと手をふって庭のことを教える ----
-    if (st.kid) {
+    if (st.kid && scn) {
+      // 旅立ち・おかえりの場面：カメラの前で、発射台の船を見送る・出むかえる（手をふる）
+      const kd = st.kid
+      kd.group.position.set(DEPART_KID.x, groundAt(DEPART_KID.x, DEPART_KID.z), DEPART_KID.z)
+      kd.group.rotation.y = DEPART_KID_YAW
+      kd.look(departView.ship)
+      kd.pose(scn.mode === 'down' || scn.t > 6.6 ? 'wave' : 'idle', 0, dt)
+    } else if (st.kid) {
       const kd = st.kid
       if (launch.opening && launch.t > 15 && !st.kidCalled) {
         st.kidCalled = true
@@ -695,23 +718,46 @@ export function EarthActors() {
       cam.position.set(SCOPE.x, SCOPE.eye, SCOPE.z)
       cam.lookAt(SCOPE.x + d[0] * 100, SCOPE.eye + d[1] * 100, SCOPE.z + d[2] * 100)
     }
+    // 旅立ちの場面：カメラは通りの端から、発射台の自分の船を見る。主人公は船に乗っているので、町にはいない
+    const sc2 = sceneT()
+    st.me.group.visible = !sc2
+    if (sc2) departCam(cam, sc2.mode, Math.max(0, sc2.t), dt)
+    else resetDepartCam()
     // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
-    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : WALK_FOV
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : WALK_FOV
     const nearZ = w.scope ? 20 : 0.1
     if (Math.abs(cam.fov - fov) > 1e-4 || cam.near !== nearZ) {
       cam.fov = fov
       cam.near = nearZ
       cam.updateProjectionMatrix()
     }
-    setEarthSound({ rumble: launch.rumble, inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
+    setEarthSound({ rumble: Math.max(launch.rumble, sc2 ? departView.rumble : 0), inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
   })
   return null
+}
+
+/** 町から宇宙へ出て、帰るまでに新しくスタンプを押した所（3 つまで、名前をつなぐ）。なければ '' */
+function tripPlaces(until: number) {
+  const since = spaceTrip.since
+  if (!since) return ''
+  const st = useStamps.getState().stamps
+  const ids = Object.keys(st).filter((id) => st[id] >= since && st[id] <= until + 1000)
+  return ids
+    .slice(0, 3)
+    .map((id) => bodies.get(id)?.name ?? id)
+    .join(ui().earthTown.home.and)
 }
 
 /** 案内役の話（はじめて・もう一度） */
 export function talkLines() {
   const t = ui().earthTown
   const s = useEarthTown.getState()
+  // 宇宙から帰ってきた（この町にいるあいだ）：行ってきた所をほめる
+  if (s.homeAt && (s.who === 'kid' || s.who === 'guide')) {
+    const places = tripPlaces(s.homeAt)
+    const lines = s.who === 'kid' ? (places ? t.home.kid : t.home.kidNone) : places ? t.home.guide : t.home.guideNone
+    return lines.map((l) => l.replace('{places}', places))
+  }
   if (s.who === 'kid') return stampCount(s.stamps) > 0 ? t.kid.proud : s.garden ? t.kid.after : t.kid.lines
   if (s.who === 'astro') {
     const n = skyCount(s.sky)
@@ -722,6 +768,11 @@ export function talkLines() {
   }
   // はじめて：あいさつの終わりに手帳をくれる
   if (!s.passport) return [...t.guide.lines, t.guide.gift]
+  // 旅も星もすんだら、未来のコーナー（自分の船）へ
+  if (!s.voyage && stampCount(s.stamps) > 0 && skyCount(s.sky) > 0) {
+    const back = sessionVisits.last && s.stamps[sessionVisits.last] ? [t.guide.back[sessionVisits.last][0]] : []
+    return [...back, ...t.guide.voyage]
+  }
   const next = EXHIBITS.find((id) => !s.stamps[id])
   // 星さがしが残っていれば、天文台のことも教える
   const obs = skyCount(s.sky) < SKY_IDS.length ? [t.guide.obs] : []
