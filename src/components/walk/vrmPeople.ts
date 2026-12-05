@@ -114,7 +114,7 @@ function toLambert(root: THREE.Object3D) {
  * 正規化ボーン向けの動きを、この人の元の骨の回転に直す（three-vrm の VRMHumanoidRig.update と同じ式）。
  * raw：VRM の骨の名前（hips など）から、この人の骨を引く。
  * tpose：元の形が T ポーズでない人（Rocketbox など）は、T ポーズにしたときの骨の向き（ローカル）を渡す
- * armTuck：腕を体のほうへ寄せる（細い体の子ども向け。動きのデータは胸の厚い大人用で、歩くと腕が横に 25 度ほど開く。
+ * armTuck：腕を体のほうへ寄せ、つま先を内へ向ける（細い体の子ども向け。動きのデータは胸の厚い大人用で、歩くと腕が横に 25 度ほど開く。
  *   そのままだと A ポーズのまま歩いて見える。junji 2026-12-05）
  */
 export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Object3D | null | undefined, data: MotionData, tpose?: Map<THREE.Object3D, THREE.Quaternion>, armTuck = false) {
@@ -163,6 +163,8 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
   const world = data.bones.map(() => new THREE.Quaternion())
   const hipsI = data.bones.indexOf('hips')
   const armI = armTuck ? [data.bones.indexOf('leftUpperArm'), data.bones.indexOf('rightUpperArm')] : []
+  const legI = armTuck ? [data.bones.indexOf('leftUpperLeg'), data.bones.indexOf('rightUpperLeg')] : []
+  const axis = new THREE.Vector3()
   const body = new THREE.Quaternion()
   const tuck = new THREE.Quaternion()
   const FRONT = new THREE.Vector3(0, 0, 1)
@@ -198,6 +200,14 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
             }
           }
         }
+        // つま先を内へ：太ももを、その軸のまわりに内側へひねる（ひざ・すね・足もいっしょに回る）。
+        // 動きのデータは、立っていても歩いていても、つま先が外へ 15〜20 度開いていて、がに股に見えた（junji 2026-12-05）
+        const leg = legI.indexOf(bi)
+        if (leg >= 0) {
+          axis.set(0, -1, 0).applyQuaternion(acc[bi]).normalize()
+          tuck.setFromAxisAngle(axis, LEG_TURN * (leg === 0 ? 1 : -1))
+          acc[bi].premultiply(tuck)
+        }
         const b = bones[bi]
         if (b) world[bi].copy(acc[bi]).multiply(b.tw)
       })
@@ -228,6 +238,8 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
 
 /** 腕を体へ寄せる量：開き（ラジアン）を base + keep × 開き までに（24 度 → 7 度、11 度 → 5 度） */
 const ARM_TUCK = { base: 0.06, keep: 0.15 }
+/** つま先を内へ向ける量（ラジアン、太ももの内ひねり） */
+const LEG_TURN = 0.21
 
 /** VRM の骨の親（動きのデータはこの親子で書かれている） */
 const VRM_PARENT: Record<string, string> = (() => {
