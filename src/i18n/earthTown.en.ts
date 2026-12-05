@@ -323,6 +323,32 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     go: 'Try it in VR',
     close: 'Close',
   },
+  partner: {
+    names: ['Mia', 'Kai'],
+    talk: '💬 Talk to {name}',
+    card: ['Reception is on the right of the museum entrance. Let\'s get our rally cards from Rina!'],
+    play: {
+      apollo17: ["Let's try the Apollo 17 VR! They say it takes you all the way to the Moon."],
+      shuttle: ['Shuttle next! You get to fix the Hubble telescope in space.'],
+      iss: ['The ISS VR! I wonder what living in space feels like.', "Hey, there's a rumor that something is hiding somewhere on the ISS."],
+      voyage: ['Last one is "Your Voyage"! You pick the ship you want in the future corner.'],
+    },
+    answer: ["Show me your card! I bet you can answer that one now."],
+    finish: ['We solved them all! Hurry to reception! We can still be number 5!'],
+    done: ['That award ceremony was amazing!', "Now I can't wait for launch day even more."],
+  },
+  intro: {
+    tag: 'LAUNCH PAD 7 · 3 DAYS TO LAUNCH',
+    next: 'Next',
+    skip: 'Skip ▶',
+    lines: [
+      { who: 'partner', text: "Look! There's already a rocket standing on Pad 7!" },
+      { who: 'me', text: "Wow... it's really happening." },
+      { who: 'partner', text: "Only 3 days to launch. The museum is holding a Launch Week, you know." },
+      { who: 'partner', text: "Let's enter the Space VR Rally together! The first 5 finishers get to join the award ceremony!" },
+      { who: 'me', text: "Let's go! First stop, the reception at the entrance." },
+    ],
+  },
   rally: {
     title: 'Space VR Rally',
     open: '📋 Rally card',

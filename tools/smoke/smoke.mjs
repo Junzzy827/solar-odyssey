@@ -331,6 +331,14 @@ async function earthScene(page, name) {
   await page.waitForSelector('.earth-hero-list button', { timeout: 30000 })
   await page.click('.earth-hero-list button')
   await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
+  // 冒頭の場面：相棒と 2 人で発射台のロケットを見る。1 行進めてから、とばす
+  await page.waitForSelector('.earth-intro', { timeout: 60000 }).catch(async () => {
+    throw new Error(`${name}: intro scene not shown ${await earthDump(page)}`)
+  })
+  await page.click('.earth-intro-say')
+  await page.waitForFunction(() => window.__sv.earth.state.getState().introLine === 1, null, { timeout: 10000 })
+  await page.click('.earth-intro .earth-depart-skip')
+  await page.waitForFunction(() => !window.__sv.earth.state.getState().intro, null, { timeout: 10000 })
   await sleep(3000)
   await page.evaluate(() => window.__sv.earth.tp(13.5, -24, -Math.PI / 2))
   // 博物館に入ると展示の大きなモデル（シャトル・アポロ・ISS）を読み、CI の SwiftShader では数十秒止まる

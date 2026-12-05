@@ -7,9 +7,10 @@ import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
 import { RALLY_RIGHT } from '../../state/earthRally'
+import { endIntro, nextIntro } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
-import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
+import { EarthActors, HEROES, earthWalker, heroName, partnerName, talkLines } from './EarthActors'
 import { EarthDeparture, WelcomeHome, departT, sceneT } from './EarthDeparture'
 import { launch } from './earthLaunch'
 import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
@@ -183,6 +184,43 @@ function ArriveOverlay() {
   )
 }
 
+/** 冒頭の場面の字（段階 2）：映画の帯、1 行目は発射台の札、話す人の顔と名前とセリフ。押すと次へ */
+function IntroOverlay() {
+  const line = useEarthTown((s) => s.introLine)
+  const hero = useEarthTown((s) => s.hero) ?? 0
+  const t = ui().earthTown.intro
+  const l = t.lines[line]
+  if (!l) return null
+  const me = l.who === 'me'
+  const face = me ? hero : 1 - hero
+  return (
+    <div className="earth-intro" onPointerDown={(e) => e.stopPropagation()} onClick={() => nextIntro(t.lines.length)}>
+      <div className="earth-cine on" />
+      {line === 0 && <div className="earth-intro-tag">{t.tag}</div>}
+      <div className={`earth-intro-say${me ? ' me' : ''}`} key={line}>
+        <img src={`${import.meta.env.BASE_URL}earth/hero-${face}.webp`} alt="" draggable={false} />
+        <div>
+          <b>{me ? heroName() : partnerName()}</b>
+          <p>{l.text}</p>
+        </div>
+        <button>
+          {t.next}
+          <kbd>E</kbd>
+        </button>
+      </div>
+      <button
+        className="earth-depart-skip"
+        onClick={(e) => {
+          e.stopPropagation()
+          endIntro()
+        }}
+      >
+        {t.skip}
+      </button>
+    </div>
+  )
+}
+
 /** はじめの打ち上げをカメラが追うあいだ、映画のように上下に黒い帯 */
 function useLaunchCine() {
   const [on, setOn] = useState(false)
@@ -277,7 +315,7 @@ function TalkCard() {
   const last = talk + 1 >= lines.length
   return (
     <div className="earth-talk" onPointerDown={(e) => e.stopPropagation()}>
-      <b>{who === 'kid' ? ui().earthTown.kid.name : who === 'astro' ? ui().earthTown.astro.name : ui().earthTown.guide.name}</b>
+      <b>{who === 'kid' ? partnerName() : who === 'astro' ? ui().earthTown.astro.name : ui().earthTown.guide.name}</b>
       <p>{lines[talk]}</p>
       <button onClick={() => nextTalk(lines.length)}>
         {last ? ui().earthTown.guide.done : ui().earthTown.guide.next}
@@ -749,6 +787,7 @@ function EarthPanel() {
   const scope = useEarthTown((s) => s.scope)
   const dusk = useEarthTown((s) => s.dusk)
   const arrive = useEarthTown((s) => s.arrive)
+  const intro = useEarthTown((s) => s.intro > 0)
   const arrivePending = useEarthTown((s) => s.arrivePending)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
@@ -797,7 +836,13 @@ function EarthPanel() {
   // 'shuttle' は展示（中）とロケット（庭）の両方にあるので、中か外かで分ける
   const rocketNear = !inside && ROCKETS.some((r) => r.id === near)
   const exhibit = inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss') ? near : null
-  // 旅立ち・おかえりの場面のあいだは、場面の字と帯だけ
+  // 冒頭・旅立ち・おかえりの場面のあいだは、場面の字と帯だけ
+  if (intro)
+    return (
+      <div className="walk-ui earth-ui">
+        <IntroOverlay />
+      </div>
+    )
   if (depart)
     return (
       <div className="walk-ui earth-ui">
@@ -834,7 +879,7 @@ function EarthPanel() {
       </div>
       {!busy && talkTo && (
         <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openTalk(talkTo)}>
-          {talkTo === 'guide' ? ui().earthTown.talk : talkTo === 'astro' ? ui().earthTown.talkAstro : ui().earthTown.talkKid}
+          {talkTo === 'guide' ? ui().earthTown.talk : talkTo === 'astro' ? ui().earthTown.talkAstro : ui().earthTown.partner.talk.replace('{name}', partnerName())}
           <kbd>E</kbd>
         </button>
       )}

@@ -1,0 +1,52 @@
+// 相棒（junji 2026-12-05、段階 2）：選ばなかったほうの主人公（カイ／ミア）が、いっしょに宇宙VRラリーに出る。
+// 段階 2 は「決まった場所」で待つ：はじめは主人公のとなり → 受付のブースへ走っていく → 次の VR の前 → ぜんぶ解けたらブース。
+// （段階 4 で、うしろをついて歩くようにする）。ブラウザに頼らない計算だけ（テストできるように分けた）
+import { rallyStep, type RallyAnswers } from '../../state/earthRally'
+import type { Stamps } from '../../state/earthTown'
+import { BOOTH, START, goalAt, LAUNCH_PAD } from './townLayout'
+
+export type Spot = { x: number; z: number; yaw: number }
+
+/** 発射台の向き（通りの端から）。冒頭の場面で 2 人が見る */
+const dx = LAUNCH_PAD.x - START.street.x
+const dz = LAUNCH_PAD.z - START.street.z
+const dl = Math.hypot(dx, dz)
+export const TO_PAD = { x: dx / dl, z: dz / dl }
+/** 発射台を向く yaw（体の向きの決め方は、主人公と同じ：atan2(-x, -z)） */
+export const PAD_YAW = Math.atan2(-TO_PAD.x, -TO_PAD.z)
+/** 発射台を見て右の向き */
+const RIGHT = { x: -TO_PAD.z, z: TO_PAD.x }
+
+/** 冒頭の場面：主人公は通りの端、相棒はその右どなり。カメラは 2 人の前（発射台のほう）から 2 人を見る */
+export const INTRO = {
+  me: { x: START.street.x, z: START.street.z, yaw: PAD_YAW },
+  partner: { x: START.street.x + RIGHT.x * 1.05, z: START.street.z + RIGHT.z * 1.05, yaw: PAD_YAW },
+  /** 2 人を前から見るカメラ（2 人のまん中から、発射台のほうへ 3.4 m） */
+  cam: { x: START.street.x + RIGHT.x * 0.52 + TO_PAD.x * 3.4, y: 1.3, z: START.street.z + RIGHT.z * 0.52 + TO_PAD.z * 3.4 },
+  mid: { x: START.street.x + RIGHT.x * 0.52, y: 1.02, z: START.street.z + RIGHT.z * 0.52 },
+}
+
+/** 受付のブースで待つ所（台の左前。受付に来た主人公のとなり） */
+export const BOOTH_WAIT: Spot = { x: BOOTH.x - 1.5, z: BOOTH.z + 2.7, yaw: 0 }
+/** 冒頭のあと、ブースへ走る道（広場の花だんのあいだを通る） */
+export const TO_BOOTH: { x: number; z: number }[] = [
+  { x: INTRO.partner.x + 0.6, z: INTRO.partner.z - 3 },
+  { x: 12.9, z: 9 },
+  { x: BOOTH_WAIT.x, z: BOOTH_WAIT.z },
+]
+
+type PartnerState = { passport: boolean; stamps: Stamps; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
+
+/** 相棒がいる所。key が変わったら移る（冒頭 → ブースは走る、ほかは見えないうちに） */
+export function partnerSpot(s: PartnerState): { key: string; spot: Spot } {
+  if (s.intro || s.introPending) return { key: 'intro', spot: INTRO.partner }
+  if (!s.passport) return { key: 'booth', spot: BOOTH_WAIT }
+  const step = rallyStep(s)
+  if (step?.kind === 'play') {
+    // 次の VR の前で待つ（行き先の印の、となり）
+    const g = goalAt(step.id === 'voyage' ? 'future' : step.id)
+    return { key: `play:${step.id}`, spot: { x: g.x + 1.3, z: g.z + 0.4, yaw: 0 } }
+  }
+  if (step?.kind === 'answer') return { key: `answer:${step.id}`, spot: { x: NaN, z: NaN, yaw: 0 } }
+  return { key: 'booth', spot: BOOTH_WAIT }
+}
