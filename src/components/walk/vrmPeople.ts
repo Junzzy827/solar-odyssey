@@ -13,7 +13,7 @@ import { MOB_SET } from './trialSet'
 // そのため正規化ボーンを使わず、動きを人ごとの元の骨（raw bone）の回転に直してから再生する。
 
 /** headScale：頭（髪ごと）の大きさ。phone：スマホ（メモリの少ない端末）でも読む人（半分にして軽くする） */
-export type MobModel = { file: string; age: Age; height: number; headScale?: number; phone?: boolean }
+export type MobModel = { file: string; age: Age; height: number; headScale?: number; phone?: boolean; /** 落ち着いた待ちの動きだけ（主人公） */ calm?: boolean }
 
 export const MOB_MODELS: MobModel[] = [
   { file: 'mpfb_child_1', age: 'child', height: 1.278, phone: true },
@@ -342,7 +342,9 @@ export class VrmPerson implements Person {
     this.mixer = new THREE.AnimationMixer(body)
     const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
     this.choice = {
-      idle: model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
+      // 主人公の子（Tripo）は、いちばん落ち着いた待ちの動きだけ（junji 2026-12-06：上体がフラフラして落ち着きがない。
+      // 頭の向きのゆれ：idle 2°、idleBreath 10°、idleNeutral 12°、idleHappy 18°）
+      idle: model.info.calm ? 'idle' : model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
       sit: pick(['sitIdle', 'sitIdle2', 'sitIdle3', 'sitFidget']),
       ground: pick(['groundSit', 'groundSit2']),
       wave: pick(['wave', 'waveShort']),

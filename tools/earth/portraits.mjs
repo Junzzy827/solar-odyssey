@@ -13,6 +13,9 @@ await p.waitForFunction(() => window.shoot, null, { timeout: 120000 })
 for (let i = 0; i < 2; i++) {
   const d = await p.evaluate((i) => window.shoot(i), i)
   fs.writeFileSync(`${out}hero-${i}.webp`, Buffer.from(d.split(',')[1], 'base64'))
+  // 会話欄の顔のアップ
+  const f = await p.evaluate((i) => window.shoot(i, true), i)
+  fs.writeFileSync(`${out}hero-face-${i}.webp`, Buffer.from(f.split(',')[1], 'base64'))
   console.log('ok', i)
 }
 await b.close()

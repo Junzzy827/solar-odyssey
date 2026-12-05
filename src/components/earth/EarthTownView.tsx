@@ -198,7 +198,7 @@ function IntroOverlay() {
       <div className="earth-cine on" />
       {line === 0 && <div className="earth-intro-tag">{t.tag}</div>}
       <div className={`earth-intro-say${me ? ' me' : ''}`} key={line}>
-        <img src={`${import.meta.env.BASE_URL}earth/hero-${face}.webp`} alt="" draggable={false} />
+        <img src={`${import.meta.env.BASE_URL}earth/hero-face-${face}.webp`} alt="" draggable={false} />
         <div>
           <b>{me ? heroName() : partnerName()}</b>
           <p>{l.text}</p>

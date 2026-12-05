@@ -367,7 +367,7 @@ export function loadRocketboxPeople(base: string, motions: MotionData, people: {
 
 /** 主人公の子ども（public/earth/heroes/<file>.glb） */
 export function loadHeroPeople(base: string, motions: MotionData, people: { file: string; height: number }[]) {
-  return Promise.all(people.map((p) => buildModel(base, motions, { file: p.file, src: HERO, age: 'child', height: p.height }, 'hero')))
+  return Promise.all(people.map((p) => buildModel(base, motions, { file: p.file, src: HERO, age: 'child', height: p.height, calm: true }, 'hero')))
 }
 
 async function buildModel(base: string, motions: MotionData, info: TrialModel, set: 'rocketbox' | 'quaternius' | 'hero'): Promise<VrmModel> {
