@@ -3,14 +3,18 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, flyShip, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
+import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
 import { ASTRO, CASE, EXHIBIT_AT, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
+import { useStamps } from '../../state/stamps'
+import { bodies } from '../../state/registry'
+import { DEPART_CAM, DEPART_KID, DEPART_KID_YAW, departCam, departFov, departView, resetDepartCam, sceneT } from './EarthDeparture'
 import { KICK_DECK, KickScooter } from './kickScooter'
+import { INTRO, TO_BOOTH, partnerSpot } from './partner'
 import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
 
 // 地球の町の人：自分（後ろから見るカメラ）、近所の子、博物館の案内役（学芸員のリナ）、歩道を歩く町の人。
@@ -45,8 +49,8 @@ const JUMP = 3.6
 /** キックボードの速さ（ふつう・こぐ） */
 const KICK = 7.5
 const KICK_FAST = 11
-/** 町に入ってから、はじめの打ち上げの点火まで（秒）。5 から数える */
-const OPEN_IGNITE = 7.5
+/** はじめの打ち上げ：点火から、望遠で追う秒数（はじめは強い望遠、14 秒から少し引いて、煙の柱ごと見せる） */
+const OPEN_TELE = 30
 /** 展示から帰ってきたとき、次の打ち上げまで（秒） */
 const LATER_LAUNCH = 75
 const G = 9.8
@@ -54,6 +58,8 @@ const RAD = 0.32
 
 /** 自分の位置（町の HUD・デバッグが読む） */
 export const earthWalker = { x: 0, z: 0, h: 0, yaw: 0, speed: 0 }
+/** 相棒の位置（デバッグ・撮影が読む） */
+export const earthPartner = { x: 0, z: 0, key: '' }
 
 function seeded(n: number) {
   let s = n
@@ -99,7 +105,19 @@ export function EarthActors() {
       camInit: false,
       /** はじめの打ち上げ：自分で見回したら、カメラを空へ向けるのをやめる */
       looked: false,
+      /** はじめの打ち上げを追うあいだ、カメラを右へずらす量（m） */
+      side: 0,
       kidCalled: false,
+      kidHeight: 1.36,
+      /** 相棒の今の所・いる場所の名前・走っていく道・見えないうちに移る */
+      px: 0,
+      pz: 0,
+      pKey: '',
+      pPath: [] as { x: number; z: number }[],
+      pWarp: false,
+      pSpeed: 0,
+      frustum: new THREE.Frustum(),
+      pm: new THREE.Matrix4(),
       lastCount: 99,
     }),
     [],
@@ -109,7 +127,7 @@ export function EarthActors() {
   useEffect(() => {
     const s0 = useEarthTown.getState()
     const s = s0.start
-    const at = s === 'street' ? START.street : s === 'museum' ? START.museum : startAt(s)
+    const at = s === 'street' || s === 'home' ? START.street : s === 'museum' ? START.museum : startAt(s)
     earthWalker.x = at.x
     earthWalker.z = at.z
     earthWalker.h = 0
@@ -119,9 +137,17 @@ export function EarthActors() {
     st.kidCalled = s !== 'street'
     startEarthSound()
     // 通りから入ったときは、すぐ打ち上げ（主人公を選ぶ画面が出ているあいだは待つ）
-    if (s !== 'street') scheduleLaunch(LATER_LAUNCH)
-    else if (s0.hero !== null) scheduleLaunch(OPEN_IGNITE, true)
-    else scheduleLaunch(Infinity, true)
+    // 通りからのときは、主人公が出て、町の絵を読み終えてから秒読み（前は主人公を選んだ瞬間に始まり、
+    // 回線が遅いと、人がそろう前に打ち上げが終わっていた。2026-12-05）
+    // 段階 2：通りから入ったときの打ち上げはやめ、相棒と発射台のロケットを見る冒頭の場面にした（打ち上げは 3 日後）
+    if (s !== 'street' || !s0.introPending) scheduleLaunch(LATER_LAUNCH)
+    else scheduleLaunch(Infinity)
+    const openingGo = (t: { heroShown: boolean; worldReady: boolean; phase: string; arrivePending: boolean }) => {
+      // 宇宙から帰ってきた：おかえりの場面
+      if (s === 'home' && t.arrivePending && t.heroShown && t.worldReady && t.phase === 'town') return beginArrive()
+    }
+    const offOpening = useEarthTown.subscribe(openingGo)
+    openingGo(useEarthTown.getState())
     let dead = false
     const base = import.meta.env.BASE_URL
     let motions: MotionData | null = null
@@ -140,7 +166,8 @@ export function EarthActors() {
       loadedHero = hero
       await prepareVrmClone()
       motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
-      const pick = [HEROES[hero], HEROES[(hero + 2) % HEROES.length]]
+      // 相棒は、選ばなかったほうの主人公（段階 2。前は Rocketbox の近所の子）
+      const pick = [HEROES[hero], HEROES[1 - hero]]
       const me = await loadKid(base, motions, pick[0])
       if (dead || loadedHero !== hero) return
       const old = st.me
@@ -152,19 +179,27 @@ export function EarthActors() {
       st.scooter = null
       useEarthTown.setState({ heroShown: true })
       heroReady()
-      // 近所の子は主人公のあと
+      // 相棒は主人公のあと（はじめは、いまの場面の所に立つ）
       const kid = await loadKid(base, motions, pick[1])
       if (dead || loadedHero !== hero) return
       st.kid?.dispose()
-      st.kid = new VrmPerson(kid, seeded(31))
-      st.kid.group.position.set(KID.x, groundAt(KID.x, KID.z), KID.z)
+      st.kid = new VrmPerson(kid, seeded(31), 1, true)
+      st.kidHeight = pick[1].height
+      const sp = partnerSpot(useEarthTown.getState())
+      st.pKey = sp.key
+      // 問いに答えるあいだ（いる所が決まっていない）は、主人公のとなり
+      const p0 = Number.isFinite(sp.spot.x) ? sp.spot : { x: earthWalker.x + 1.2, z: earthWalker.z + 0.6, yaw: st.body }
+      st.px = p0.x
+      st.pz = p0.z
+      st.kidYaw = p0.yaw
+      st.pPath = []
+      st.pWarp = false
+      st.kid.group.position.set(st.px, groundAt(st.px, st.pz), st.pz)
       st.kid.group.rotation.y = st.kidYaw
     }
     const offHero = useEarthTown.subscribe((n, p) => {
       if (n.hero === null || n.hero === p.hero) return
       heroJob = loadHero(n.hero).catch((e) => (console.error('[earth] hero', e), useEarthTown.setState({ heroShown: true }), heroReady()))
-      // はじめて選んだ：ここから打ち上げの秒読み
-      if (p.hero === null && launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
     })
     ;(async () => {
       try {
@@ -205,6 +240,8 @@ export function EarthActors() {
     return () => {
       dead = true
       offHero()
+      offOpening()
+      launch.cine = false
       stopEarthSound()
       scheduleLaunch(Infinity)
       st.me.dispose()
@@ -227,6 +264,7 @@ export function EarthActors() {
       dir: new THREE.Vector3(),
       look: new THREE.Vector3(),
       p: { x: 0, z: 0 },
+      pp: new THREE.Vector3(),
       gripL: new THREE.Vector3(),
       gripR: new THREE.Vector3(),
       footL: new THREE.Vector3(),
@@ -257,8 +295,29 @@ export function EarthActors() {
       st.vx = st.vz = 0
       earthCtl.tp = null
     }
-    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0
+    // 旅立ちの場面：主人公（かくれている）を、カメラの所（外）へ。中・外の明かりや描く物が、カメラに合う
+    const scn = sceneT()
+    if (scn) {
+      earthWalker.x = DEPART_CAM.x
+      earthWalker.z = DEPART_CAM.z
+      // おかえりのあいだ、ふだんの打ち上げは止める（旅立ちは、発射台のロケットに乗る：EarthDeparture が点火の時刻を決める）
+      if (scn.mode === 'down' && (launch.next !== Infinity || launch.ignite >= 0)) scheduleLaunch(Infinity)
+    }
+    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0 || w.pass !== null || w.depart > 0 || w.arrive > 0 || w.intro > 0
     const inside = insideMuseum(earthWalker.x, earthWalker.z)
+
+    // ---- 冒頭の場面（段階 2）：町と相棒がそろったら始める。相棒が読めなかったら、とばす ----
+    if (w.introPending && w.phase === 'town' && w.heroShown && w.worldReady && !w.picking && w.hero !== null) {
+      if (st.kid) startIntro()
+      else if (now - w.since > 40) endIntro()
+    }
+    if (w.intro) {
+      earthWalker.x = INTRO.me.x
+      earthWalker.z = INTRO.me.z
+      st.body = st.yaw = INTRO.me.yaw
+      st.vx = st.vz = 0
+      st.looked = true
+    }
 
     // ---- 望遠鏡：なぞって向きを変え、天体をまん中に入れて少し待つと「見つけた」 ----
     if (w.scope !== st.wasScope) {
@@ -319,7 +378,8 @@ export function EarthActors() {
     }
     // はじめの打ち上げ：秒読みの終わりから、カメラが発射台のほうを向き、上がるロケットを追う（自分で見回したら、やめる）
     const watching = launch.t >= 0 && launch.t < 42
-    const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < 26))
+    const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < OPEN_TELE))
+    launch.cine = openingCam
     if (openingCam) {
       const dx = launch.pos.x - earthWalker.x
       const dz = launch.pos.z - earthWalker.z
@@ -462,7 +522,12 @@ export function EarthActors() {
       st.me.stance(null)
     }
     // 自分も、止まっているときはロケットを見上げる
-    if (st.me instanceof VrmPerson) st.me.look(earthCtl.portrait ? null : watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
+    if (earthCtl.portrait && st.me instanceof VrmPerson) st.me.look(null)
+    else if (w.intro && st.me instanceof VrmPerson) {
+      // 冒頭：相棒が話すときは相棒を見る（はじめの「見て！」は、いっしょに発射台を見る）
+      // 冒頭：2 人とも発射台のほうを、まっすぐ見る
+      st.me.look(null)
+    } else if (st.me instanceof VrmPerson) st.me.look(watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
     st.me.pose(motion, st.phase, dt, earthWalker.speed)
     earthWalker.yaw = st.body
     // 足音（歩はばごと）
@@ -486,12 +551,13 @@ export function EarthActors() {
     let near: EarthNear = null
     let best = Infinity
     const dg = Math.hypot(earthWalker.x - GUIDE.x, earthWalker.z - GUIDE.z)
-    if (dg < 2.8) {
+    // 受付のリナは台のうしろ（台の前から話せる）
+    if (dg < 3.6) {
       near = 'guide'
       best = dg - 1
     }
-    const dk = Math.hypot(earthWalker.x - KID.x, earthWalker.z - KID.z)
-    if (st.kid && dk < 2.6) {
+    const dk = Math.hypot(earthWalker.x - st.px, earthWalker.z - st.pz)
+    if (st.kid && dk < 2.6 && !w.intro && st.pPath.length === 0) {
       near = 'kid'
       best = dk - 1
     }
@@ -560,7 +626,15 @@ export function EarthActors() {
     }
     if (earthInput.use) {
       earthInput.use = false
-      if (w.celebrate || w.gift || w.book) useEarthTown.setState({ celebrate: null, gift: false, book: false })
+      if (w.intro) nextIntro(ui().earthTown.intro.lines.length)
+      else if (w.depart || w.arrive || w.vrOn) {
+        // 場面のあいだは何もしない
+      } else if (w.pass) startDeparture(w.pass)
+      else if (w.award) useEarthTown.setState({ award: false })
+      else if (w.quiz) {
+        // 問いのカードは、ボタンでえらぶ（E では閉じない）
+      } else if (w.celebrate || w.gift) closeParty()
+      else if (w.book) useEarthTown.setState({ book: false })
       else if (w.scope) {
         if (w.found) releaseSky()
         else closeScope()
@@ -568,7 +642,7 @@ export function EarthActors() {
       else if (w.card) useEarthTown.setState({ card: null })
       else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
       else if (near === 'scope') openScope()
-      else if (near === 'future' && w.fship) flyShip(w.fship)
+      else if (near === 'future' && w.fship) openPass(w.fship)
       else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
     }
 
@@ -592,20 +666,74 @@ export function EarthActors() {
     }
 
     // ---- 近所の子：打ち上げを見上げ、そのあと手をふって庭のことを教える ----
-    if (st.kid) {
+    if (st.kid && scn) {
+      // 旅立ち・おかえりの場面：カメラの前で、発射台の船を見送る・出むかえる（手をふる）
       const kd = st.kid
-      if (launch.opening && launch.t > 15 && !st.kidCalled) {
-        st.kidCalled = true
-        st.kidWave = 5
-        useEarthTown.setState({ kidNote: now, ...(w.garden ? {} : { goal: 'garden' as const }) })
+      kd.group.position.set(DEPART_KID.x, groundAt(DEPART_KID.x, DEPART_KID.z), DEPART_KID.z)
+      kd.group.rotation.y = DEPART_KID_YAW
+      kd.look(departView.ship)
+      kd.pose(scn.mode === 'down' || scn.t > 6.6 ? 'wave' : 'idle', 0, dt)
+    } else if (st.kid) {
+      // ---- 相棒（段階 2）：決まった場所で待つ。冒頭のあとは受付のブースへ走る。ほかの場所へは、見えないうちに移る ----
+      const kd = st.kid
+      const sp = partnerSpot(w)
+      if (sp.key !== st.pKey) {
+        const from = st.pKey
+        st.pKey = sp.key
+        if (Number.isFinite(sp.spot.x)) {
+          if (from === 'intro' && sp.key === 'booth') st.pPath = TO_BOOTH.map((p) => ({ ...p }))
+          else st.pWarp = true
+        }
       }
-      st.kidWave = Math.max(0, st.kidWave - dt)
-      const toPad = watching && st.kidWave <= 0
-      const wantYaw = toPad ? Math.atan2(-(launch.pos.x - KID.x), -(launch.pos.z - KID.z)) : dk < 7 || st.kidWave > 0 ? Math.atan2(-(earthWalker.x - KID.x), -(earthWalker.z - KID.z)) : KID.yaw
-      st.kidYaw = turnTo(st.kidYaw, wantYaw, dt * 3)
+      if (st.pWarp) {
+        // 画面の外か、遠くにいるときだけ移る（目の前で消えないように）
+        st.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        st.frustum.setFromProjectionMatrix(st.pm)
+        tmp.pp.set(st.px, groundAt(st.px, st.pz) + 0.7, st.pz)
+        const seen = st.frustum.containsPoint(tmp.pp) && Math.hypot(st.px - earthWalker.x, st.pz - earthWalker.z) < 35
+        if (!seen) {
+          st.px = sp.spot.x
+          st.pz = sp.spot.z
+          st.kidYaw = sp.spot.yaw
+          st.pWarp = false
+          st.pPath = []
+        }
+      }
+      let moving = 0
+      if (st.pPath.length) {
+        const t = st.pPath[0]
+        const ddx = t.x - st.px
+        const ddz = t.z - st.pz
+        const d = Math.hypot(ddx, ddz)
+        st.pSpeed = Math.min(4.2, st.pSpeed + dt * 4)
+        const step = st.pSpeed * dt
+        if (d <= step) {
+          st.px = t.x
+          st.pz = t.z
+          st.pPath.shift()
+        } else {
+          st.px += (ddx / d) * step
+          st.pz += (ddz / d) * step
+          st.kidYaw = turnTo(st.kidYaw, Math.atan2(-ddx, -ddz), dt * 8)
+        }
+        moving = st.pSpeed
+      } else st.pSpeed = 0
+      kd.group.position.set(st.px, groundAt(st.px, st.pz), st.pz)
+      earthPartner.x = st.px
+      earthPartner.z = st.pz
+      earthPartner.key = st.pKey
+      const dkk = Math.hypot(earthWalker.x - st.px, earthWalker.z - st.pz)
+      if (w.intro) {
+        // 冒頭：2 人で発射台のほうを向く。話す人は、相手のほうを見る
+        st.kidYaw = INTRO.partner.yaw
+        kd.look(null)
+      } else if (!moving) {
+        const want = dkk < 7 ? Math.atan2(-(earthWalker.x - st.px), -(earthWalker.z - st.pz)) : st.kidYaw
+        st.kidYaw = turnTo(st.kidYaw, want, dt * 3)
+        kd.look(watching ? launch.pos : dkk < 9 ? tmp.head : null)
+      } else kd.look(null)
       kd.group.rotation.y = st.kidYaw
-      kd.look(toPad ? launch.pos : dk < 9 ? tmp.head : null)
-      kd.pose(st.kidWave > 0 || (w.talk === 0 && w.who === 'kid') ? 'wave' : 'idle', 0, dt)
+      kd.pose(moving > 0.2 ? 'run' : w.talk === 0 && w.who === 'kid' ? 'wave' : 'idle', 0, dt, moving)
     }
 
     // ---- 町の人：打ち上げのあいだは立ち止まって見上げる ----
@@ -665,6 +793,12 @@ export function EarthActors() {
     }
     st.cam.lerp(tmp.want, Math.min(1, dt * (isTouchDevice() ? 10 : 14)))
     camera.position.copy(st.cam)
+    // はじめの打ち上げを追うあいだ：カメラを右へずらす（発射台は主人公のまっすぐ先なので、そのままだと体のかげになる）
+    st.side += ((openingCam ? 1.5 : 0) - st.side) * Math.min(1, dt * 2.5)
+    const sideX = Math.cos(st.yaw) * st.side
+    const sideZ = -Math.sin(st.yaw) * st.side
+    camera.position.x += sideX
+    camera.position.z += sideZ
     // 打ち上げのごう音で、地面がふるえる
     const shake = launch.rumble * (inside ? 0.012 : 0.035)
     if (shake > 0) {
@@ -672,12 +806,12 @@ export function EarthActors() {
       camera.position.y += (Math.random() - 0.5) * shake
       camera.position.z += (Math.random() - 0.5) * shake
     }
-    if (st.pitch >= LOW) camera.lookAt(tmp.head.x, tmp.head.y + 0.15, tmp.head.z)
+    if (st.pitch >= LOW) camera.lookAt(tmp.head.x + sideX, tmp.head.y + 0.15, tmp.head.z + sideZ)
     else {
       // LOW より下：見る向きの上下だけを変える（LOW のとき、ちょうど頭を見る向きとつながる）
       const e = -LOW + (LOW - st.pitch) * 1.05
       const ce = Math.cos(e)
-      tmp.look.set(st.cam.x - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z - Math.cos(st.yaw) * ce * 10)
+      tmp.look.set(st.cam.x + sideX - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z + sideZ - Math.cos(st.yaw) * ce * 10)
       camera.lookAt(tmp.look)
     }
     // 撮影用（__sv.earth.portrait(dist, side, up)）：主人公の顔を目の高さの前から撮る
@@ -694,24 +828,65 @@ export function EarthActors() {
       cam.position.set(SCOPE.x, SCOPE.eye, SCOPE.z)
       cam.lookAt(SCOPE.x + d[0] * 100, SCOPE.eye + d[1] * 100, SCOPE.z + d[2] * 100)
     }
+    // 旅立ちの場面：カメラは通りの端から、発射台の自分の船を見る。主人公は船に乗っているので、町にはいない
+    const sc2 = sceneT()
+    if (sc2) departCam(cam, sc2.mode, Math.max(0, sc2.t), dt)
+    else resetDepartCam()
+    // はじめの打ち上げ：点火の少し前から 13 秒、望遠で発射台のロケットを見る（6 km 先は、ふつうの画角では点にしか見えない）
+    const openTele = openingCam && !sc2 && !w.scope && ((launch.ignite < 0 && launch.next - now < 1.2) || (launch.t >= 0 && launch.t < OPEN_TELE))
+    if (openTele) {
+      cam.position.copy(DEPART_CAM)
+      cam.lookAt(launch.pos.x, launch.pos.y + 22, launch.pos.z)
+    }
+    // 冒頭の場面：1 行目は望遠で発射台のロケット、そのあとは 2 人を前から
+    const introTele = w.intro > 0 && w.introLine === 0 && !sc2
+    if (introTele) {
+      cam.position.copy(DEPART_CAM)
+      cam.lookAt(launch.pos.x, launch.pos.y + 4, launch.pos.z)
+    } else if (w.intro && !sc2) {
+      cam.position.set(INTRO.cam.x, groundAt(INTRO.cam.x, INTRO.cam.z) + INTRO.cam.y, INTRO.cam.z)
+      cam.lookAt(INTRO.mid.x, groundAt(INTRO.mid.x, INTRO.mid.z) + INTRO.mid.y, INTRO.mid.z)
+    }
+    const teleK = THREE.MathUtils.smoothstep(launch.t, 14, 20)
+    const openFov = 3.2 + (11 - 3.2) * teleK
+    st.me.group.visible = !sc2
     // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
-    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : WALK_FOV
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : introTele ? 2.6 / Math.min(1, cam.aspect) : w.intro ? 40 : WALK_FOV
     const nearZ = w.scope ? 20 : 0.1
     if (Math.abs(cam.fov - fov) > 1e-4 || cam.near !== nearZ) {
       cam.fov = fov
       cam.near = nearZ
       cam.updateProjectionMatrix()
     }
-    setEarthSound({ rumble: launch.rumble, inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
+    setEarthSound({ rumble: Math.max(launch.rumble, sc2 ? departView.rumble : 0), inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
   })
   return null
+}
+
+/** 町から宇宙へ出て、帰るまでに新しくスタンプを押した所（3 つまで、名前をつなぐ）。なければ '' */
+function tripPlaces(until: number) {
+  const since = spaceTrip.since
+  if (!since) return ''
+  const st = useStamps.getState().stamps
+  const ids = Object.keys(st).filter((id) => st[id] >= since && st[id] <= until + 1000)
+  return ids
+    .slice(0, 3)
+    .map((id) => bodies.get(id)?.name ?? id)
+    .join(ui().earthTown.home.and)
 }
 
 /** 案内役の話（はじめて・もう一度） */
 export function talkLines() {
   const t = ui().earthTown
   const s = useEarthTown.getState()
-  if (s.who === 'kid') return stampCount(s.stamps) > 0 ? t.kid.proud : s.garden ? t.kid.after : t.kid.lines
+  // 受付のリナ：宇宙VRラリー（ラリーカードを渡す・次の一歩のヒント・表彰式）
+  if (s.who === 'guide') return rallyLines()
+  // 宇宙から帰ってきた（この町にいるあいだ）：行ってきた所をほめる
+  if (s.homeAt && s.who === 'kid') {
+    const places = tripPlaces(s.homeAt)
+    return (places ? t.home.kid : t.home.kidNone).map((l) => l.replace('{places}', places))
+  }
+  if (s.who === 'kid') return partnerLines()
   if (s.who === 'astro') {
     const n = skyCount(s.sky)
     if (n >= SKY_IDS.length) return t.astro.all
@@ -719,16 +894,34 @@ export function talkLines() {
     const next = SKY_IDS.find((id) => !s.sky[id])!
     return [n ? t.astro.some.replace('{n}', String(n)) : t.astro.again, t.astro.hint[next]]
   }
-  // はじめて：あいさつの終わりに手帳をくれる
+  return []
+}
+/** 相棒の話（段階 2）：ラリーの次の一歩に合わせて */
+function partnerLines() {
+  const t = ui().earthTown.partner
+  const s = useEarthTown.getState()
+  if (!s.passport) return t.card
+  const step = rallyStep(s)
+  if (!step) return t.done
+  if (step.kind === 'finish') return t.finish
+  if (step.kind === 'answer') return t.answer
+  return t.play[step.id]
+}
+/** 相棒の名前（選ばなかったほうの主人公） */
+export const partnerName = (hero = useEarthTown.getState().hero) => ui().earthTown.partner.names[1 - (hero ?? 0)]
+/** 主人公の名前 */
+export const heroName = (hero = useEarthTown.getState().hero) => ui().earthTown.partner.names[hero ?? 0]
+/** 受付のリナの話。リナはヒントだけ（答えは言わない） */
+function rallyLines() {
+  const t = ui().earthTown
+  const s = useEarthTown.getState()
   if (!s.passport) return [...t.guide.lines, t.guide.gift]
-  const next = EXHIBITS.find((id) => !s.stamps[id])
-  // 星さがしが残っていれば、天文台のことも教える
-  const obs = skyCount(s.sky) < SKY_IDS.length ? [t.guide.obs] : []
-  const more = [...(next ? [t.guide.more.replace('{next}', t.exhibit[next].title)] : t.guide.all), ...obs]
-  // 旅から帰ってきた：その旅の話と、次のおすすめ
-  const last = sessionVisits.last
-  if (last && s.stamps[last]) return [...t.guide.back[last], ...more]
-  return next ? [t.guide.again[0], ...more] : t.guide.all
+  const step = rallyStep(s)
+  if (!step) return t.guide.after
+  if (step.kind === 'finish') return t.guide.finish
+  // 宇宙から帰ってきたばかり：おかえり（行ってきた所）＋ ヒント
+  const home = s.homeAt ? (tripPlaces(s.homeAt) ? t.home.guide : t.home.guideNone).slice(0, 1) : []
+  return [...home, step.kind === 'answer' ? t.guide.hint.answer : t.guide.hint[step.id]]
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
 export const sessionVisits = { count: 0, last: null as ExhibitId | null }

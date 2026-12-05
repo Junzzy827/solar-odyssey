@@ -43,9 +43,11 @@ export const WINDOW_R = 0.45
 /**
  * きぼう実験室の奥（左舷の端の壁、x −11.87）の 2 つの丸窓。模型では壁に穴があいているだけで、外は真っ黒だった。
  * 穴のすぐ外に型を置き、地球を描く（tools/iss/act.mjs の撮影と、模型の三角形への光線で測った。穴の半径 約 0.25 m）。
+ * 型は、穴の筒（x −11.87〜−12.007）の外の端のすぐ先 x −12.01 に置く。筒の途中に置くと、型より外の筒が地球でぬられる。
+ * その先の船の外には、棚の部品（EXPRESS_Racks_ATLAS_4_Base_4、x −12.46 まで）がはみ出ているので、型を筒から離しすぎない（地球で隠す）
  * 窓は横（左舷）を向いているので、本物の向きのままだと地球はほとんど見えない。ここだけ、地球のカメラを 60° 下へ向ける（演出）
  */
-const KIBO_WINDOWS = [new THREE.Vector3(-11.95, 0.42, -14.24), new THREE.Vector3(-11.95, 0.42, -15.86)]
+const KIBO_WINDOWS = [new THREE.Vector3(-12.01, 0.42, -14.24), new THREE.Vector3(-12.01, 0.42, -15.86)]
 const KIBO_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(60))
 const WATER_AT = new THREE.Vector3(0.25, 0.15, -4.3)
 /** 自転車に乗ったときの目：クランクの軸から（上へ 0.8 m、後ろ +Z へ 0.3 m）と、見おろす角 */
@@ -756,6 +758,7 @@ export function IssWorld() {
   }, [shown])
 
   // 窓：デスティニーの床の窓（丸い型）とキューポラのガラス
+  // デスティニーの型は、型の場所の奥行きで比べる（型の下に WORF のくぼみの形があるので、キューポラの windowMask のように奥の面で比べると、地球が出ない）
   const labMask = useMemo(() => {
     const m = new THREE.Mesh(
       new THREE.CircleGeometry(WINDOW_R, 40).rotateX(-Math.PI / 2),

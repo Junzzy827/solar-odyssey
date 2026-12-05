@@ -85,7 +85,7 @@ export function QualityGovernor({ phoneMaxTexture = PHONE_MAX_TEXTURE }: { phone
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
-  const m = useRef({ frames: 0, time: 0, slow: 0, fast: 0, lastDown: -Infinity, settleUntil: 0, tooSlow: new Set<Level>(), tooSlowScale: new Set<number>() })
+  const m = useRef({ frames: 0, time: 0, slow: 0, fast: 0, lastDown: -Infinity, settleUntil: performance.now() / 1000 + SETTLE, tooSlow: new Set<Level>(), tooSlowScale: new Set<number>() })
   const job = useRef({ busy: false, warmed: false, scanAt: 0, scanEvery: UPLOAD_SCAN, soon: false, uploads: [] as THREE.Texture[], prep: 'load' as 'load' | 'compile' | 'upload' | 'done', quietSince: -1 })
   // 後処理を通すときのシェーダーを用意するための、形だけの描画先
   const target = useMemo(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }), [])
@@ -109,6 +109,7 @@ export function QualityGovernor({ phoneMaxTexture = PHONE_MAX_TEXTURE }: { phone
     const info = ctx.getExtension('WEBGL_debug_renderer_info')
     const renderer = String(info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER))
     const touch = matchMedia('(pointer: coarse)').matches
+    useQuality.setState({ gpu: renderer })
     // スマホは、GPU に載せるテクスチャを 1024 ピクセルまでに縮める（three.js が載せるときに縮める）。
     // 2K の惑星や 4K の船体の模様をそのまま載せると 350MB を超え、ワープのあとに視点を回して
     // 新しいテクスチャが載った瞬間などに、Safari がページごと落として最初から読み込み直してしまう。
@@ -221,6 +222,10 @@ export function QualityGovernor({ phoneMaxTexture = PHONE_MAX_TEXTURE }: { phone
     const s = m.current
     // タブを切り替えた・テクスチャの読み込みで一瞬止まったなどの、とびぬけて長いフレームは数えない
     if (dt > 1 || document.hidden) return
+    // 読み込みの途中（画像を GPU に載せる・シェーダーを作る）は、どんな GPU でも一時的に遅くなる。
+    // ここで数えると、地球の町に入った直後などに速い PC でも画質を下げてしまい、そのあと戻らない（最初の画面が粗い）。
+    // 読み込みが終わってから少し待って数える
+    if (useProgress.getState().active) s.settleUntil = Math.max(s.settleUntil, performance.now() / 1000 + SETTLE)
     // 画質の切り替え中・直後は数えない
     if (job.current.busy || performance.now() / 1000 < s.settleUntil) {
       s.frames = 0

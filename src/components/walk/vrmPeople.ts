@@ -13,7 +13,7 @@ import { MOB_SET } from './trialSet'
 // そのため正規化ボーンを使わず、動きを人ごとの元の骨（raw bone）の回転に直してから再生する。
 
 /** headScale：頭（髪ごと）の大きさ。phone：スマホ（メモリの少ない端末）でも読む人（半分にして軽くする） */
-export type MobModel = { file: string; age: Age; height: number; headScale?: number; phone?: boolean }
+export type MobModel = { file: string; age: Age; height: number; headScale?: number; phone?: boolean; /** 落ち着いた待ちの動きだけ（主人公） */ calm?: boolean }
 
 export const MOB_MODELS: MobModel[] = [
   { file: 'mpfb_child_1', age: 'child', height: 1.278, phone: true },
@@ -114,8 +114,10 @@ function toLambert(root: THREE.Object3D) {
  * 正規化ボーン向けの動きを、この人の元の骨の回転に直す（three-vrm の VRMHumanoidRig.update と同じ式）。
  * raw：VRM の骨の名前（hips など）から、この人の骨を引く。
  * tpose：元の形が T ポーズでない人（Rocketbox など）は、T ポーズにしたときの骨の向き（ローカル）を渡す
+ * armTuck：腕を体のほうへ寄せ、つま先を内へ向ける（細い体の子ども向け。動きのデータは胸の厚い大人用で、歩くと腕が横に 25 度ほど開く。
+ *   そのままだと A ポーズのまま歩いて見える。junji 2026-12-05）
  */
-export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Object3D | null | undefined, data: MotionData, tpose?: Map<THREE.Object3D, THREE.Quaternion>) {
+export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Object3D | null | undefined, data: MotionData, tpose?: Map<THREE.Object3D, THREE.Quaternion>, armTuck = false) {
   const saved = new Map<THREE.Object3D, THREE.Quaternion>()
   if (tpose)
     for (const [b, q] of tpose) {
@@ -159,6 +161,13 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
   const v = new THREE.Vector3()
   const acc = data.bones.map(() => new THREE.Quaternion())
   const world = data.bones.map(() => new THREE.Quaternion())
+  const hipsI = data.bones.indexOf('hips')
+  const armI = armTuck ? [data.bones.indexOf('leftUpperArm'), data.bones.indexOf('rightUpperArm')] : []
+  const legI = armTuck ? [data.bones.indexOf('leftUpperLeg'), data.bones.indexOf('rightUpperLeg')] : []
+  const axis = new THREE.Vector3()
+  const body = new THREE.Quaternion()
+  const tuck = new THREE.Quaternion()
+  const FRONT = new THREE.Vector3(0, 0, 1)
   for (const [name, c] of Object.entries(data.clips)) {
     const rot = int16(c.rot)
     const pos = int16(c.pos)
@@ -174,6 +183,31 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
         const pi = vrmParent[bi]
         if (pi >= 0) acc[bi].copy(acc[pi]).multiply(q)
         else acc[bi].copy(q)
+        // 腕を体へ寄せる：腰から見て、下がっている腕の「横への開き」だけを小さくする（前後のふりは、そのまま）
+        const side = armI.indexOf(bi)
+        if (side >= 0 && hipsI >= 0) {
+          body.copy(acc[hipsI]).invert()
+          v.set(side === 0 ? 1 : -1, 0, 0).applyQuaternion(acc[bi]).applyQuaternion(body)
+          if (v.y < 0) {
+            const open = Math.atan2(Math.abs(v.x), -v.y)
+            const want = Math.min(open, ARM_TUCK.base + ARM_TUCK.keep * open)
+            // 腕を上げているとき（60 度より上）は、さわらない
+            const k = 1 - THREE.MathUtils.smoothstep(open, 0.8, 1.05)
+            const turn = (open - want) * k * (v.x > 0 ? -1 : 1)
+            if (Math.abs(turn) > 1e-4) {
+              tuck.setFromAxisAngle(FRONT, turn)
+              acc[bi].premultiply(body).premultiply(tuck).premultiply(body.invert())
+            }
+          }
+        }
+        // つま先を内へ：太ももを、その軸のまわりに内側へひねる（ひざ・すね・足もいっしょに回る）。
+        // 動きのデータは、立っていても歩いていても、つま先が外へ 15〜20 度開いていて、がに股に見えた（junji 2026-12-05）
+        const leg = legI.indexOf(bi)
+        if (leg >= 0) {
+          axis.set(0, -1, 0).applyQuaternion(acc[bi]).normalize()
+          tuck.setFromAxisAngle(axis, LEG_TURN * (leg === 0 ? 1 : -1))
+          acc[bi].premultiply(tuck)
+        }
         const b = bones[bi]
         if (b) world[bi].copy(acc[bi]).multiply(b.tw)
       })
@@ -201,6 +235,11 @@ export function bakeClips(scene: THREE.Object3D, raw: (name: string) => THREE.Ob
   }
   return { clips, hipsHeight: H }
 }
+
+/** 腕を体へ寄せる量：開き（ラジアン）を base + keep × 開き までに（24 度 → 7 度、11 度 → 5 度） */
+const ARM_TUCK = { base: 0.06, keep: 0.15 }
+/** つま先を内へ向ける量（ラジアン、太ももの内ひねり） */
+const LEG_TURN = 0.21
 
 /** VRM の骨の親（動きのデータはこの親子で書かれている） */
 const VRM_PARENT: Record<string, string> = (() => {
@@ -303,8 +342,9 @@ export class VrmPerson implements Person {
     this.mixer = new THREE.AnimationMixer(body)
     const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
     this.choice = {
-      // 主人公（earth/heroes）は idleHappy にしない：あごが約 27 度上がったままになり、いつも上を向いて見える
-      idle: /heroes\//.test((model.info as { src?: string }).src ?? '') ? pick(['idleBreath', 'idle']) : model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
+      // 主人公の子（Tripo）は、いちばん落ち着いた待ちの動きだけ（junji 2026-12-06：上体がフラフラして落ち着きがない。
+      // 頭の向きのゆれ：idle 2°、idleBreath 10°、idleNeutral 12°、idleHappy 18°）
+      idle: model.info.calm ? 'idle' : model.info.age === 'child' ? pick(['idleHappy', 'idleBreath', 'idle']) : pick(['idle', 'idleBreath', 'idleNeutral']),
       sit: pick(['sitIdle', 'sitIdle2', 'sitIdle3', 'sitFidget']),
       ground: pick(['groundSit', 'groundSit2']),
       wave: pick(['wave', 'waveShort']),

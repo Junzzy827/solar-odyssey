@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Sky, useGLTF } from '@react-three/drei'
 import { lowMemory } from '../../state/quality'
 import { useEarthTown } from '../../state/earthTown'
 import { BENCHES, MUSEUM, ROAD, WALK_W } from './townLayout'
+import { FarCulling, MuseumLights, TownCulling } from './townPerf'
 import { ApolloExhibit, DisplayCase, GoalMarker, IssExhibit, OrbiterExhibit, StampFlags } from './EarthMuseumPlay'
 import { Hangar, HungExhibits } from './EarthHangar'
 import { OldObservatoryRoom } from './EarthOldRoom'
@@ -12,6 +13,7 @@ import { FutureCorner } from './EarthFuture'
 import { ObservatoryGarden } from './EarthGarden'
 import { RocketGarden } from './RocketGarden'
 import { EarthLaunch } from './EarthLaunch'
+import { EarthBooth } from './EarthBooth'
 import { EarthDecor } from './EarthDecor'
 import { NightSky, Observatory } from './EarthObservatory'
 import { EarthAO, PHOTO_FOG, PHOTO_LOOK, PHOTO_SUN, PHOTO_SUN_INTENSITY, PhotoSky, breakTiling } from './EarthPhotoSky'
@@ -145,18 +147,21 @@ function Benches() {
 
 // ---- 博物館（格納庫）と展示 ----------------------------------------------------------------------
 
-function Museum() {
+function Museum({ hall, root }: { hall: RefObject<THREE.Group>; root: RefObject<THREE.Group> }) {
   return (
-    <group>
+    <group ref={root}>
       <Hangar />
-      <HungExhibits />
-      <OrbiterExhibit />
-      <ApolloExhibit />
-      <IssExhibit />
-      <DisplayCase />
+      {/* 壁で見えないときは描かない（TownCulling：塔の中で扉を見ていない・館の外で正面のガラスが画面にない） */}
+      <group ref={hall}>
+        <HungExhibits />
+        <OrbiterExhibit />
+        <ApolloExhibit />
+        <IssExhibit />
+        <DisplayCase />
+        <ObservatoryGarden />
+        <FutureCorner />
+      </group>
       <OldObservatoryRoom />
-      <ObservatoryGarden />
-      <FutureCorner />
     </group>
   )
 }
@@ -166,6 +171,9 @@ export function EarthWorld() {
   const small = lowMemory()
   const sun = useRef<THREE.DirectionalLight>(null)
   const target = useMemo(() => new THREE.Object3D(), [])
+  const outside = useRef<THREE.Group>(null)
+  const hall = useRef<THREE.Group>(null)
+  const museum = useRef<THREE.Group>(null)
   // 夜（天文台の望遠鏡をのぞくと夜になる）：空を暗く、光を月明かりに
   const night = useEarthTown((s) => s.night)
   useEffect(() => {
@@ -210,21 +218,28 @@ export function EarthWorld() {
         shadow-normalBias={0.04}
       />
       <primitive object={target} />
-      <Ground />
-      <EarthDecor />
-      <Observatory />
-      <Coast />
-      <FloridaBeach />
-      <Palms />
-      <WelcomeSign />
-      <OldHouses />
-      <Shops />
-      <WaterTower />
-      <OakTrees />
-      <Benches />
-      <Museum />
-      <RocketGarden paving={parkTex('paving', 1)} />
-      <EarthLaunch />
+      {/* 博物館の外（塔の中にいるあいだは描かない） */}
+      <group ref={outside}>
+        <Ground />
+        <EarthDecor />
+        <EarthBooth />
+        <Observatory />
+        <Coast />
+        <FloridaBeach />
+        <Palms />
+        <WelcomeSign />
+        <OldHouses />
+        <Shops />
+        <WaterTower />
+        <OakTrees />
+        <Benches />
+        <RocketGarden paving={parkTex('paving', 1)} />
+        <EarthLaunch />
+      </group>
+      <Museum hall={hall} root={museum} />
+      <TownCulling outside={outside} hall={hall} />
+      <FarCulling roots={[outside, museum]} />
+      <MuseumLights root={museum} />
       <GoalMarker />
       <StampFlags />
       {PHOTO_LOOK && !night && <EarthAO />}

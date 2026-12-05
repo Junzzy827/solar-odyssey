@@ -98,7 +98,7 @@ function backdropTex() {
 }
 
 /** 模型を、指定の長さ（m）に合わせて、台の上のまん中に置く（読みこみ後の大きさを測る） */
-function Fit({ len, children }: { len: number; children: React.ReactNode }) {
+export function Fit({ len, children }: { len: number; children: React.ReactNode }) {
   const inner = useRef<THREE.Group>(null)
   const done = useRef(false)
   useFrame(() => {

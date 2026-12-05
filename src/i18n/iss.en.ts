@@ -162,6 +162,11 @@ export const issEn: Translation<typeof issJa> = {
     cableTie: { name: 'Cable tie', lines: ['Holds bundles of cables together.', 'Lots of them behind the racks.'] },
     spoon: { name: 'Long spoon', lines: ['Long enough to reach the bottom of a pouch.', 'Food sticks to the spoon.'] },
     clip: { name: 'Carabiner', lines: ['Clips bags and tools to handrails.', 'Click, and it stays on.'] },
+    gorilla: { name: 'Gorilla suit', lines: ['A real gorilla suit reached the ISS in 2016.', 'An astronaut wore it, burst out of a bag and surprised the crew.'] },
+  },
+  /** The secret gorilla (day/gorilla.ts) */
+  gorilla: {
+    uho: 'Ooh-ooh!',
   },
   book: {
     open: 'Collection',
@@ -171,6 +176,8 @@ export const issEn: Translation<typeof issJa> = {
     where: (room: string) => `Found in: ${room}`,
     unknown: '???',
     notYet: 'Not found yet',
+    secret: 'Secret',
+    secretHint: 'Somewhere, a big bag is wriggling…?',
     close: 'Close',
   },
   wrap: {

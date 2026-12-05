@@ -15,7 +15,7 @@ export type ItemKit = {
   dispose: () => void
 }
 
-function makeMatcap() {
+export function makeMatcap() {
   const c = document.createElement('canvas')
   c.width = c.height = 128
   const g = c.getContext('2d')!

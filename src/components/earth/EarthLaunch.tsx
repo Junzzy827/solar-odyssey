@@ -70,7 +70,7 @@ export function EarthLaunch() {
     [],
   )
   const puffs = useMemo(() => Array.from({ length: PUFFS }, () => ({ age: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1, life: 60, tone: 1 })), [])
-  const last = useRef({ puff: 0, noted: -1 })
+  const last = useRef({ puff: 0, noted: -1, resets: launch.resets })
   // 飛んだあとに残る煙の帯：機体の通り道を毎フレーム計算しなおし、古い所ほど太く、風に流れ、薄くなる。カメラのほうを向いた帯
   const trail = useMemo(() => {
     const geo = new THREE.BufferGeometry()
@@ -104,6 +104,11 @@ export function EarthLaunch() {
   useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     stepLaunch()
+    // 予約しなおしたら（旅立ちの場面など）、前の打ち上げの煙は消す
+    if (last.current.resets !== launch.resets) {
+      last.current.resets = launch.resets
+      for (const q of puffs) q.age = -1
+    }
     const t = launch.t
     const flying = t >= 0
     if (flying && last.current.noted !== launch.count) {
@@ -137,7 +142,7 @@ export function EarthLaunch() {
       last.current.puff = t
       const p = puffs.find((q) => q.age < 0) ?? puffs.reduce((a, b) => (a.age > b.age ? a : b))
       const a = Math.random() * Math.PI * 2
-      Object.assign(p, { age: 0, x: 0, y: 5 + Math.random() * 6, z: 0, vx: Math.cos(a) * (16 + Math.random() * 18), vy: 4 + Math.random() * 5, vz: Math.sin(a) * (16 + Math.random() * 18), s: 60 + Math.random() * 40, life: 50, tone: 0.9 + Math.random() * 0.1 })
+      Object.assign(p, { age: 0, x: 0, y: 3 + Math.random() * 5, z: 0, vx: Math.cos(a) * (16 + Math.random() * 18), vy: 4 + Math.random() * 5, vz: Math.sin(a) * (16 + Math.random() * 18), s: 30 + Math.random() * 26, life: 50, tone: 0.9 + Math.random() * 0.1 })
     }
     updateTrail(t, camera)
     if (smoke.current)

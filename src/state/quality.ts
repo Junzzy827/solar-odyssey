@@ -57,6 +57,8 @@ type QualityState = {
    * 画面の大きさも変わるので、3D が真っ黒のまま名前だけ残ってしまう（全体マップで天体が消える）
    */
   level: Level
+  /** 描画に使っている GPU の名前（WEBGL_debug_renderer_info。分からなければ空） */
+  gpu: string
   /** 直近の FPS（測れていなければ 0） */
   fps: number
   /** 「軽量」でも遅いときに、画面を粗くしている段（SCALE_STEPS の番号。0 でそのまま） */
@@ -79,6 +81,7 @@ const initialWanted = (): Level => {
 export const useQuality = create<QualityState>((set) => ({
   auto: 'high',
   level: initialWanted(),
+  gpu: '',
   fps: 0,
   scaleStep: 0,
   setAuto: (auto) => set({ auto }),

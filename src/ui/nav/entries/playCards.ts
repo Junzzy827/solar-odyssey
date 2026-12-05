@@ -6,6 +6,7 @@ import { useStore } from '../../../state/store'
 import { flightControl } from '../../../state/flight'
 import { startLanding } from '../../../state/landing'
 import { campaignLocked, useCampaign } from '../../../state/campaign'
+import { openEarthTown, useEarthTown } from '../../../state/earthTown'
 
 // 「遊ぶ」タブの絵のカードだけにある入口（ほかの入口は、もとからある登録にカードを足した）
 
@@ -63,5 +64,28 @@ registerNav({
     flightControl.jumpTo = 'mars'
     flightControl.jumps++
     startLanding('mars')
+  },
+})
+
+/** 物語：地球の町（コーラルポイント）から始める。博物館 → 旅 → 星 → 自分の船で宇宙へ、の入口（2026-12-05 段階 5） */
+registerNav({
+  id: 'earth-town',
+  tab: 'play',
+  order: 5,
+  world: 'real',
+  className: 'earth-town-start',
+  label: () => ui().playCards.cards.earthTown.title,
+  card: {
+    shelf: 'story',
+    image: 'play-cards/earth-town.webp',
+    title: () => ui().playCards.cards.earthTown.title,
+    desc: () => ui().playCards.cards.earthTown.desc,
+  },
+  use: () => ({ on: useEarthTown((e) => e.phase !== 'none'), disabled: useNavContext().busy }),
+  run: () => {
+    closeEclipses()
+    const s = useStore.getState()
+    if (s.mode === 'map') s.setMode('flight')
+    openEarthTown('street')
   },
 })

@@ -159,6 +159,32 @@ async function makeBvh(parts: BvhPart[]): Promise<MeshBVH> {
   return buildBvh(parts).bvh
 }
 
+/**
+ * キューポラの窓の型（模型の窓のガラス）：色も奥行きも書かず、ステンシルに印 ref を書く。
+ * 型は奥行きのいちばん奥（遠い面）に置いて比べるので、印が付くのは、窓の形の中で部屋が何も描いていない所（窓の向こうが空いている所）だけ。
+ * ガラスより外にある窓わくの外側も部屋の形なので、地球にぬりつぶされない（前はガラスの面で比べていて、わくの外側が地球の下になっていた）
+ */
+export function windowMask(ref: number) {
+  return new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+void main() {
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position.z = gl_Position.w * 0.999999;
+}`,
+    fragmentShader: /* glsl */ `
+void main() {
+  gl_FragColor = vec4(0.0);
+}`,
+    colorWrite: false,
+    depthWrite: false,
+    stencilWrite: true,
+    stencilRef: ref,
+    stencilFunc: THREE.AlwaysStencilFunc,
+    stencilZPass: THREE.ReplaceStencilOp,
+    side: THREE.DoubleSide,
+  })
+}
+
 /** モジュールを読む。絵は TexPool に頼むだけで、そろうのは ready() が true になったとき */
 export async function loadModule(station: Station, id: string, pool: TexPool, phone: boolean, tier: Tier): Promise<LoadedModule> {
   const info = station.modules.find((m) => m.id === id)
@@ -194,15 +220,7 @@ export async function loadModule(station: Station, id: string, pool: TexPool, ph
   })
 
   // 窓のガラスの型：色も奥行きも書かず、ステンシルに 1 を書く（IssEarth が、印 1 の所にだけ地球を描く）
-  const windowMat = new THREE.MeshBasicMaterial({
-    colorWrite: false,
-    depthWrite: false,
-    stencilWrite: true,
-    stencilRef: 1,
-    stencilFunc: THREE.AlwaysStencilFunc,
-    stencilZPass: THREE.ReplaceStencilOp,
-    side: THREE.DoubleSide,
-  })
+  const windowMat = windowMask(1)
   owned.push(windowMat)
 
   for (const [name, m] of Object.entries(info.materials)) {

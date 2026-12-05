@@ -23,6 +23,9 @@ export const navPanelJa = {
   light: '軽量',
   quality: '画質',
   qualityNow: 'いま',
+  /** 描画に使っている GPU（ノートパソコンでは、ブラウザが性能の低い内蔵 GPU で動いていることがある） */
+  gpu: 'GPU',
+  gpuIntegrated: '内蔵 GPU で描いています。NVIDIA などの GPU があるパソコンなら、Windows の「設定 → ディスプレイ → グラフィック」でブラウザを「高パフォーマンス」にすると、ずっと軽くなります。',
   qualityNote: '— 惑星がちらついたり動きがカクカクするときは「軽量」に。自動では、描画が追いつかないと自動で下げます。',
   glow: '光のにじみ',
   shading: '陰影',

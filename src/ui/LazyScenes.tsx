@@ -7,10 +7,11 @@ import { useMoonMission } from '../state/moonMission'
 import { SceneBoundary } from './SceneBoundary'
 import { recallRover } from '../state/rover'
 import { useStore } from '../state/store'
+import { isTouchDevice } from '../state/input'
 import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
 import { useShuttle } from '../state/shuttle'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
-import { EARTH_SAMPLE, awardStamp, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
+import { EARTH_SAMPLE, awardStamp, comeHome, earthTrip, openEarthTown, spaceTrip, useEarthTown } from '../state/earthTown'
 import { ISLAND_SAMPLE, closeIsland, openIsland, useIsland } from '../state/island'
 import { ui } from '../i18n'
 import { useLang } from '../i18n/lang'
@@ -159,15 +160,18 @@ function EarthEntry() {
   const shuttle = useShuttle((s) => s.phase !== 'none')
   const iss = useIss((s) => s.phase !== 'none')
   const busy = moon || shuttle || iss
-  if (!EARTH_SAMPLE || !none || busy) return null
+  // 町から自分の船で出てきた：「コーラルポイントへ帰る」（船が町の発射台に降りる）。試しの URL でなくても出す
+  const home = spaceTrip.ship !== null
+  if ((!EARTH_SAMPLE && !home) || !none || busy) return null
+  // 置く所：PC は上のまん中（切りかえの下）、スマホは左のスティックの上。左下は、星の説明や「はじめての3つ」のカードに重なる（2026-12-05 写真で確かめた）
   return (
     <button
       className="earth-entry"
-      style={{ position: 'fixed', left: 12, bottom: 196, zIndex: 40, padding: '8px 14px', borderRadius: 16, border: '1px solid rgba(255,214,150,0.6)', background: 'rgba(30,24,14,0.85)', color: '#f6ead2', cursor: 'pointer' }}
-      title={ui().earthTown.enterTip}
-      onClick={() => openEarthTown('street')}
+      style={{ position: 'fixed', ...(isTouchDevice() ? { left: 12, bottom: 148 } : { left: '50%', top: 92, transform: 'translateX(-50%)' }), zIndex: 40, padding: '8px 14px', borderRadius: 16, border: '1px solid rgba(255,214,150,0.6)', background: 'rgba(30,24,14,0.85)', color: '#f6ead2', cursor: 'pointer' }}
+      title={home ? ui().earthTown.home.backTip : ui().earthTown.enterTip}
+      onClick={() => (home ? comeHome() : openEarthTown('street'))}
     >
-      {ui().earthTown.enter}
+      {home ? ui().earthTown.home.back : ui().earthTown.enter}
     </button>
   )
 }

@@ -5,7 +5,7 @@ import { ISS_RECORD_FRESH, migrateIss, type IssRecord } from '../../../state/sav
 import { issJa } from '../../../i18n/iss.ja'
 import { issEn } from '../../../i18n/iss.en'
 import { ACTIVITIES, activityKey } from './activities'
-import { EMPTY_BAGS, FOODS, ITEMS, SOUVENIRS } from './items'
+import { EMPTY_BAGS, FOODS, GORILLA, ITEMS, SECRETS, SOUVENIRS } from './items'
 import { addItem, COUNTS_FOR, endDay, markDone, PLAN, PLAN_ROOM, resetDay, sleepReady, startVisit } from './plan'
 
 // 段階 3（今日の予定・遊び・集める物）の決まりを、画面や 3D なしで確かめる
@@ -190,5 +190,12 @@ describe('集める物', () => {
     const bags = ITEMS.filter((i) => i.how === 'bag').map((i) => i.bag)
     expect(new Set(bags).size).toBe(bags.length)
     for (const b of EMPTY_BAGS) expect(bags).not.toContain(b.id)
+  })
+
+  it('ひみつのゴリラは 1 つだけ。本の数（宇宙食・おみやげ）には入らず、袋の id はほかとかぶらない', () => {
+    expect(SECRETS.map((i) => i.id)).toEqual(['gorilla'])
+    expect([...FOODS, ...SOUVENIRS]).not.toContain(GORILLA)
+    const bags = [...ITEMS.map((i) => i.bag), ...EMPTY_BAGS.map((b) => b.id)].filter(Boolean)
+    expect(bags.filter((b) => b === GORILLA.bag)).toHaveLength(1)
   })
 })

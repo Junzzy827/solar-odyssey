@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { lowMemory } from '../../state/quality'
 import { markShuttleReady, setArmReady, setOrbitStep, shuttleDebug, shuttleInput, useShuttle, type OrbitStep, type ShuttleSpot } from '../../state/shuttle'
 import { FloatController, createFloatInput } from './floatControl'
-import { cabinMaterial, flatMaterial, glassMaterial, useCabinMeta } from './cabinMaterial'
+import { cabinMaterial, flatMaterial, glassMaterial, liftWindowFrames, useCabinMeta } from './cabinMaterial'
 import { OutsideSky } from './outside'
 import { BERTH, EE, L1, LW, SHOULDER, clampAim, solveArm } from './armIk'
 import { adiTexture, crtTexture, drawCrt, monitorMaterial, prepareAdi } from './screens'
@@ -113,6 +113,8 @@ export function ShuttleWorld() {
       } else if (o.name.startsWith('float_')) m.material = flat
       else m.material = m.geometry.getAttribute('uv1') ? mat : flat
     })
+    // 前の窓のわくの内側の壁を、殻の穴の壁から 1 mm 離す（同じ面に重なってちらつくので）
+    liftWindowFrames(root)
     // 姿勢球：形の中心を原点にして回せるように（UV も作り直す）
     for (const id of ['adi_cdr', 'adi_plt']) if (screens[id]) prepareAdi(screens[id])
     // 画面：前の CRT 3 台・後ろの CRT 1 台は緑の文字、後ろのモニター 2 台は荷物室のカメラ

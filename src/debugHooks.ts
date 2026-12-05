@@ -1,5 +1,6 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
-import { awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown } from './state/earthTown'
+import { collectStamp } from './state/stamps'
+import { comeHome, openPass, startDeparture, awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown, openQuiz, answerRally, finishRally } from './state/earthTown'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -178,11 +179,24 @@ const sv = {
     found: findSky,
     sky: () => import('./components/earth/earthSky').then((m) => ({ ...m.earthScope })),
     go: goToSky,
+    /** 段階 3（旅立ち）：pass('sv01')（搭乗券）、depart('heron')（旅立ちの場面） */
+    pass: openPass,
+    depart: startDeparture,
+    /** 段階 4（おかえり）：home()（宇宙から町へ帰る）、collect('moon')（宇宙のスタンプを押す。帰ったときの話に出る） */
+    home: comeHome,
+    collect: collectStamp,
+    /** 宇宙VRラリー（段階 1）：quiz('iss')（問いのカード）、answer('iss', 0)、finish()（表彰式）、reset()（ラリーを最初から） */
+    quiz: openQuiz,
+    answer: answerRally,
+    finish: finishRally,
+    resetRally: () => useEarthTown.setState({ rally: {}, rallyDone: 0, quiz: null, award: false }),
     input: earthInput,
     /** 主人公の顔のアップ（目の高さ、正面から）：portrait(0.6, 0.3, 0)。portrait() で戻す */
     portrait: (dist?: number, side = 0, up = 0) => void import('./components/earth/EarthActors').then((m) => (m.earthCtl.portrait = dist ? { dist, side, up } : null)),
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist, body)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),
+    /** 段階 2：相棒の位置と、いる場所の名前 */
+    partner: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthPartner })),
     scene: () => import('./components/earth/EarthActors').then((m) => m.earthCtl.scene),
   },
   // 宇宙ステーション（ISS）の見本（?iss=sample）。open() で実験棟に入る

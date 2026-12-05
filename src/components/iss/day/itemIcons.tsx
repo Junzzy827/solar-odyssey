@@ -112,6 +112,18 @@ const ITEM_ICONS: Record<ItemShape, Part[]> = {
     ['ellipse', { cx: 32, cy: 32, rx: 10, ry: 18 }, '#16202c'],
     ['rect', { x: 43, y: 22, width: 4, height: 20 }, '#c8ccd2'],
   ],
+  gorilla: [
+    ['ellipse', { cx: 32, cy: 46, rx: 20, ry: 16 }, '#3d3a38'],
+    ['ellipse', { cx: 32, cy: 48, rx: 11, ry: 10 }, '#7a655b'],
+    ['circle', { cx: 32, cy: 24, r: 15 }, '#3d3a38'],
+    ['ellipse', { cx: 32, cy: 29, rx: 10, ry: 7 }, '#7a655b'],
+    ['ellipse', { cx: 32, cy: 19, rx: 11, ry: 3 }, '#1c1a19'],
+    ['circle', { cx: 27, cy: 23, r: 2.6 }, '#f4f1ea'],
+    ['circle', { cx: 37, cy: 23, r: 2.6 }, '#f4f1ea'],
+    ['circle', { cx: 27, cy: 23.5, r: 1.4 }, '#1e1e24'],
+    ['circle', { cx: 37, cy: 23.5, r: 1.4 }, '#1e1e24'],
+    ['ellipse', { cx: 32, cy: 32, rx: 4, ry: 1.3 }, '#1e1e24'],
+  ],
 }
 
 /** 本の物の絵。found でなければ影だけ */
