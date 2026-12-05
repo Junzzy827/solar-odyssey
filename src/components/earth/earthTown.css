@@ -796,7 +796,8 @@ body.touch .earth-touch {
   inset: 0;
   z-index: 29;
   background: #0b1420 center / cover no-repeat;
-  pointer-events: auto;
+  /* 絵だけ。下のボタンを押すじゃまはしない */
+  pointer-events: none;
   transition: opacity 0.9s ease;
 }
 .earth-cover.out {

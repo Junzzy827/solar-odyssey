@@ -19,15 +19,16 @@ import './earthTown.css'
 
 // 地球の町の場面。宇宙の場面とは別の Canvas で描く（そのあいだ宇宙の場面は止める）。
 
-/** 町の絵を読み終えたか見る：読み込みが止まって 0.8 秒たったら「描ける」。遅い回線でも 40 秒で表紙を開ける */
+/** 町の絵を読み終えたか見る：読み込みが止まって 0.8 秒たったら「描ける」。遅い回線・遅い機械でも、25 秒（本当の時間）で表紙を開ける */
 function WorldReady() {
-  const t = useRef({ quiet: 0, age: 0 })
-  useFrame((_, dt) => {
+  const t = useRef({ quiet: 0, born: earthNow(), last: earthNow() })
+  useFrame(() => {
     if (useEarthTown.getState().worldReady) return
     const s = t.current
-    s.age += Math.min(dt, 0.1)
-    s.quiet = useProgress.getState().active ? 0 : s.quiet + Math.min(dt, 0.1)
-    if ((s.age > 1.5 && s.quiet > 0.8) || s.age > 40) useEarthTown.setState({ worldReady: true })
+    const now = earthNow()
+    s.quiet = useProgress.getState().active ? 0 : s.quiet + Math.min(now - s.last, 0.5)
+    s.last = now
+    if ((now - s.born > 1.5 && s.quiet > 0.8) || now - s.born > 25) useEarthTown.setState({ worldReady: true })
   })
   return null
 }
