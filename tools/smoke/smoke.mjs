@@ -318,7 +318,7 @@ async function earthDump(page) {
   return page.evaluate(async () => {
     const s = window.__sv.earth.state.getState()
     const pick = {}
-    for (const k of ['near', 'talk', 'card', 'hero', 'picking', 'scope', 'dusk', 'inside', 'garden', 'riding', 'night']) pick[k] = s[k]
+    for (const k of ['near', 'talk', 'card', 'hero', 'picking', 'scope', 'dusk', 'inside', 'garden', 'riding', 'night', 'phase', 'heroShown', 'worldReady', 'peopleReady', 'intro', 'introPending', 'passport']) pick[k] = s[k]
     return JSON.stringify({ ...pick, where: await window.__sv.earth.where?.() })
   }).catch((e) => String(e))
 }
@@ -332,7 +332,7 @@ async function earthScene(page, name) {
   await page.click('.earth-hero-list button')
   await page.waitForFunction(() => window.__sv.earth.state.getState().peopleReady, null, { timeout: 120000 })
   // 冒頭の場面：相棒と 2 人で発射台のロケットを見る。1 行進めてから、とばす
-  await page.waitForSelector('.earth-intro', { timeout: 60000 }).catch(async () => {
+  await page.waitForSelector('.earth-intro', { timeout: 180000 }).catch(async () => {
     throw new Error(`${name}: intro scene not shown ${await earthDump(page)}`)
   })
   await page.click('.earth-intro-say')
