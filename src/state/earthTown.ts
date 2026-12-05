@@ -82,6 +82,8 @@ type EarthState = {
   inside: boolean
   /** 人の模型を読み終えた */
   peopleReady: boolean
+  /** 町の絵（建物・地面の画像）を読み終えて、描けるようになった。それまでは表紙の絵を出し、はじめの打ち上げも待つ */
+  worldReady: boolean
   /** 主人公の人形が出た（重いロケットの模型は、このあとに読む。回線を主人公にゆずる） */
   heroShown: boolean
   /** 案内役と話したことがある（この起動のあいだ） */
@@ -143,6 +145,7 @@ export const useEarthTown = create<EarthState>(() => ({
   card: null,
   inside: false,
   peopleReady: false,
+  worldReady: false,
   heroShown: false,
   met: false,
   launchNote: 0,
@@ -292,7 +295,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0 })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0 })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')

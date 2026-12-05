@@ -1,5 +1,6 @@
 import { Suspense, memo, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { useProgress } from '@react-three/drei'
 import { useDpr } from '../../state/quality'
 import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
@@ -18,6 +19,58 @@ import './earthTown.css'
 
 // 地球の町の場面。宇宙の場面とは別の Canvas で描く（そのあいだ宇宙の場面は止める）。
 
+/** 町の絵を読み終えたか見る：読み込みが止まって 0.8 秒たったら「描ける」。遅い回線・遅い機械でも、25 秒（本当の時間）で表紙を開ける */
+function WorldReady() {
+  const t = useRef({ quiet: 0, born: earthNow(), last: earthNow() })
+  useFrame(() => {
+    if (useEarthTown.getState().worldReady) return
+    const s = t.current
+    const now = earthNow()
+    s.quiet = useProgress.getState().active ? 0 : s.quiet + Math.min(now - s.last, 0.5)
+    s.last = now
+    if ((now - s.born > 1.5 && s.quiet > 0.8) || now - s.born > 25) useEarthTown.setState({ worldReady: true })
+  })
+  return null
+}
+
+/** 表紙：町の絵を読み終えるまで、町の写真と名前と読み込みの棒を出す（前は真っ黒だった）。読み終えたら、ふわっと消える */
+function Cover() {
+  const ready = useEarthTown((s) => s.worldReady)
+  const { progress } = useProgress()
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    if (!ready) return setGone(false)
+    const id = window.setTimeout(() => setGone(true), 900)
+    return () => window.clearTimeout(id)
+  }, [ready])
+  if (gone) return null
+  const base = import.meta.env.BASE_URL
+  const w = ui().earthTown.world
+  return (
+    <div className={`earth-cover${ready ? ' out' : ''}`} style={{ backgroundImage: `url(${base}earth/cover.webp)` }}>
+      <div className="earth-cover-title">
+        <small>{w.welcome}</small>
+        <b>{w.town}</b>
+        <em>{w.townSub}</em>
+      </div>
+      <div className="earth-cover-bar">
+        <i style={{ width: `${Math.max(4, Math.min(100, progress))}%` }} />
+        <span>{ui().earthTown.loading}</span>
+      </div>
+    </div>
+  )
+}
+
+/** はじめの打ち上げをカメラが追うあいだ、映画のように上下に黒い帯 */
+function CineBars() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const id = window.setInterval(() => setOn(launch.cine), 120)
+    return () => window.clearInterval(id)
+  }, [])
+  return <div className={`earth-cine${on ? ' on' : ''}`} />
+}
+
 const EarthCanvas = memo(function EarthCanvas() {
   const dpr = useDpr(1.75)
   return (
@@ -26,6 +79,7 @@ const EarthCanvas = memo(function EarthCanvas() {
         <EarthWorld />
         <EarthActors />
       </Suspense>
+      <WorldReady />
       {/* スマホ：画像は一辺 512 まで（iPhone のメモリ不足でページが落ちないように。2026-12-04） */}
       <QualityGovernor phoneMaxTexture={512} />
     </Canvas>
@@ -337,6 +391,7 @@ function EarthPanel() {
   const talk = useEarthTown((s) => s.talk)
   const card = useEarthTown((s) => s.card)
   const peopleReady = useEarthTown((s) => s.peopleReady)
+  const worldReady = useEarthTown((s) => s.worldReady)
   const kidNote = useEarthTown((s) => s.kidNote)
   const garden = useEarthTown((s) => s.garden)
   const riding = useEarthTown((s) => s.riding)
@@ -439,12 +494,14 @@ function EarthPanel() {
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       <TalkCard />
       <ExhibitCard />
+      <CineBars />
+      <Cover />
       <HeroPicker />
       <Dusk />
       {!busy && rocketNear && <RocketBanner />}
       {!busy && !inside && <Countdown />}
       {!busy && <GoalChip />}
-      {!peopleReady && !choosing && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
+      {!peopleReady && !choosing && worldReady && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
       {gardenAt > 0 && !busy && !rocketNear && <TimedNote at={gardenAt} secs={7} text={ui().earthTown.gardenArrived} />}
       <KeyHint text={touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc} />

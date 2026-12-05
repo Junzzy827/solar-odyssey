@@ -45,8 +45,8 @@ const JUMP = 3.6
 /** キックボードの速さ（ふつう・こぐ） */
 const KICK = 7.5
 const KICK_FAST = 11
-/** 町に入ってから、はじめの打ち上げの点火まで（秒）。5 から数える */
-const OPEN_IGNITE = 7.5
+/** 主人公が出て町の絵がそろってから、はじめの打ち上げの点火まで（秒）。10 から数える */
+const OPEN_IGNITE = 10.5
 /** 展示から帰ってきたとき、次の打ち上げまで（秒） */
 const LATER_LAUNCH = 75
 const G = 9.8
@@ -119,9 +119,16 @@ export function EarthActors() {
     st.kidCalled = s !== 'street'
     startEarthSound()
     // 通りから入ったときは、すぐ打ち上げ（主人公を選ぶ画面が出ているあいだは待つ）
+    // 通りからのときは、主人公が出て、町の絵を読み終えてから秒読み（前は主人公を選んだ瞬間に始まり、
+    // 回線が遅いと、人がそろう前に打ち上げが終わっていた。2026-12-05）
     if (s !== 'street') scheduleLaunch(LATER_LAUNCH)
-    else if (s0.hero !== null) scheduleLaunch(OPEN_IGNITE, true)
     else scheduleLaunch(Infinity, true)
+    const openingGo = (t: { heroShown: boolean; worldReady: boolean; phase: string }) => {
+      if (s !== 'street' || !t.heroShown || !t.worldReady || t.phase !== 'town') return
+      if (launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
+    }
+    const offOpening = useEarthTown.subscribe(openingGo)
+    openingGo(useEarthTown.getState())
     let dead = false
     const base = import.meta.env.BASE_URL
     let motions: MotionData | null = null
@@ -163,8 +170,6 @@ export function EarthActors() {
     const offHero = useEarthTown.subscribe((n, p) => {
       if (n.hero === null || n.hero === p.hero) return
       heroJob = loadHero(n.hero).catch((e) => (console.error('[earth] hero', e), useEarthTown.setState({ heroShown: true }), heroReady()))
-      // はじめて選んだ：ここから打ち上げの秒読み
-      if (p.hero === null && launch.next === Infinity && launch.ignite < 0) scheduleLaunch(OPEN_IGNITE, true)
     })
     ;(async () => {
       try {
@@ -205,6 +210,8 @@ export function EarthActors() {
     return () => {
       dead = true
       offHero()
+      offOpening()
+      launch.cine = false
       stopEarthSound()
       scheduleLaunch(Infinity)
       st.me.dispose()
@@ -320,6 +327,7 @@ export function EarthActors() {
     // はじめの打ち上げ：秒読みの終わりから、カメラが発射台のほうを向き、上がるロケットを追う（自分で見回したら、やめる）
     const watching = launch.t >= 0 && launch.t < 42
     const openingCam = launch.opening && !st.looked && !inside && ((launch.ignite < 0 && launch.next - now < 3.5) || (launch.t >= 0 && launch.t < 26))
+    launch.cine = openingCam
     if (openingCam) {
       const dx = launch.pos.x - earthWalker.x
       const dz = launch.pos.z - earthWalker.z
