@@ -10,7 +10,7 @@ import { useStore } from '../state/store'
 import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
 import { useShuttle } from '../state/shuttle'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
-import { EARTH_SAMPLE, awardStamp, earthTrip, openEarthTown, useEarthTown } from '../state/earthTown'
+import { EARTH_SAMPLE, awardStamp, comeHome, earthTrip, openEarthTown, spaceTrip, useEarthTown } from '../state/earthTown'
 import { ISLAND_SAMPLE, closeIsland, openIsland, useIsland } from '../state/island'
 import { ui } from '../i18n'
 import { useLang } from '../i18n/lang'
@@ -160,14 +160,16 @@ function EarthEntry() {
   const iss = useIss((s) => s.phase !== 'none')
   const busy = moon || shuttle || iss
   if (!EARTH_SAMPLE || !none || busy) return null
+  // 町から自分の船で出てきた：「コーラルポイントへ帰る」（船が町の発射台に降りる）
+  const home = spaceTrip.ship !== null
   return (
     <button
       className="earth-entry"
       style={{ position: 'fixed', left: 12, bottom: 196, zIndex: 40, padding: '8px 14px', borderRadius: 16, border: '1px solid rgba(255,214,150,0.6)', background: 'rgba(30,24,14,0.85)', color: '#f6ead2', cursor: 'pointer' }}
-      title={ui().earthTown.enterTip}
-      onClick={() => openEarthTown('street')}
+      title={home ? ui().earthTown.home.backTip : ui().earthTown.enterTip}
+      onClick={() => (home ? comeHome() : openEarthTown('street'))}
     >
-      {ui().earthTown.enter}
+      {home ? ui().earthTown.home.back : ui().earthTown.enter}
     </button>
   )
 }

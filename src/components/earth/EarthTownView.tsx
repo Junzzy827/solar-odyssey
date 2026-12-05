@@ -6,14 +6,15 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { EARTH_FADE, EXHIBITS, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
+import { EARTH_FADE, EXHIBITS, QUESTS, questDone, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, talkLines } from './EarthActors'
+import { EarthDeparture, WelcomeHome, departT, sceneT } from './EarthDeparture'
 import { launch } from './earthLaunch'
 import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
 import { touchStep } from './EarthMuseumPlay'
-import { fanfare } from './earthSound'
+import { fanfare, tick } from './earthSound'
 import '../walk/WalkView.css'
 import './earthTown.css'
 
@@ -61,6 +62,114 @@ function Cover() {
   )
 }
 
+/** 搭乗券：未来のコーナーで船をえらぶと出る。「発射台へ」で旅立ちの場面 */
+function PassCard() {
+  const id = useEarthTown((s) => s.pass)
+  const hero = useEarthTown((s) => s.hero)
+  if (!id) return null
+  const t = ui().earthTown.depart
+  const ship = ui().ships[id]
+  const day = new Date()
+  return (
+    <div className="earth-pass-wrap" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="earth-pass">
+        <header>
+          <b>{t.pass}</b>
+          <small>{t.passSub}</small>
+        </header>
+        <div className="earth-pass-body">
+          <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
+          <dl>
+            <dt>{t.passenger}</dt>
+            <dd>{t.you}</dd>
+            <dt>{t.ship}</dt>
+            <dd>{ship.name}</dd>
+            <dt>{t.from}</dt>
+            <dd>{t.fromName}</dd>
+            <dt>{t.to}</dt>
+            <dd>{t.toName}</dd>
+            <dt>{t.gate}</dt>
+            <dd>
+              {t.gateName} · {`${day.getFullYear()}.${day.getMonth() + 1}.${day.getDate()}`}
+            </dd>
+          </dl>
+        </div>
+        <div className="earth-card-buttons">
+          <button className="go" onClick={() => startDeparture(id)}>
+            {t.board}
+          </button>
+          <button onClick={closePass}>{t.close}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 旅立ちの場面の字：はじめの暗転、秒読み、見送り、発射、とばす */
+function DepartOverlay() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 100)
+    return () => window.clearInterval(id)
+  }, [])
+  const ship = useEarthTown((s) => s.departShip)
+  const t = departT()
+  // 秒読みの音（最後の 5 秒）
+  const last = useRef(99)
+  const n = Math.ceil(DEPART.ignite - t)
+  useEffect(() => {
+    if (n === last.current || n > 5 || n < 0) return
+    last.current = n
+    tick(n === 0)
+  }, [n])
+  if (t < 0 || !ship) return null
+  const d = ui().earthTown.depart
+  const left = DEPART.ignite - t
+  const curtain = t < DEPART.fade ? 1 - t / DEPART.fade : t > DEPART.out ? Math.min(1, (t - DEPART.out) / (DEPART.end - DEPART.out - 0.1)) : 0
+  return (
+    <>
+      <div className="earth-cine on" />
+      {t > 0.8 && t < 3.4 && <div className="earth-depart-note">{d.wave}</div>}
+      {left > 0 && left <= 5.5 && t >= 0.8 && (
+        <div className="earth-count earth-depart-count">
+          <small>{d.count.replace('{ship}', ui().ships[ship].name)}</small>
+          <b>T−00:{String(Math.ceil(left)).padStart(2, '0')}</b>
+        </div>
+      )}
+      {t > DEPART.up && t < DEPART.up + 5 && <div className="earth-depart-note big">{d.liftoff}</div>}
+      <button className="earth-depart-skip" onPointerDown={(e) => e.stopPropagation()} onClick={() => flyShip(ship)}>
+        {d.skip}
+      </button>
+      <div className="earth-depart-curtain" style={{ opacity: curtain }} />
+    </>
+  )
+}
+
+/** おかえりの場面の字：空から船が降りてくる → 着いた → 暗転して町へ */
+function ArriveOverlay() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 100)
+    return () => window.clearInterval(id)
+  }, [])
+  const sc = sceneT()
+  if (!sc || sc.mode !== 'down') return null
+  const t = sc.t
+  const d = ui().earthTown.home
+  const curtain = t < ARRIVE.fade ? 1 - t / ARRIVE.fade : t > ARRIVE.out ? Math.min(1, (t - ARRIVE.out) / (ARRIVE.end - ARRIVE.out - 0.1)) : 0
+  return (
+    <>
+      <div className="earth-cine on" />
+      {t > 0.8 && t < ARRIVE.land && <div className="earth-depart-note">{d.coming}</div>}
+      {t >= ARRIVE.land && <div className="earth-depart-note big">{d.landed}</div>}
+      <button className="earth-depart-skip" onPointerDown={(e) => e.stopPropagation()} onClick={skipArrive}>
+        {ui().earthTown.depart.skip}
+      </button>
+      <div className="earth-depart-curtain" style={{ opacity: curtain }} />
+    </>
+  )
+}
+
 /** はじめの打ち上げをカメラが追うあいだ、映画のように上下に黒い帯 */
 function CineBars() {
   const [on, setOn] = useState(false)
@@ -78,6 +187,8 @@ const EarthCanvas = memo(function EarthCanvas() {
       <Suspense fallback={null}>
         <EarthWorld />
         <EarthActors />
+        <EarthDeparture />
+        <WelcomeHome />
       </Suspense>
       <WorldReady />
       {/* スマホ：画像は一辺 512 まで（iPhone のメモリ不足でページが落ちないように。2026-12-04） */}
@@ -248,6 +359,51 @@ function GoalChip() {
   )
 }
 
+/** 今日の冒険（5 つ）。すんだものに印。はじめてすんだものは少しのあいだ光る。
+ *  PC は左上にいつも出す。スマホは場所をとるので、手帳の中だけ（inBook） */
+function QuestList({ inBook = false }: { inBook?: boolean }) {
+  // 文字列で選ぶ（毎回新しい物を返すと、zustand が描き直しをくり返す）
+  const key = useEarthTown((s) => {
+    const d = questDone(s)
+    return QUESTS.map((q) => (d[q] ? 1 : 0)).join('')
+  })
+  const done = Object.fromEntries(QUESTS.map((q, i) => [q, key[i] === '1'])) as Record<(typeof QUESTS)[number], boolean>
+  const prev = useRef(key)
+  const [just, setJust] = useState<string | null>(null)
+  useEffect(() => {
+    const was = prev.current
+    prev.current = key
+    const i = [...key].findIndex((c, n) => c === '1' && was[n] === '0')
+    if (i < 0) return
+    setJust(QUESTS[i])
+    const id = window.setTimeout(() => setJust(null), 4000)
+    return () => window.clearTimeout(id)
+  }, [key])
+  const t = ui().earthTown.quest
+  const n = QUESTS.filter((q) => done[q]).length
+  const next = QUESTS.find((q) => !done[q])
+  return (
+    <div className={`earth-quest${inBook ? ' in-book' : ''}`}>
+      <header>
+        <b>{t.title}</b>
+        <small>{t.count.replace('{n}', String(n))}</small>
+      </header>
+      {n === QUESTS.length ? (
+        <p className="all">{t.all}</p>
+      ) : (
+        <ol>
+          {QUESTS.map((q) => (
+            <li key={q} className={`${done[q] ? 'done' : ''}${q === next ? ' next' : ''}${q === just ? ' just' : ''}`}>
+              <i />
+              {t[q]}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 /** 手帳のスタンプ 1 つ（押してあれば日付、まだなら条件） */
 function Stamp({ id, at, pop }: { id: ExhibitId; at?: number; pop?: boolean }) {
   const t = ui().earthTown
@@ -284,6 +440,7 @@ function PassportCard() {
           <Stamp key={id} id={id} at={stamps[id]} />
         ))}
       </div>
+      <QuestList inBook />
       <SkySearch />
       <button onClick={closeCards}>{t.close}</button>
     </div>
@@ -404,8 +561,20 @@ function EarthPanel() {
   const night = useEarthTown((s) => s.night)
   const scope = useEarthTown((s) => s.scope)
   const dusk = useEarthTown((s) => s.dusk)
+  const arrive = useEarthTown((s) => s.arrive)
+  const arrivePending = useEarthTown((s) => s.arrivePending)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
+  // おかえりの場面が終わったら「みんなが待っていた」
+  const [homeNote, setHomeNote] = useState(0)
+  const hadArrive = useRef(false)
+  useEffect(() => {
+    if (arrive) hadArrive.current = true
+    else if (hadArrive.current) {
+      hadArrive.current = false
+      setHomeNote(earthNow())
+    }
+  }, [arrive])
   // 庭に着いたときのお知らせ（この町にいるあいだに着いたときだけ）
   const [gardenAt, setGardenAt] = useState(0)
   const hadGarden = useRef(garden)
@@ -430,11 +599,26 @@ function EarthPanel() {
   const stop = (e: RPointerEvent) => e.stopPropagation()
   const touch = isTouchDevice()
   const choosing = hero === null || picking
-  const busy = talk !== null || card !== null || choosing || overlay || dusk > 0
+  const pass = useEarthTown((s) => s.pass)
+  const depart = useEarthTown((s) => s.depart)
+  const busy = talk !== null || card !== null || choosing || overlay || dusk > 0 || pass !== null
   const talkTo = near === 'guide' || near === 'kid' || near === 'astro' ? near : null
   // 'shuttle' は展示（中）とロケット（庭）の両方にあるので、中か外かで分ける
   const rocketNear = !inside && ROCKETS.some((r) => r.id === near)
   const exhibit = inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss') ? near : null
+  // 旅立ち・おかえりの場面のあいだは、場面の字と帯だけ
+  if (depart)
+    return (
+      <div className="walk-ui earth-ui">
+        <DepartOverlay />
+      </div>
+    )
+  if (arrive || arrivePending)
+    return (
+      <div className="walk-ui earth-ui">
+        {arrive ? <ArriveOverlay /> : <Cover />}
+      </div>
+    )
   // 望遠鏡をのぞいているあいだは、望遠鏡の画面だけ
   if (scope)
     return (
@@ -470,7 +654,7 @@ function EarthPanel() {
         </button>
       )}
       {!busy && near === 'future' && fship && (
-        <button className="walk-sit earth-use" title={ui().earthTown.flyShipTip} onPointerDown={stop} onClick={() => flyShip(fship)}>
+        <button className="walk-sit earth-use" title={ui().earthTown.flyShipTip} onPointerDown={stop} onClick={() => openPass(fship)}>
           {ui().earthTown.flyShip(ui().ships[fship].name)}
           <kbd>E</kbd>
         </button>
@@ -494,6 +678,7 @@ function EarthPanel() {
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       <TalkCard />
       <ExhibitCard />
+      <PassCard />
       <CineBars />
       <Cover />
       <HeroPicker />
@@ -501,8 +686,10 @@ function EarthPanel() {
       {!busy && rocketNear && <RocketBanner />}
       {!busy && !inside && <Countdown />}
       {!busy && <GoalChip />}
+      {!busy && !touch && worldReady && <QuestList />}
       {!peopleReady && !choosing && worldReady && <div className="walk-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
+      {homeNote > 0 && !busy && <TimedNote at={homeNote} secs={8} text={ui().earthTown.home.note} />}
       {gardenAt > 0 && !busy && !rocketNear && <TimedNote at={gardenAt} secs={7} text={ui().earthTown.gardenArrived} />}
       <KeyHint text={touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc} />
       <Stick />

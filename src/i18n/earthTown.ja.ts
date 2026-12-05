@@ -10,7 +10,44 @@ export const earthTownJa = {
   area: { beach: '海辺', street: '通り', museum: '宇宙の博物館', garden: 'ロケットの庭', observatory: '天文台', oldRoom: '宇宙の博物館・昔の天文台', future: '宇宙の博物館・未来のコーナー' },
   /** 未来のコーナーの模型の前：この船に乗って宇宙へ */
   flyShip: (name: string) => `🚀 ${name}で宇宙へ`,
-  flyShipTip: 'この船に乗りかえて、町から宇宙へ飛び立ちます',
+  flyShipTip: 'この船の搭乗券をもらって、町の発射台から宇宙へ飛び立ちます',
+  /** おかえり（段階 4）：宇宙から町へ帰る */
+  home: {
+    back: '🏠 コーラルポイントへ帰る',
+    backTip: '自分の船で、地球の町の発射台へ帰ります',
+    coming: 'きみの船が、町へ帰ってくる',
+    landed: 'おかえり！',
+    note: 'コーラルポイントのみんなが、きみの帰りを待っていた！',
+    /** {places} は行ってきた所の名前に置きかえる */
+    kid: ['おかえり！ 空から降りてくるの、ここから見えたよ！', '{places}にも行ったの!? いいなあ、こんどはいっしょに行こうね。'],
+    kidNone: ['おかえり！ 空から降りてくるの、ここから見えたよ！', '宇宙って、どんな感じだった？ こんど、くわしく教えてね。'],
+    guide: ['おかえりなさい、宇宙飛行士さん！ 町のみんなで見ていたのよ。', '{places}まで行ってきたのね。手帳の「星さがし」から、またいつでも出発できるわ。'],
+    guideNone: ['おかえりなさい、宇宙飛行士さん！ 町のみんなで見ていたのよ。', 'こんどは天文台で見つけた星へ、行ってみたらどうかしら。'],
+    /** 行ってきた所をつなぐ（2 つ以上のとき） */
+    and: 'や',
+  },
+  /** 旅立ちの場面（搭乗券 → 発射台 → 宇宙へ） */
+  depart: {
+    pass: 'BOARDING PASS',
+    passSub: '搭乗券',
+    passenger: '乗る人',
+    you: 'きみ',
+    ship: '船',
+    from: '出発',
+    fromName: 'コーラルポイント発射台',
+    to: '行き先',
+    toName: '宇宙（まずは月へ）',
+    gate: 'のりば',
+    gateName: '第 7 発射台',
+    board: '🚀 発射台へ',
+    close: 'やめる',
+    /** {ship} は船の名前に置きかえる */
+    count: '{ship} 発射まで',
+    wave: '町のみんなが見送っている',
+    liftoff: 'きみの船が、飛び立った！',
+    skip: 'とばす ▶',
+    toast: 'コーラルポイントから宇宙へ！ 最初の行き先は月です',
+  },
   saveName: '地球の町',
   back: '宇宙へ',
   backTip: '町を出て、宇宙の自由探索へ',
@@ -29,7 +66,19 @@ export const earthTownJa = {
   talkAstro: '💬 ハルと話す',
   hero: { title: 'だれで冒険する？', sub: 'あとから変えられます', change: '主人公' },
   count: { soon: '打ち上げ', ignite: '点火', liftoff: '発射' },
-  goal: { garden: 'ロケットの庭', guide: 'リナに会う', case: 'きみの展示ケース', observatory: '天文台', apollo17: 'アポロ17号の展示', shuttle: 'シャトルの展示', iss: 'ISS の展示' },
+  goal: { garden: 'ロケットの庭', guide: 'リナに会う', case: 'きみの展示ケース', observatory: '天文台', future: '未来のコーナー', apollo17: 'アポロ17号の展示', shuttle: 'シャトルの展示', iss: 'ISS の展示' },
+  /** 今日の冒険（5 つ。この順に案内する） */
+  quest: {
+    title: '今日の冒険',
+    garden: 'ロケットの庭で、本物の大きさを見る',
+    passport: 'リナから宇宙飛行士手帳をもらう',
+    trip: '展示から、旅を 1 つやりとげる',
+    star: '天文台の望遠鏡で、星を 1 つ見つける',
+    voyage: '未来のコーナーで船をえらび、宇宙へ飛び立つ',
+    all: 'ぜんぶできた！ きみはもう宇宙飛行士',
+    /** {n} は数字に置きかえる */
+    count: '{n} / 5',
+  },
   gardenArrived: 'ロケットの庭に着いた！ どれも本物と同じ大きさです',
   /** {n} は数字に置きかえる */
   times: 'きみの {n} 倍',
@@ -206,6 +255,8 @@ export const earthTownJa = {
       ['SPACE SHUTTLE', '1981 – 2011', 'A spaceship that flew again and again'],
       ['SPACE STATION', '2000 – today', 'People living in space, every day'],
     ] as [string, string, string][],
+    welcomeHome: 'WELCOME HOME',
+    welcomeHomeSub: 'CORAL POINT IS PROUD OF YOU',
     garden: 'ROCKET GARDEN',
     caseTitle: 'YOUR DISPLAY CASE',
     caseItem: { apollo17: 'Moon rock', shuttle: 'Hubble photo', iss: 'Space food' },
@@ -240,7 +291,7 @@ export const earthTownJa = {
     lines: [
       'こんにちは！ 宇宙の博物館へようこそ。わたしは学芸員のリナ。',
       '人はずっと昔から空を見上げてきたの。石をならべて、太陽がのぼる場所で季節を知ったのよ。',
-      'そして 60 年あまり前、ついに人は宇宙へ出かけた。ここにあるのは、その本当の旅の記録。',
+      'そして 60 年あまり前、ついに人は宇宙へ出かけた。ここにあるのは、その本当の旅の記録。次に宇宙へ行くのは、きみかもしれないわね。',
       '展示に近づくと、その時代に入れるわ。月へ行ったアポロ17号、ハッブルを直したシャトル、宇宙でくらす ISS。どれからにする？',
     ],
     again: [
@@ -255,6 +306,7 @@ export const earthTownJa = {
     },
     /** {next} は展示の名前に置きかえる */
     more: 'まだスタンプのない旅があるわ。次は「{next}」はどう？',
+    voyage: ['旅もして、星も見つけたのね。もう、じゅんびはできたみたい。', '東の壁の「未来のコーナー」に行ってみて。きみの船が待っているわ。'],
     obs: 'そうそう、通りを東へずっと行くと天文台があるの。天文学者のハルが、望遠鏡をのぞかせてくれるわ。',
     all: ['3 つの旅を、ぜんぶやりとげたのね。りっぱな宇宙飛行士よ！', 'ロケットの庭に、きみの旗が立っているわ。見てきてね。'],
     next: '次へ',
