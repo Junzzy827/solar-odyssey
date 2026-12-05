@@ -373,7 +373,8 @@ export function loadHeroPeople(base: string, motions: MotionData, people: { file
 async function buildModel(base: string, motions: MotionData, info: TrialModel, set: 'rocketbox' | 'quaternius' | 'hero'): Promise<VrmModel> {
   const { scene, raw } = set === 'rocketbox' ? await loadRocketbox(base, info) : set === 'hero' ? await loadHero(base, info) : await loadQuaternius(base, info)
   const tp = tPose(scene, raw)
-  const { clips, hipsHeight } = bakeClips(scene, raw, motions, tp)
+  // 主人公の子ども（細い体）は、腕を体へ寄せる
+  const { clips, hipsHeight } = bakeClips(scene, raw, motions, tp, set === 'hero')
   const nm = (n: string) => raw(n)?.name ?? ''
   const model: VrmModel = {
     info,
