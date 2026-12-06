@@ -51,8 +51,6 @@ const KICK = 7.5
 const KICK_FAST = 11
 /** はじめの打ち上げ：点火から、望遠で追う秒数（はじめは強い望遠、14 秒から少し引いて、煙の柱ごと見せる） */
 const OPEN_TELE = 30
-/** 展示から帰ってきたとき、次の打ち上げまで（秒） */
-const LATER_LAUNCH = 75
 const G = 9.8
 const RAD = 0.32
 
@@ -142,8 +140,8 @@ export function EarthActors() {
     // 通りからのときは、主人公が出て、町の絵を読み終えてから秒読み（前は主人公を選んだ瞬間に始まり、
     // 回線が遅いと、人がそろう前に打ち上げが終わっていた。2026-12-05）
     // 段階 2：通りから入ったときの打ち上げはやめ、相棒と発射台のロケットを見る冒頭の場面にした（打ち上げは 3 日後）
-    if (s !== 'street' || !s0.introPending) scheduleLaunch(LATER_LAUNCH)
-    else scheduleLaunch(Infinity)
+    // 2026-12-06：ときどきの打ち上げもやめた（打ち上げは町の一大イベント。上がるのは旅立ちの場面だけ）
+    scheduleLaunch(Infinity)
     const openingGo = (t: { heroShown: boolean; worldReady: boolean; phase: string; arrivePending: boolean }) => {
       // 宇宙から帰ってきた：おかえりの場面
       if (s === 'home' && t.arrivePending && t.heroShown && t.worldReady && t.phase === 'town') return beginArrive()

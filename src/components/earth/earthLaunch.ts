@@ -3,14 +3,13 @@ import { earthNow } from '../../state/earthTown'
 import { LAUNCH_PAD } from './townLayout'
 
 // 町はずれの発射台の打ち上げ（時刻と高さ）。絵（EarthLaunch.tsx）・音（earthSound.ts）・人とカメラ（EarthActors.tsx）が同じ値を読む。
-// 流れ：点火（t = 0）→ 3 秒ふかす → 上がる → 90 秒で見えなくなる。次は 4 分後。
+// 流れ：点火（t = 0）→ 3 秒ふかす → 上がる → 90 秒で見えなくなる。
+// 町の打ち上げは「3 日後」の一大イベントなので、ふだんはくり返さない（上がるのは、旅立ちの場面だけ。junji 2026-12-06）。
 
 /** 点火から、台をはなれるまで（秒） */
 export const HOLD = 3
 /** 点火から、見えなくなるまで（秒） */
 export const FLIGHT = 90
-/** 次の打ち上げまで（点火から、秒） */
-export const LAUNCH_EVERY = 240
 /** 音が町にとどくまで（6 km ÷ 343 m/s ≈ 17 秒）。本物と同じく、光が先で、ごう音はずっとあとから来る */
 export const SOUND_DELAY = 17.5
 
@@ -70,7 +69,7 @@ export function stepLaunch() {
     launch.h = launchHeight(launch.t)
     if (launch.t > FLIGHT) {
       launch.rate = 1
-      launch.next = now + LAUNCH_EVERY - FLIGHT
+      launch.next = Infinity
       launch.ignite = -1
       launch.t = -1
       launch.h = 0
