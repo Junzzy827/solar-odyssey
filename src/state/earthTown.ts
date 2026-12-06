@@ -428,6 +428,8 @@ export const ARRIVE = { fade: 0.7, land: 8.5, wide: 9.4, out: 12.8, end: 13.6 }
 export function comeHome() {
   if (useEarthTown.getState().phase !== 'none') return
   const ship = spaceTrip.ship ?? 'sv01'
+  // 航海（VR）はここで終わり：宇宙の画面の「VR · きみの航海」と「帰る」ボタンを消す
+  spaceTrip.ship = null
   openEarthTown('home')
   // 場面は、主人公と町の絵がそろってから（EarthActors が beginArrive を呼ぶ）
   useEarthTown.setState({ departShip: ship, arrivePending: true, homeAt: Date.now() })
@@ -486,10 +488,12 @@ export function startExhibit(id: TripId) {
 /** VR ゴーグルをかける時間（秒） */
 export const VR_GOGGLES = 1.6
 function goExhibit(id: TripId) {
+  if (useEarthTown.getState().phase !== 'town') return
+  // 町が暗くなる前に印をつけておく（読みこみ中の VR の画面が、宇宙の画面より先に出るように）
+  earthTrip.from = id
+  earthTrip.ok = false
   leaveEarthTown(async () => {
     useEarthTown.setState({ vrOn: 0 })
-    earthTrip.from = id
-    earthTrip.ok = false
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
     else if (id === 'shuttle') (await import('./shuttle')).openShuttle('pad')
     else if (id === 'iss') (await import('./iss')).openIss()

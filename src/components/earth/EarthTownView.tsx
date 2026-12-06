@@ -83,7 +83,7 @@ function PassCard() {
           <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
           <dl>
             <dt>{t.passenger}</dt>
-            <dd>{t.you}</dd>
+            <dd>{heroName()}</dd>
             <dt>{t.ship}</dt>
             <dd>{ship.name}</dd>
             <dt>{t.from}</dt>

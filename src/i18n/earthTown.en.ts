@@ -320,7 +320,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     apollo17: {
       title: 'Apollo 17',
       year: '1972 · The last journey to the Moon',
-      text: ['Launched on a Saturn V, it stayed on the Moon for 3 days', 'and drove 35 km on the lunar rover.', 'Live it again, from the launch pad at dusk.'],
+      text: ['Launched on a Saturn V, it stayed on the Moon for 3 days', 'and drove 35 km on the lunar rover.', 'Live it again, from the launch pad at midnight.'],
     },
     shuttle: {
       title: 'Space Shuttle',
@@ -381,8 +381,8 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     sub: 'Try the VR, then solve the questions',
     count: '{n} / 6',
     q: {
-      apollo17: { where: 'the Apollo 17 VR', q: 'Which rocket carried the Apollo 17 astronauts to the Moon?', choices: ['Space Shuttle', 'Saturn V', "Sputnik's rocket"], hint: 'The tall white rocket standing on the pad at dusk, at the start of the VR.' },
-      shuttle: { where: 'the Space Shuttle VR', q: 'How high above the ground does the Hubble Space Telescope fly?', choices: ['About 59 km', 'About 5,900 km', 'About 590 km'], hint: 'At the start of the Shuttle VR, the height was shown next to "STS-61".' },
+      apollo17: { where: 'the Apollo 17 VR', q: 'Which rocket carried the Apollo 17 astronauts to the Moon?', choices: ['Space Shuttle', 'Saturn V', "Sputnik's rocket"], hint: 'When it lifted off from the midnight launch pad, its name appeared in the on-screen text. A tall white three-stage rocket.' },
+      shuttle: { where: 'the Space Shuttle VR', q: 'How high above the ground does the Hubble Space Telescope fly?', choices: ['About 59 km', 'About 5,900 km', 'About 590 km'], hint: 'Once the Shuttle reached orbit and you were inside the cabin, the height was shown next to "STS-61" at the top left.' },
       iss: { where: 'the ISS VR', q: 'Someone is hiding on the ISS as a joke. What animal is it?', choices: ['A gorilla', 'A penguin', 'A panda'], hint: 'In Leonardo, the storage room, open the big bag that keeps wriggling.' },
       rover: { where: 'the rover VR', q: 'What do scientists think lies under the ice of Europa?', choices: ['Rivers of lava', 'A big ocean of water', 'A sandy desert'], hint: 'It was on the screen when you arrived on Europa. It is why people think life could be there.' },
       planets: { where: 'the Solar System room VR', q: 'Jupiter is the biggest planet. About how many Earths would fit inside it?', choices: ['13', '130', '1,300'], hint: 'It was shown when you put Jupiter next to Earth in the Solar System room VR. Many more than you think.' },
@@ -441,6 +441,12 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       europa: 'Under the thick ice of Europa, scientists think there is an ocean holding more water than all the oceans of Earth. Life might be there.',
       planets: 'Jupiter is the biggest planet in the Solar System. More than 1,300 Earths would fit inside it.',
       notYet: { rover: 'The VR ended before you reached Europa. Try it again!', planets: 'Take a little longer to look. Tap a planet to see it up close.' },
+      inVr: 'VR · {where}',
+      voyage: 'VR · Your Voyage',
+      loading: 'Loading the VR…',
+      stuck: 'Back to town',
+      clear: 'VR clear! You can answer the rally card question',
+      off: '🥽 Take off the goggles and go back to town',
     },
     award: {
       title: 'Award ceremony',

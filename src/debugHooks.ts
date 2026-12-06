@@ -195,6 +195,8 @@ const sv = {
     allAnswered: () => RALLY.forEach((id) => answerRally(id, RALLY_RIGHT[id])),
     chest: (n: number) => useEarthTown.setState({ chest: n }),
     openChest,
+    /** VR をクリアしたことにする（「VR クリア！」の帯を見る） */
+    vrOk: () => import('./state/earthTown').then((m) => (m.earthTrip.ok = true)),
     say: sayPassword,
     input: earthInput,
     /** 主人公の顔のアップ（目の高さ、正面から）：portrait(0.6, 0.3, 0)。portrait() で戻す */

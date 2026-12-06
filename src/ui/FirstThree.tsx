@@ -6,6 +6,7 @@ import { useStore } from '../state/store'
 import { useStamps } from '../state/stamps'
 import { useSampleLog } from '../state/rover'
 import { useLanding } from '../state/landing'
+import { useInVr } from './useInVr'
 import { useEva } from '../state/eva'
 import { useWalk } from '../state/walk'
 import { useCampaign } from '../state/campaign'
@@ -54,13 +55,15 @@ export function FirstThree() {
   const mars = marsLanded || marsRock
   // スマホ・タブレットは画面がせまいので、ふだんは小さな札（はじめての3つ 0/3）にたたんでおき、押すとひらく
   const [folded, setFolded] = useState(isTouchDevice)
+  // 町の VR（展示・自分の船の航海）のあいだは出さない：VR の中に、ふだんの案内が見えてしまう
+  const vr = useInVr()
 
   // 火星の地表に着いたら、できたことにする
   useEffect(() => {
     if (landingPhase === 'surface' && landingBody === 'mars' && !marsLanded) update({ marsLanded: true })
   }, [landingPhase, landingBody, marsLanded])
 
-  if (closed || mode !== 'flight' || landingPhase !== 'idle' || eva || walk || picking || arriving) return null
+  if (vr.from || vr.voyage || closed || mode !== 'flight' || landingPhase !== 'idle' || eva || walk || picking || arriving) return null
   const t = ui().firstThree
   const all = moon && mars && rock
   const items: { done: boolean; label: string; go?: () => void; goLabel?: string; hint?: string }[] = [
