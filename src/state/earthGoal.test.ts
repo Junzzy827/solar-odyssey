@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { earthGoal } from './earthGoal'
 
-const base = { goal: null, passport: false, stamps: {}, vr: {}, sky: {}, voyage: false, rally: {}, rallyDone: 0 }
+const base = { goal: null, passport: false, stamps: {}, vr: {}, chest: -1, key: false, chart: false, sky: {}, voyage: false, rally: {}, rallyDone: 0 }
 
 describe('宇宙VRラリーの案内', () => {
   it('ブース → VR → （答える）→ 次の VR → 自分の船 → ブース', () => {
@@ -15,7 +15,10 @@ describe('宇宙VRラリーの案内', () => {
     const five = { ...three, vr: { rover: 1, planets: 1 }, rally: { ...three.rally, rover: 1, planets: 1 } }
     expect(earthGoal({ ...three, vr: { rover: 1 }, rally: { ...three.rally, rover: 1 } })).toBe('planets')
     expect(earthGoal(five)).toBe('future')
-    expect(earthGoal({ ...five, voyage: true, rally: { ...five.rally, voyage: 1 } })).toBe('guide')
+    const six = { ...five, voyage: true, rally: { ...five.rally, voyage: 1 }, chest: 2 }
+    expect(earthGoal(six)).toBe('chest-garden')
+    expect(earthGoal({ ...six, key: true })).toBe('chart')
+    expect(earthGoal({ ...six, key: true, chart: true })).toBe('guide')
   })
   it('クリアしたら星さがし。近所の子の「庭へ」は先', () => {
     const done = { ...base, passport: true, rallyDone: 1 }

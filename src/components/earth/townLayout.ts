@@ -1,4 +1,5 @@
 import type { ExhibitId, RocketId, TripId, VrId } from '../../state/earthTown'
+import type { ChestSpot } from '../../state/earthRally'
 
 // 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
 // 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
@@ -193,16 +194,35 @@ export function exhibitDist(e: ExhibitSpot, x: number, z: number) {
 export const CASE = { x: 0, z: MUSEUM_IN.z0 + 2.4, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
-export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'future' | TripId): { x: number; z: number; y: number } {
+export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'future' | TripId | `chest-${ChestSpot}` | 'chart'): { x: number; z: number; y: number } {
   // 未来のコーナー：まん中の台（SV-01）の前。ここに立つと「この船で宇宙へ」が出る（入口の手前だと、となりのシャトルの展示のボタンが出てしまう）
   if (goal === 'future') return { x: FUTURE_SHIPS[0].x - PED_R - 0.9, z: FUTURE_SHIPS[0].z, y: 3.4 }
   if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
+  if (goal === 'chart') return { x: CHART_SPOT.x, z: CHART_SPOT.z, y: 2.6 }
+  if (goal.startsWith('chest-')) {
+    const c = CHEST_AT[goal.slice(6) as ChestSpot]
+    return { x: c.x, z: c.z, y: 2.2 }
+  }
   if (goal === 'observatory') return { x: SCOPE.x, z: SCOPE.z, y: 6.5 }
   if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }
   if (goal === 'case') return { x: CASE.x, z: CASE.z + 1.2, y: 3.4 }
-  const e = spotOf(goal)
+  const e = spotOf(goal as TripId)
   return { x: e.x + Math.sin(e.yaw) * (e.r + 0.9), z: e.z + Math.cos(e.yaw) * (e.r + 0.9), y: 2.4 }
 }
+/** 宝箱を置く所（段階 3b、遊ぶたびに 1 つ）。yaw：箱の正面の向き（町の人が来る側） */
+export const CHEST_AT: Record<ChestSpot, { x: number; z: number; yaw: number }> = {
+  // 給水塔の足もと（南側）
+  tower: { x: 110, z: -33.8, yaw: 0 },
+  // 海辺の見張り台の下
+  lifeguard: { x: 14, z: 79.2, yaw: Math.PI },
+  // ロケットの庭の入口の内がわ
+  garden: { x: 40.5, z: -116.5, yaw: -0.4 },
+  // 天文台のドームの前
+  observatory: { x: 196.5, z: 20.5, yaw: -0.6 },
+}
+/** 古い天文台の星図（塔の中の机）の前に立つ所 */
+export const CHART_SPOT = { x: OLD_FURNITURE.table.x, z: OLD_FURNITURE.table.z + OLD_FURNITURE.table.d / 2 + 0.6 }
+
 /** 6 つの VR の前（展示 3 つ・VR コーナー 2 つ・未来のコーナー）に置く、VR ゴーグルの台 */
 export const GOGGLE_STANDS: (TripId | 'future')[] = ['apollo17', 'shuttle', 'iss', 'rover', 'planets', 'future']
 /** ゴーグルの台を置く所：その VR の前（行き先の印の所）から、展示を見て左へ 1.2 m（相棒は右で待つ）。札は見る人のほうを向く */

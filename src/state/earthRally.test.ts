@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { earthTownJa } from '../i18n/earthTown.ja'
 import { earthTownEn } from '../i18n/earthTown.en'
-import { RALLY, RALLY_RIGHT, RALLY_SEATS, boardCount, rallyCount, rallyOpen, rallyReady, rallyStep } from './earthRally'
+import { CHART_BODIES, PASSWORD, passwordOk, RALLY, RALLY_RIGHT, RALLY_SEATS, boardCount, rallyCount, rallyOpen, rallyReady, rallyStep } from './earthRally'
 
-const base = { stamps: {}, vr: {}, voyage: false, rally: {}, rallyDone: 0 }
+const base = { stamps: {}, vr: {}, voyage: false, rally: {}, rallyDone: 0, key: false, chart: false }
 
 describe('宇宙VRラリー', () => {
   it('はじめは、最初の VR を体験する', () => {
@@ -32,8 +32,12 @@ describe('宇宙VRラリー', () => {
   })
   it('ぜんぶ答えたら受付へ。掲示板は 4 人で止まり、きみが 5 人目', () => {
     const rally = Object.fromEntries(RALLY.map((id) => [id, 1]))
-    const s = { stamps: { apollo17: 1, shuttle: 1, iss: 1 }, vr: { rover: 1, planets: 1 }, voyage: true, rally, rallyDone: 0 }
+    const s0 = { stamps: { apollo17: 1, shuttle: 1, iss: 1 }, vr: { rover: 1, planets: 1 }, voyage: true, rally, rallyDone: 0, key: false, chart: false }
     expect(rallyCount(rally)).toBe(RALLY.length)
+    // 6 つそろったら宝箱 → カギで星図の合言葉 → 受付
+    expect(rallyStep(s0)).toEqual({ kind: 'chest' })
+    expect(rallyStep({ ...s0, key: true })).toEqual({ kind: 'chart' })
+    const s = { ...s0, key: true, chart: true }
     expect(rallyStep(s)).toEqual({ kind: 'finish' })
     expect(boardCount(s)).toBe(RALLY_SEATS - 1)
     expect(boardCount({ ...s, rallyDone: 1 })).toBe(RALLY_SEATS)
@@ -48,5 +52,13 @@ describe('宇宙VRラリー', () => {
       expect(earthTownJa.rally.q[id].choices[RALLY_RIGHT[id]]).toBe(want[id][0])
       expect((earthTownEn as typeof earthTownJa).rally.q[id].choices[RALLY_RIGHT[id]]).toBe(want[id][1])
     }
+  })
+  it('星図の合言葉：4 つの星を順に。えらぶ絵の中にある', () => {
+    expect(passwordOk(PASSWORD)).toBe(true)
+    expect(passwordOk([...PASSWORD].reverse())).toBe(false)
+    expect(passwordOk(PASSWORD.slice(0, 3))).toBe(false)
+    for (const b of PASSWORD) expect(CHART_BODIES).toContain(b)
+    expect(earthTownJa.rally.key.lines.length).toBe(PASSWORD.length)
+    expect((earthTownEn as typeof earthTownJa).rally.key.lines.length).toBe(PASSWORD.length)
   })
 })
