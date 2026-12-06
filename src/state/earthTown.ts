@@ -40,8 +40,8 @@ export type Stamps = Partial<Record<ExhibitId, number>>
 export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; vr: VrDone; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; chest: number; key: boolean; chart: boolean }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, vr: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0, chest: -1, key: false, chart: false }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; vr: VrDone; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; chest: number; key: boolean; chart: boolean; launchDay: boolean }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, vr: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0, chest: -1, key: false, chart: false, launchDay: false }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -71,11 +71,12 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
     chest: typeof o.chest === 'number' && o.chest >= 0 && o.chest < CHEST_SPOTS.length ? Math.floor(o.chest) : -1,
     key: o.key === true,
     chart: o.chart === true && o.key === true,
+    launchDay: o.launchDay === true,
   }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, vr: s.vr, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone, chest: s.chest, key: s.key, chart: s.chart })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, vr: s.vr, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone, chest: s.chest, key: s.key, chart: s.chart, launchDay: s.launchDay })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -91,7 +92,7 @@ type EarthState = {
   phase: EarthPhase
   since: number
   /** はじめに立つ所。street：通りの端（博物館が正面）、museum：博物館の中、ex：その展示の前 */
-  start: 'street' | 'museum' | 'home' | TripId
+  start: 'street' | 'museum' | 'home' | 'future' | TripId
   /** 近くにあるもの（ボタンを出す） */
   near: EarthNear
   /** 開いているカード：話（何行目か）と相手、展示の説明 */
@@ -186,6 +187,10 @@ type EarthState = {
   /** 表彰式の場面（段階 3c）：始まった時刻（0 = なし）と、いまのセリフ */
   cere: number
   cereLine: number
+  /** 打ち上げの日（物語の終わり）：観覧の場面を始めた時刻（0 = なし）、終わりのカード、見終えた（記録） */
+  show: number
+  showEnd: boolean
+  launchDay: boolean
   /** VR ゴーグルをかけた・外した時刻（0 は出さない） */
   vrOn: number
   vrOff: number
@@ -254,6 +259,9 @@ export const useEarthTown = create<EarthState>(() => ({
   award: false,
   cere: 0,
   cereLine: 0,
+  show: 0,
+  showEnd: false,
+  launchDay: slot.load().launchDay,
   vrOn: 0,
   vrOff: 0,
   intro: 0,
@@ -372,8 +380,8 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  const fromVr = ([...EXHIBITS, ...VR_IDS] as string[]).includes(start)
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, notYetVr: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, cere: 0, cereLine: 0, keyCard: false, chartCard: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
+  const fromVr = ([...EXHIBITS, ...VR_IDS, 'future'] as string[]).includes(start)
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, notYetVr: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, cere: 0, cereLine: 0, show: 0, showEnd: false, keyCard: false, chartCard: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -427,10 +435,12 @@ export const ARRIVE = { fade: 0.7, land: 8.5, wide: 9.4, out: 12.8, end: 13.6 }
 /** 宇宙から町へ帰る（自分の船で）。船が発射台に降りる場面のあと、通りの端に立つ */
 export function comeHome() {
   if (useEarthTown.getState().phase !== 'none') return
-  const ship = spaceTrip.ship ?? 'sv01'
-  openEarthTown('home')
-  // 場面は、主人公と町の絵がそろってから（EarthActors が beginArrive を呼ぶ）
-  useEarthTown.setState({ departShip: ship, arrivePending: true, homeAt: Date.now() })
+  // 航海（VR）はここで終わり：宇宙の画面の「VR · きみの航海」と「帰る」ボタンを消す
+  spaceTrip.ship = null
+  // ゴーグルを外すと、未来のコーナーの前（2026-12-06 junji：物語は打ち上げの日の観覧で終わり。自分の船の旅立ち・カプセルの帰りは、町の物語から外した）
+  openEarthTown('future')
+  const s = useEarthTown.getState()
+  if (rallyReady(s) === 'voyage') useEarthTown.setState({ quiz: 'voyage' })
 }
 /** おかえりの場面を始める（町がそろったとき） */
 export function beginArrive() {
@@ -465,11 +475,9 @@ export function startDeparture(id: FutureShipId) {
   window.setTimeout(() => {
     if (useEarthTown.getState().phase !== 'town') return
     useEarthTown.setState({ vrOn: 0 })
-    beginDeparture(id)
+    // 「きみの航海」はふつうの VR：町の発射台のロケット（3 日後に上がる）は使わず、そのまま宇宙へ
+    flyShip(id)
   }, VR_GOGGLES * 1000)
-}
-function beginDeparture(id: FutureShipId) {
-  useEarthTown.setState({ pass: null, depart: earthNow(), departShip: id, talk: null, card: null, book: false, riding: false, night: false })
 }
 
 /** 展示の出来事を始める（町を閉じてから）。どれも、ふだんの入口と同じ関数を呼ぶ */
@@ -486,10 +494,12 @@ export function startExhibit(id: TripId) {
 /** VR ゴーグルをかける時間（秒） */
 export const VR_GOGGLES = 1.6
 function goExhibit(id: TripId) {
+  if (useEarthTown.getState().phase !== 'town') return
+  // 町が暗くなる前に印をつけておく（読みこみ中の VR の画面が、宇宙の画面より先に出るように）
+  earthTrip.from = id
+  earthTrip.ok = false
   leaveEarthTown(async () => {
     useEarthTown.setState({ vrOn: 0 })
-    earthTrip.from = id
-    earthTrip.ok = false
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
     else if (id === 'shuttle') (await import('./shuttle')).openShuttle('pad')
     else if (id === 'iss') (await import('./iss')).openIss()
@@ -603,7 +613,28 @@ export function finishRally() {
   useEarthTown.setState({ rallyDone: Date.now(), cere: earthNow(), cereLine: 0, talk: null, card: null })
   persist()
 }
-export const closeAward = () => useEarthTown.setState({ award: false })
+/** 表彰のカードを閉じる：はじめてなら、そのまま「3 日後」の打ち上げの日へ */
+export function closeAward() {
+  useEarthTown.setState({ award: false })
+  if (!useEarthTown.getState().launchDay) startShow()
+}
+
+// ---- 打ち上げの日（物語の終わり、junji 2026-12-06）：表彰式の 3 日後、2 人は招待席のゲストとして、発射台のロケットの打ち上げを見る ----
+/** はじめの「3 日後」の幕の長さ（秒）。そのあとは旅立ちの場面と同じ時間割（DEPART）で、望遠のロケットが上がる */
+export const SHOW_TITLE = 3.6
+export function startShow() {
+  const s = useEarthTown.getState()
+  if (s.phase !== 'town' || s.show) return
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ show: earthNow(), showEnd: false, talk: null, card: null, quiz: null, book: false, riding: false, pass: null, night: false })
+}
+/** 打ち上げを見終えた（またはとばした）：おわりのカード */
+export function endShow() {
+  if (!useEarthTown.getState().show) return
+  useEarthTown.setState({ show: 0, showEnd: true, launchDay: true })
+  persist()
+}
+export const closeShowEnd = () => useEarthTown.setState({ showEnd: false })
 /** 表彰式の次のセリフへ。最後のあとは、表彰のカード */
 export function nextCere(lines: number) {
   const s = useEarthTown.getState()

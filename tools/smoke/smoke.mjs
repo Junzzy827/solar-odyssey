@@ -355,7 +355,9 @@ async function earthScene(page, name) {
   await page.click('.earth-use button:not(.touch)', { force: true })
   await page.waitForSelector('.earth-card', { timeout: 10000 })
   await sleep(1500)
-  await page.click('.earth-card-buttons button:not(.go)')
+  // 展示のモデルを読む間は 1 コマが数秒かかり、「動きが止まるまで待つ」が 30 秒で切れた（CI 2026-12-06）。上と同じく、見えているのを確かめて force で押す
+  await visibleButton(page, '.earth-card-buttons button:not(.go)')
+  await page.click('.earth-card-buttons button:not(.go)', { force: true })
   // 手帳をもらう → スタンプが押される → きみの展示ケースの前で、新しい品の印が消える
   await page.evaluate(() => window.__sv.earth.passport())
   await page.waitForSelector('.earth-party', { timeout: 10000 })

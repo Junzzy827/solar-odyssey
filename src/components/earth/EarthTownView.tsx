@@ -7,11 +7,11 @@ import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
 import { CHART_BODIES, CHEST_SPOTS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
-import { closeChart, closeKeyCard, endCere, endIntro, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
+import { closeChart, closeKeyCard, closeShowEnd, endCere, endIntro, endShow, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, heroName, partnerName, talkLines } from './EarthActors'
-import { EarthDeparture, WelcomeHome, departT, sceneT } from './EarthDeparture'
+import { EarthDeparture, WelcomeHome, departT, sceneT, showT } from './EarthDeparture'
 import { launch } from './earthLaunch'
 import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
@@ -83,7 +83,7 @@ function PassCard() {
           <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
           <dl>
             <dt>{t.passenger}</dt>
-            <dd>{t.you}</dd>
+            <dd>{heroName()}</dd>
             <dt>{t.ship}</dt>
             <dd>{ship.name}</dd>
             <dt>{t.from}</dt>
@@ -152,6 +152,95 @@ function DepartOverlay() {
       </button>
       <div className="earth-depart-curtain" style={{ opacity: curtain }} />
     </>
+  )
+}
+
+/** 打ち上げの日（物語の終わり）の字：「3 日後」の幕 → 招待席の 2 人 → 秒読み → 発射 → 2 人のひとこと → 暗転して、おわりのカード */
+function ShowOverlay() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 100)
+    return () => window.clearInterval(id)
+  }, [])
+  const t = showT() ?? 0
+  const last = useRef(99)
+  const n = Math.ceil(DEPART.ignite - t)
+  useEffect(() => {
+    if (n === last.current || n > 5 || n < 0) return
+    last.current = n
+    tick(n === 0)
+  }, [n])
+  // 上がって少ししたら、見ている人たちの拍手
+  const clap = t > DEPART.ignite + 2.5
+  useEffect(() => {
+    if (clap) applause()
+  }, [clap])
+  const over = t >= DEPART.end
+  useEffect(() => {
+    if (over) endShow()
+  }, [over])
+  const d = ui().earthTown.show
+  const left = DEPART.ignite - t
+  // 「3 日後」の幕は真っ黒のまま、明けるときにゆっくり
+  const curtain = t < -0.5 ? 1 : t < DEPART.fade ? 1 - (t + 0.5) / (DEPART.fade + 0.5) : t > DEPART.out ? Math.min(1, (t - DEPART.out) / (DEPART.end - DEPART.out - 0.1)) : 0
+  const line = t > 0.8 && t < DEPART.tele + 0.4 ? d.lines[0] : t >= DEPART.wide + 0.5 && t < DEPART.wide + 4 ? d.lines[1] : t >= DEPART.wide + 4 && t < DEPART.out ? d.lines[2] : null
+  return (
+    <>
+      <div className="earth-cine on" />
+      {line && (
+        <div className="earth-depart-note earth-show-line">
+          <em>{line.who === 'me' ? heroName() : partnerName()}</em>
+          {names(line.text)}
+        </div>
+      )}
+      {left > 0 && left <= 5.5 && t >= 0.8 && (
+        <div className="earth-count earth-depart-count">
+          <small>{d.count}</small>
+          <b>T−00:{String(Math.ceil(left)).padStart(2, '0')}</b>
+        </div>
+      )}
+      {t > DEPART.ignite + 1.2 && t < DEPART.wide && <div className="earth-depart-note big">{d.liftoff}</div>}
+      <button className="earth-depart-skip" onPointerDown={(e) => e.stopPropagation()} onClick={endShow}>
+        {d.skip}
+      </button>
+      <div className="earth-depart-curtain" style={{ opacity: curtain }} />
+      {t < -0.4 && (
+        <div className="earth-show-title">
+          <b>{d.title}</b>
+          <small>{d.sub}</small>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** 物語のおわりのカード（打ち上げの日のあと） */
+function ShowEndCard() {
+  const on = useEarthTown((s) => s.showEnd)
+  if (!on) return null
+  const d = ui().earthTown.show
+  return (
+    <div className="earth-party earth-show-end" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="earth-party-card">
+        <small>{d.endSub}</small>
+        <b>{d.end}</b>
+        <p>{names(d.endText)}</p>
+        <div className="earth-show-end-btns">
+          <button onClick={closeShowEnd}>
+            {d.walk}
+            <kbd>E</kbd>
+          </button>
+          <button
+            onClick={() => {
+              closeShowEnd()
+              leaveEarthTown()
+            }}
+          >
+            {d.space}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -824,6 +913,7 @@ function QuizCard() {
 function AwardCard() {
   const on = useEarthTown((s) => s.award)
   const hero = useEarthTown((s) => s.hero)
+  const seen = useEarthTown((s) => s.launchDay)
   useEffect(() => {
     if (!on) return
     const id = window.setTimeout(fanfare, 300)
@@ -853,7 +943,7 @@ function AwardCard() {
         <p className="prize">🥇 {a.prize}</p>
         <p className="prize">🚀 {a.seats}</p>
         <button>
-          {a.ok}
+          {seen ? a.ok : a.next}
           <kbd>E</kbd>
         </button>
       </div>
@@ -1053,6 +1143,7 @@ function EarthPanel() {
   const choosing = hero === null || picking
   const pass = useEarthTown((s) => s.pass)
   const depart = useEarthTown((s) => s.depart)
+  const show = useEarthTown((s) => s.show)
   // 映画のような場面（はじめの打ち上げ・旅立ち・おかえり）のあいだは、行き先の印と「今日の冒険」をかくす（黒い帯や字に重なる）
   const launchCine = useLaunchCine()
   const scene = depart > 0 || arrive > 0
@@ -1080,6 +1171,12 @@ function EarthPanel() {
     return (
       <div className="walk-ui earth-ui">
         <DepartOverlay />
+      </div>
+    )
+  if (show)
+    return (
+      <div className="walk-ui earth-ui">
+        <ShowOverlay />
       </div>
     )
   if (arrive || arrivePending)
@@ -1166,6 +1263,7 @@ function EarthPanel() {
       <KeyCard />
       <ChartCard />
       <AwardCard />
+      <ShowEndCard />
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       {notYetVr && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.rally.vr.notYet[notYetVr]} />}
       <TalkCard />

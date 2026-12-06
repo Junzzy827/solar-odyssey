@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { useLanding } from '../state/landing'
+import { leaveSurface, useLanding } from '../state/landing'
 import { labEnabled } from '../state/surfaceLab'
 import { useEva } from '../state/eva'
 import { useWalk } from '../state/walk'
@@ -9,7 +9,10 @@ import { recallRover } from '../state/rover'
 import { useStore } from '../state/store'
 import { isTouchDevice } from '../state/input'
 import { ISS_SAMPLE, closeIss, openIss, useIss } from '../state/iss'
-import { useShuttle } from '../state/shuttle'
+import { closeShuttle, useShuttle } from '../state/shuttle'
+import { endMission } from '../state/moonMission'
+import { closeSizeCompare } from '../state/sizeCompare'
+import { useInVr } from './useInVr'
 import { ShuttleEntry } from '../components/shuttle/ShuttleEntry'
 import { EARTH_SAMPLE, awardStamp, comeHome, earthTrip, finishVr, openEarthTown, spaceTrip, useEarthTown, type TripId } from '../state/earthTown'
 import { useSizeCompare } from '../state/sizeCompare'
@@ -188,6 +191,86 @@ function EuropaVrNote() {
   )
 }
 
+/** 町の VR を終える：その場面を閉じる（閉じると useEarthReturn が町へもどす） */
+function leaveVr(from: TripId) {
+  if (from === 'apollo17') endMission()
+  else if (from === 'shuttle') closeShuttle()
+  else if (from === 'iss') closeIss()
+  else if (from === 'rover') {
+    if (useLanding.getState().phase === 'surface') leaveSurface()
+    else useLanding.setState({ phase: 'idle', bodyId: null, site: null })
+  } else closeSizeCompare()
+}
+
+/**
+ * 町の VR のあいだの枠：
+ *  - 場面が始まるまでは、暗いゴーグルの中（「VR を読みこんでいます…」）。ふだんの宇宙の画面（航法コンピュータなど）を見せない
+ *  - 始まったら、上に小さく「VR · アポロ17号の VR」
+ *  - 問いが解けるところまで来たら「VR クリア！」と「ゴーグルを外して町へ」（どこで終えればいいか、子どもに分かるように）
+ */
+function VrFrame() {
+  useLang()
+  const vr = useInVr()
+  const moon = useMoonMission((m) => m.phase)
+  const shuttle = useShuttle((s) => s.phase)
+  const iss = useIss((s) => s.phase)
+  const landing = useLanding((l) => l.phase)
+  const size = useSizeCompare((s) => s.id)
+  const townOff = useEarthTown((s) => s.phase === 'none')
+  const [stuck, setStuck] = useState(false)
+  const from = vr.from
+  const begun = from === 'apollo17' ? moon !== 'none' : from === 'shuttle' ? shuttle !== 'none' : from === 'iss' ? iss !== 'none' : from === 'rover' ? landing !== 'idle' : from === 'planets' ? size !== null : true
+  // 場面が始まっても、その画面が出そろうまで少し、読みこみの幕を残す（宇宙の画面が一瞬見えないように）
+  const [started, setStarted] = useState(begun)
+  useEffect(() => {
+    if (!begun) return setStarted(false)
+    const id = window.setTimeout(() => setStarted(true), 1200)
+    return () => window.clearTimeout(id)
+  }, [begun])
+  useEffect(() => {
+    setStuck(false)
+    if (!from || started) return
+    // 読みこみが 25 秒より長くかかったら、町へもどるボタンも出す
+    const id = window.setTimeout(() => setStuck(true), 25000)
+    return () => window.clearTimeout(id)
+  }, [from, started])
+  const t = ui().earthTown.rally
+  // 自分の船の航海（「きみの航海」の VR）：宇宙を飛んでいるあいだも、VR の中だと分かるように
+  if (!from) return vr.voyage && townOff ? <div className="vr-frame-tag">{t.vr.voyage}</div> : null
+  if (!started) {
+    // 町が暗くなりきるまでは、町の暗転に任せる
+    if (!townOff) return null
+    return (
+      <div className="vr-frame-load">
+        <div className="vr-frame-lens" />
+        <p>{t.vr.loading}</p>
+        {stuck && (
+          <button
+            onClick={() => {
+              earthTrip.from = null
+              earthTrip.ok = false
+              openEarthTown(from)
+            }}
+          >
+            {t.vr.stuck}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="vr-frame-tag">{t.vr.inVr.replace('{where}', t.q[from].where)}</div>
+      {vr.ok && (
+        <div className="vr-frame-clear">
+          <b>{t.vr.clear}</b>
+          <button onClick={() => leaveVr(from)}>{t.vr.off}</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** 試しの URL のときだけ出す、地球の町へ入るボタン（町を出たあとに、もう一度入れるように） */
 function EarthEntry() {
   useLang()
@@ -255,6 +338,7 @@ export function LazyScenes() {
       </SceneBoundary>
       <EarthEntry />
       <EuropaVrNote />
+      <VrFrame />
       {/* 島の町（見た目の試作。試しの URL ?island=sample のときだけ） */}
       <SceneBoundary name="island" onBack={closeIsland}>
         <Suspense fallback={null}>{island && <IslandView />}</Suspense>
