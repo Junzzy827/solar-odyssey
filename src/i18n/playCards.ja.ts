@@ -20,6 +20,7 @@ export const playCardsJa = {
     earthTown: { title: '地球の町から', desc: 'フロリダの町で博物館をめぐり、自分の船で宇宙へ' },
     moonMission: { title: 'アポロ17号', desc: '月へ有人飛行。打ち上げから月面まで' },
     voyager2: { title: 'ボイジャー2号', desc: '木星・土星・天王星・海王星をめぐる旅' },
+    iss: { title: '宇宙ステーションの一日', desc: 'ISS の 12 の部屋を浮かんで、食べて、運動して、ねる' },
     hayabusa2: { title: 'はやぶさ2', desc: '小惑星リュウグウにタッチダウン' },
     missions: { title: 'ストーリーモード', desc: '船ごとの任務で星を集める' },
     campaign: { title: '博士の探査隊', desc: '博士と月や火星の岩を探す' },

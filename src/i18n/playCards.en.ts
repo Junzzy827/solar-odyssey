@@ -23,6 +23,7 @@ export const playCardsEn: Translation<typeof playCardsJa> = {
     earthTown: { title: 'Start in a hometown', desc: 'Explore a Florida town and its museum, then fly your own ship to space' },
     moonMission: { title: 'Apollo 17', desc: 'Fly a crew to the Moon, from launch to landing' },
     voyager2: { title: 'Voyager 2', desc: 'The grand tour of the four giant planets' },
+    iss: { title: 'A day on the ISS', desc: 'Float through 12 rooms of the space station: eat, exercise, sleep' },
     hayabusa2: { title: 'Hayabusa2', desc: 'Touch down on asteroid Ryugu' },
     missions: { title: 'Story mode', desc: 'Earn stars on each ship’s missions' },
     campaign: { title: 'The Professor’s Survey Team', desc: 'Hunt for rocks on the Moon and Mars' },

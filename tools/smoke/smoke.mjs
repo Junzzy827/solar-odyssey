@@ -476,6 +476,9 @@ const SCENARIOS = {
     run: async (page) => {
       await page.click('.nav-tab[data-tab="play"]')
       await visibleButton(page, '.nav-entry.moon-mission-start')
+      // 宇宙ステーションの一日：試しの URL なしでも、歴史の偉業の棚にカードがある
+      await page.evaluate(() => document.querySelector('.nav-entry.iss-start')?.scrollIntoView())
+      await visibleButton(page, '.nav-entry.iss-start')
       await page.click('.nav-tab[data-tab="learn"]')
       await visibleButton(page, '.nav-entry.quiz-start')
       await page.click('.nav-tab[data-tab="go"]')

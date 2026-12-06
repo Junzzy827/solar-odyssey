@@ -25,7 +25,7 @@ const loadSurface = () => import('../components/surface/SurfaceView')
 const loadEva = () => import('../components/eva/EvaView')
 const loadWalk = () => import('../components/walk/WalkView')
 const loadMoonMission = () => import('../components/moonMission/MoonMissionView')
-// ISS は試しの URL（?iss=sample）のときだけ読む（先読みもしない）
+// ISS は入るときに読む（先読みはしない。遊ぶタブのカード・博物館・?iss=sample）
 const loadIss = () => import('../components/iss/IssView')
 const loadShuttle = () => import('../components/shuttle/ShuttleView')
 // 地球の町も試しの URL（?earth=sample）のときだけ

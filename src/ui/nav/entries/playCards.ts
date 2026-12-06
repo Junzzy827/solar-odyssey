@@ -7,6 +7,8 @@ import { flightControl } from '../../../state/flight'
 import { startLanding } from '../../../state/landing'
 import { campaignLocked, useCampaign } from '../../../state/campaign'
 import { openEarthTown, useEarthTown } from '../../../state/earthTown'
+import { openIss, useIss } from '../../../state/iss'
+import { issSlot } from '../../../state/saves/iss'
 
 // 「遊ぶ」タブの絵のカードだけにある入口（ほかの入口は、もとからある登録にカードを足した）
 
@@ -87,5 +89,33 @@ registerNav({
     const s = useStore.getState()
     if (s.mode === 'map') s.setMode('flight')
     openEarthTown('street')
+  },
+})
+
+/** 歴史の偉業：宇宙ステーション（ISS）の一日。実験棟デスティニーから入り、12 の部屋を浮かんでくらす（2026-12-06 本番へ） */
+registerNav({
+  id: 'iss',
+  tab: 'play',
+  order: 18,
+  world: 'real',
+  className: 'iss-start',
+  label: () => ui().playCards.cards.iss.title,
+  card: {
+    shelf: 'feats',
+    image: 'play-cards/iss.webp',
+    title: () => ui().playCards.cards.iss.title,
+    desc: () => ui().playCards.cards.iss.desc,
+    tried: () => issSlot.load().visited.length > 0,
+  },
+  use: () => {
+    const { busy } = useNavContext()
+    const mode = useStore((s) => s.mode)
+    return { on: useIss((s) => s.phase !== 'none'), disabled: busy || (mode !== 'flight' && mode !== 'map') }
+  },
+  run: () => {
+    closeEclipses()
+    const s = useStore.getState()
+    if (s.mode === 'map') s.setMode('flight')
+    openIss('us_lab')
   },
 })
