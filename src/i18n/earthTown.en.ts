@@ -123,7 +123,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     ok: 'Yay!',
     close: 'Close',
     name: { apollo17: 'Apollo 17', shuttle: 'Shuttle', iss: 'ISS' },
-    hint: { apollo17: 'Reach orbit around Earth', shuttle: 'Reach space on the Shuttle', iss: 'Try one thing on the ISS' },
+    hint: { apollo17: 'Reach orbit around Earth', shuttle: 'Reach space on the Shuttle', iss: 'Open the wriggling bag in Leonardo, the ISS storage room' },
     count: 'Stamps {n} / 3',
     all: 'You finished all three journeys!',
   },

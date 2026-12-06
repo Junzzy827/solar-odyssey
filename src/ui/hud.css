@@ -90,11 +90,11 @@
 .vr-frame-tag {
   position: fixed;
   left: 50%;
-  bottom: 6px;
+  top: 6px;
   transform: translateX(-50%);
   z-index: 65;
   padding: 3px 12px;
-  border-radius: 999px;
+  border-radius: 14px;
   background: rgba(10, 16, 26, 0.6);
   border: 1px solid rgba(142, 240, 255, 0.5);
   color: #8ef0ff;
@@ -102,11 +102,20 @@
   letter-spacing: 0.06em;
   white-space: nowrap;
   pointer-events: none;
+  text-align: center;
+  max-width: 94vw;
+}
+.vr-frame-tag small {
+  display: block;
+  font-size: 12px;
+  color: #fff4dc;
+  letter-spacing: 0.02em;
+  white-space: normal;
 }
 .vr-frame-clear {
   position: fixed;
   left: 50%;
-  top: 58px;
+  top: 64px;
   transform: translateX(-50%);
   z-index: 66;
   display: flex;
@@ -130,8 +139,15 @@
     transform: translate(-50%, -10px);
   }
 }
+/* スマホと、宇宙を飛ぶ「きみの航海」では下のまん中へ（上は、その画面のメニューに重なる） */
+body.touch .vr-frame-tag,
+.vr-frame-tag.voy {
+  top: auto;
+  bottom: 6px;
+}
 body.touch .vr-frame-clear {
   flex-direction: column;
   gap: 6px;
-  top: 8px;
+  top: auto;
+  bottom: 54px;
 }
