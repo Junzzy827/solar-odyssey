@@ -191,6 +191,8 @@ const sv = {
     finish: finishRally,
     resetRally: () => useEarthTown.setState({ rally: {}, rallyDone: 0, quiz: null, award: false }),
     input: earthInput,
+    /** 主人公の顔のアップ（目の高さ、正面から）：portrait(0.6, 0.3, 0)。portrait() で戻す */
+    portrait: (dist?: number, side = 0, up = 0) => void import('./components/earth/EarthActors').then((m) => (m.earthCtl.portrait = dist ? { dist, side, up } : null)),
     tp: (x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) => void import('./components/earth/EarthActors').then((m) => m.earthTeleport(x, z, yaw, pitch, dist, body)),
     where: () => import('./components/earth/EarthActors').then((m) => ({ ...m.earthWalker })),
     /** 段階 2：相棒の位置と、いる場所の名前 */

@@ -109,6 +109,8 @@ export function EarthActors() {
       side: 0,
       kidCalled: false,
       kidHeight: 1.36,
+      /** 主人公が見えた時刻（相棒を待つのはここから） */
+      heroAt: 0,
       /** 相棒の今の所・いる場所の名前・走っていく道・見えないうちに移る */
       px: 0,
       pz: 0,
@@ -164,6 +166,7 @@ export function EarthActors() {
     const loadHero = async (hero: number) => {
       if (hero === loadedHero) return
       loadedHero = hero
+      st.heroAt = 0
       await prepareVrmClone()
       motions ??= (await fetch(`${base}walk/motions.json`).then((x) => x.json())) as MotionData
       // 相棒は、選ばなかったほうの主人公（段階 2。前は Rocketbox の近所の子）
@@ -308,8 +311,10 @@ export function EarthActors() {
 
     // ---- 冒頭の場面（段階 2）：町と相棒がそろったら始める。相棒が読めなかったら、とばす ----
     if (w.introPending && w.phase === 'town' && w.heroShown && w.worldReady && !w.picking && w.hero !== null) {
+      // 相棒を待つのは主人公が見えてから 40 秒（町に着いた時から数えると、遅い PC では主人公を読むだけで 40 秒を過ぎ、場面がとばされた）
+      if (!st.heroAt) st.heroAt = now
       if (st.kid) startIntro()
-      else if (now - w.since > 40) endIntro()
+      else if (now - st.heroAt > 40) endIntro()
     }
     if (w.intro) {
       earthWalker.x = INTRO.me.x
@@ -522,7 +527,8 @@ export function EarthActors() {
       st.me.stance(null)
     }
     // 自分も、止まっているときはロケットを見上げる
-    if (w.intro && st.me instanceof VrmPerson) {
+    if (earthCtl.portrait && st.me instanceof VrmPerson) st.me.look(null)
+    else if (w.intro && st.me instanceof VrmPerson) {
       // 冒頭：相棒が話すときは相棒を見る（はじめの「見て！」は、いっしょに発射台を見る）
       // 冒頭：2 人とも発射台のほうを、まっすぐ見る
       st.me.look(null)
@@ -813,6 +819,13 @@ export function EarthActors() {
       tmp.look.set(st.cam.x + sideX - Math.sin(st.yaw) * ce * 10, st.cam.y + 0.15 + Math.sin(e) * 10, st.cam.z + sideZ - Math.cos(st.yaw) * ce * 10)
       camera.lookAt(tmp.look)
     }
+    // 撮影用（__sv.earth.portrait(dist, side, up)）：主人公の顔を目の高さの前から撮る
+    if (earthCtl.portrait) {
+      const pr = earthCtl.portrait
+      const a = st.body + Math.PI + pr.side
+      camera.position.set(tmp.head.x + Math.sin(a) * pr.dist, tmp.head.y + pr.up, tmp.head.z + Math.cos(a) * pr.dist)
+      camera.lookAt(tmp.head.x, tmp.head.y + pr.up, tmp.head.z)
+    }
     // 望遠鏡をのぞいているあいだ：カメラは望遠鏡の所から、せまい画角で空を見る
     const cam = camera as THREE.PerspectiveCamera
     if (w.scope) {
@@ -919,7 +932,7 @@ function rallyLines() {
 export const sessionVisits = { count: 0, last: null as ExhibitId | null }
 
 /** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離、body：体の向き（省略時は yaw） */
-export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null }
+export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null, portrait: null as null | { dist: number; side: number; up: number } }
 export function earthTeleport(x: number, z: number, yaw = 0, pitch?: number, dist?: number, body?: number) {
   earthCtl.tp = { x, z, yaw, pitch, dist, body }
 }

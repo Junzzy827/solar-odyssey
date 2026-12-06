@@ -258,7 +258,15 @@ uniform vec3 uShoulder; uniform vec3 uArm; uniform vec3 uShirt; uniform vec3 uPa
 }
 
 async function loadRocketbox(base: string, info: TrialModel) {
-  const gltf = await loadGltf(`${base}${info.src}${info.file}.glb`)
+  // 顔の細かい絵（段階 2、heroLook.ts）。無ければ体の絵だけ
+  const [gltf, faceTex] = await Promise.all([
+    loadGltf(`${base}${info.src}${info.file}.glb`),
+    info.src === HERO ? new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null) : null,
+  ])
+  if (faceTex) {
+    faceTex.colorSpace = THREE.SRGBColorSpace
+    faceTex.anisotropy = 4
+  }
   const root = gltf.scene
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
@@ -273,7 +281,15 @@ async function loadRocketbox(base: string, info: TrialModel) {
 }
 
 async function loadHero(base: string, info: TrialModel) {
-  const gltf = await loadGltf(`${base}${info.src}${info.file}.glb`)
+  // 顔の細かい絵（段階 2、heroLook.ts）。無ければ体の絵だけ
+  const [gltf, faceTex] = await Promise.all([
+    loadGltf(`${base}${info.src}${info.file}.glb`),
+    info.src === HERO ? new THREE.TextureLoader().loadAsync(`${base}${info.src}${info.file}-face.webp`).catch(() => null) : null,
+  ])
+  if (faceTex) {
+    faceTex.colorSpace = THREE.SRGBColorSpace
+    faceTex.anisotropy = 4
+  }
   const root = gltf.scene
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
@@ -283,7 +299,7 @@ async function loadHero(base: string, info: TrialModel) {
     mesh.frustumCulled = false
     // 体の材質（口の中の材質ではない方）に、髪・肌・目の光り方を足す（heroLook.ts）
     const mat = mesh.material as THREE.MeshStandardMaterial
-    if (mat?.isMeshStandardMaterial && !/_mouth/.test(mat.name)) applyHeroLook(mat)
+    if (mat?.isMeshStandardMaterial && !/_mouth/.test(mat.name)) applyHeroLook(mat, mesh.geometry.getAttribute('_faceuv') ? faceTex : null)
   })
   // 見た目は junji さんの気に入った元のまま（トゥーンにしない）。光り方だけ主人公用に足す
   const raw0 = names('hero', root)
