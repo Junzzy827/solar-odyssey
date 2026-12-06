@@ -72,18 +72,21 @@ export function landableBody(): string | null {
 /** 宇宙の場面を止めて地表へ */
 export const landed = (phase = useLanding.getState().phase) => phase !== 'idle'
 
-export function startLanding(bodyId = landableBody()) {
+export function startLanding(bodyId = landableBody(), site: string | null = null) {
   if (!bodyId || !surfaceFor(bodyId) || landed()) return
   // キャンペーン：まだ開いていない星には降りられない
   if (blockedByCampaign(bodyId)) return
   if (document.pointerLockElement) document.exitPointerLock()
-  useLanding.setState({ bodyId, site: null, view: 'eye', ready: false })
+  // site：はじめから別の着陸地点へ（地球の町の VR コーナーから、エウロパのレース場へ直接）
+  useLanding.setState({ bodyId, site, view: 'eye', ready: false })
   recallRover()
   setPhase('fadeIn')
   // 着陸船とローバーの模型は、起動のときには読まない（起動を軽く）。暗転のあいだに読み始める
   for (const file of ['ship-lander.glb', 'rover-orv7.glb']) useGLTF.preload(`${import.meta.env.BASE_URL}models/${file}`)
   // 本物の地形は暗転しているあいだに読んでおく（読み終わるまで地表の場面を出さない）
-  const dem = DEM_BODIES.has(bodyId) ? loadDem(bodyId).catch(() => null) : Promise.resolve(null)
+  const def = site ? siteDef(bodyId, site) : null
+  const demId = def ? demIdFor(def) : bodyId
+  const dem = DEM_BODIES.has(demId) ? loadDem(demId).catch(() => null) : Promise.resolve(null)
   // 火星の地面の素材（Blender で焼いたタイル）も、暗転のあいだに
   const mats = bodyId === 'mars' ? loadMarsGround(currentLevel() === 'low' || lowMemory()).catch(() => null) : null
   const fade = new Promise((r) => window.setTimeout(r, FADE * 1000))

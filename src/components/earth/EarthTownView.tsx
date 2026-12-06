@@ -519,7 +519,7 @@ function PassportCard() {
           <small>{t.solved}</small>
           <strong>
             {n}
-            <span>/4</span>
+            <span>/{RALLY.length}</span>
           </strong>
         </div>
       </header>
@@ -782,6 +782,7 @@ function EarthPanel() {
   const passport = useEarthTown((s) => s.passport)
   const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null || s.quiz !== null || s.award || s.vrOn > 0)
   const notYet = useEarthTown((s) => s.notYet)
+  const notYetVr = useEarthTown((s) => s.notYetVr)
   const since = useEarthTown((s) => s.since)
   const night = useEarthTown((s) => s.night)
   const scope = useEarthTown((s) => s.scope)
@@ -836,6 +837,7 @@ function EarthPanel() {
   // 'shuttle' は展示（中）とロケット（庭）の両方にあるので、中か外かで分ける
   const rocketNear = !inside && ROCKETS.some((r) => r.id === near)
   const exhibit = inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss') ? near : null
+  const vrCorner = inside && (near === 'rover' || near === 'planets') ? near : null
   // 冒頭・旅立ち・おかえりの場面のあいだは、場面の字と帯だけ
   if (intro)
     return (
@@ -908,12 +910,19 @@ function EarthPanel() {
         </div>
       )}
       {!busy && exhibit && <TouchNote id={exhibit} />}
+      {!busy && vrCorner && (
+        <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openCard(vrCorner)}>
+          {`${ui().earthTown.look}：${ui().earthTown.exhibit[vrCorner].title}`}
+          <kbd>E</kbd>
+        </button>
+      )}
       {!busy && near === 'case' && <CaseBanner />}
       <PassportCard />
       <Celebration />
       <QuizCard />
       <AwardCard />
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
+      {notYetVr && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.rally.vr.notYet[notYetVr]} />}
       <TalkCard />
       <ExhibitCard />
       <PassCard />

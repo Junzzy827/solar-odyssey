@@ -12,3 +12,36 @@
 .hud-controls-toggle:hover {
   background: rgba(155, 140, 217, 0.18);
 }
+
+/* 地球の町の VR（エウロパ）：着いたときの説明（問いの答えになる） */
+.vr-fact-note {
+  position: fixed;
+  left: 50%;
+  top: 86px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(560px, calc(100vw - 32px));
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(16, 24, 40, 0.88);
+  border: 1px solid rgba(255, 214, 150, 0.6);
+  color: #ffeccc;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+  cursor: pointer;
+  animation: vr-fact-in 0.6s ease-out both;
+}
+.vr-fact-note small {
+  display: block;
+  margin-bottom: 2px;
+  color: #9fd0ff;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+@keyframes vr-fact-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}

@@ -3,11 +3,11 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type ExhibitId, type FutureShipId } from '../../state/earthTown'
+import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { ASTRO, CASE, EXHIBIT_AT, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, startAt } from './townLayout'
+import { ASTRO, CASE, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, spotOf, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { useStamps } from '../../state/stamps'
@@ -578,8 +578,8 @@ export function EarthActors() {
     if (inside) {
       // 高い通路の上からは、下の展示にはさわれない
       const high = earthWalker.h + groundAt(earthWalker.x, earthWalker.z) > 1.5
-      for (const id of EXHIBITS) {
-        const e = EXHIBIT_AT[id]
+      for (const id of [...EXHIBITS, ...VR_IDS]) {
+        const e = spotOf(id)
         const d = exhibitDist(e, earthWalker.x, earthWalker.z)
         if (!high && d < e.reach && d < best) {
           near = id
@@ -646,7 +646,7 @@ export function EarthActors() {
       else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
       else if (near === 'scope') openScope()
       else if (near === 'future' && w.fship) openPass(w.fship)
-      else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss')) openCard(near)
+      else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss' || near === 'rover' || near === 'planets')) openCard(near)
     }
 
     // ---- 案内役：近くの人を見る。話しているときは体もこちらへ ----
@@ -927,7 +927,7 @@ function rallyLines() {
   return [...home, step.kind === 'answer' ? t.guide.hint.answer : t.guide.hint[step.id]]
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
-export const sessionVisits = { count: 0, last: null as ExhibitId | null }
+export const sessionVisits = { count: 0, last: null as TripId | null }
 
 /** デバッグ・撮影：その場所へ（__sv.earth.tp）。yaw：向き、pitch：カメラの上下、dist：カメラの距離、body：体の向き（省略時は yaw） */
 export const earthCtl = { tp: null as null | { x: number; z: number; yaw: number; pitch?: number; dist?: number; body?: number }, scene: null as THREE.Scene | null, portrait: null as null | { dist: number; side: number; up: number } }

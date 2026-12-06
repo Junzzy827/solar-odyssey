@@ -10,17 +10,19 @@ type SizeCompareState = {
   picks: Pick[]
   /** 寄って見ているもの（全体なら null） */
   focus: string | null
+  /** 上に出すひとこと（地球の町の VR から来たとき、問いの答えになる説明）。なければ null */
+  note: string | null
 }
 
-export const useSizeCompare = create<SizeCompareState>(() => ({ id: null, picks: [], focus: null }))
+export const useSizeCompare = create<SizeCompareState>(() => ({ id: null, picks: [], focus: null, note: null }))
 
 /** 開く（くらべられない星なら地球）。その星もはじめから選んである（ほかのものとおなじに、はずせる） */
-export function openSizeCompare(id?: string | null) {
+export function openSizeCompare(id?: string | null, note: string | null = null, only?: Pick[]) {
   if (document.pointerLockElement) document.exitPointerLock()
   const target = canCompare(id) ? id : 'earth'
-  useSizeCompare.setState({ id: target, picks: [target, ...defaultPicks(target)], focus: null })
+  useSizeCompare.setState({ id: target, picks: only ?? [target, ...defaultPicks(target)], focus: null, note })
 }
-export const closeSizeCompare = () => useSizeCompare.setState({ id: null, focus: null })
+export const closeSizeCompare = () => useSizeCompare.setState({ id: null, focus: null, note: null })
 
 /** くらべるものを足す・はずす */
 export function togglePick(p: Pick) {
