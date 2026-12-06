@@ -165,6 +165,11 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   // 町の中の看板・展示の札（3D の絵）。舞台はフロリダの海辺の町（架空の町コーラルポイント）なので、
   // どの言語でも英語のまま（junji 2026-11-30：博物館の展示がカタカナなのは違和感）
   world: {
+    /** 打ち上げウィークの、街灯の柱の旗（2 種類） */
+    launchWeek: [
+      ['LAUNCH WEEK', 'CORAL POINT'],
+      ['PAD 7', 'LIFTOFF IN 3 DAYS'],
+    ] as [string, string][],
     booth: { title: 'SPACE VR RALLY', sub: 'LAUNCH WEEK · MUSEUM OF SPACE FLIGHT', reception: 'RECEPTION', board: 'FINISHERS', boardSub: 'FIRST 5 JOIN THE AWARD CEREMONY' },
     museumName: 'MUSEUM OF SPACE FLIGHT',
     museumSub: 'CORAL POINT · FLORIDA',

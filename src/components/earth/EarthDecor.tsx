@@ -106,6 +106,142 @@ function Street() {
   )
 }
 
+/** 打ち上げウィーク（町の一大イベント）：通りの上のガーランド（三角の小旗）と、街灯の柱のたての旗。junji 2026-12-06 */
+function LaunchWeek() {
+  const objs = useMemo(() => {
+    const out: THREE.Object3D[] = []
+    // ガーランド：南の街灯 → 北の街灯 → 南の街灯…と、通りの上をジグザグに渡す
+    const south = LAMPS.filter((l) => l.z < ROAD.z && Math.abs(l.x) <= 84).sort((a, b) => a.x - b.x)
+    const north = LAMPS.filter((l) => l.z > ROAD.z && Math.abs(l.x) <= 84).sort((a, b) => a.x - b.x)
+    const ends: THREE.Vector3[] = []
+    for (const l of [...south, ...north].sort((a, b) => a.x - b.x)) ends.push(new THREE.Vector3(l.x, 4.75, l.z))
+    const cord: number[] = []
+    const flags: { p: THREE.Vector3; yaw: number; c: string }[] = []
+    const cols = ['#c8352b', '#f3efe2', '#2a4f8f', '#e9b93a']
+    const SAG = 0.85
+    const at = (a: THREE.Vector3, b: THREE.Vector3, t: number) => new THREE.Vector3().lerpVectors(a, b, t).setY(a.y + (b.y - a.y) * t - SAG * 4 * t * (1 - t))
+    let n = 0
+    for (let i = 0; i + 1 < ends.length; i++) {
+      const a = ends[i]
+      const b = ends[i + 1]
+      const N = 24
+      for (let k = 0; k < N; k++) {
+        const p = at(a, b, k / N)
+        const q = at(a, b, (k + 1) / N)
+        cord.push(p.x, p.y, p.z, q.x, q.y, q.z)
+      }
+      const len = Math.hypot(b.x - a.x, b.z - a.z)
+      const yaw = Math.atan2(-(b.z - a.z), b.x - a.x)
+      const count = Math.floor((len - 1.2) / 0.62)
+      for (let k = 0; k < count; k++) {
+        const t = (0.6 + k * 0.62) / len
+        flags.push({ p: at(a, b, t), yaw, c: cols[n++ % cols.length] })
+      }
+    }
+    const line = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cord, 3)), new THREE.LineBasicMaterial({ color: '#3b3a36' }))
+    out.push(line)
+    // 小旗：上の辺が縄にそう、下向きの三角
+    const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.24, 0, 0, 0.24, 0, 0, 0, -0.46, 0], 3))
+    tri.computeVertexNormals()
+    const flagMesh = instanced(
+      tri,
+      new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }),
+      flags.map((f) => ({ p: [f.p.x, f.p.y, f.p.z] as [number, number, number], yaw: f.yaw, color: f.c })),
+      false,
+    )
+    flagMesh.receiveShadow = false
+    out.push(flagMesh)
+    // 街灯の柱のたての旗（2 種類を交互に）。通りに向かって張り出す
+    const words = ui().earthTown.world.launchWeek
+    const flagTex = (i: number) => {
+      const c = document.createElement('canvas')
+      c.width = 256
+      c.height = 640
+      const g = c.getContext('2d')!
+      g.fillStyle = i ? '#1f3d73' : '#b8322a'
+      g.fillRect(0, 0, 256, 640)
+      g.fillStyle = 'rgba(255,255,255,0.9)'
+      g.fillRect(0, 0, 256, 18)
+      g.fillRect(0, 622, 256, 18)
+      // 星 or ロケット
+      g.save()
+      g.translate(128, 200)
+      g.fillStyle = '#f6efdc'
+      if (i) {
+        for (let k = 0; k < 5; k++) {
+          const r = k ? 34 : 70
+          const x = k ? Math.cos(k * 1.3) * 72 : 0
+          const y = k ? Math.sin(k * 1.3) * 60 : 0
+          g.beginPath()
+          for (let j = 0; j < 10; j++) {
+            const a = -Math.PI / 2 + (j * Math.PI) / 5
+            const rr = j % 2 ? r * 0.42 : r
+            g.lineTo(x + Math.cos(a) * rr * (k ? 0.45 : 1), y + Math.sin(a) * rr * (k ? 0.45 : 1))
+          }
+          g.fill()
+        }
+      } else {
+        g.beginPath()
+        g.moveTo(0, -110)
+        g.quadraticCurveTo(34, -50, 28, 60)
+        g.lineTo(-28, 60)
+        g.quadraticCurveTo(-34, -50, 0, -110)
+        g.fill()
+        g.beginPath()
+        g.moveTo(-28, 20)
+        g.lineTo(-58, 84)
+        g.lineTo(-28, 70)
+        g.moveTo(28, 20)
+        g.lineTo(58, 84)
+        g.lineTo(28, 70)
+        g.fill()
+        g.fillStyle = '#f2b13c'
+        g.beginPath()
+        g.moveTo(-18, 66)
+        g.quadraticCurveTo(0, 130, 18, 66)
+        g.fill()
+      }
+      g.restore()
+      g.save()
+      g.translate(0, 360)
+      drawSign(g, [{ text: words[i][0], size: 46, track: 0.06, gap: 0.5, bold: true }, { text: words[i][1], size: 22, track: 0.16 }], 256, 230, null, '#f6efdc', { pad: 18 })
+      g.restore()
+      const t = new THREE.CanvasTexture(c)
+      t.colorSpace = THREE.SRGBColorSpace
+      t.anisotropy = 4
+      return t
+    }
+    const plane = new THREE.PlaneGeometry(0.9, 2.25)
+    const near = LAMPS.filter((l) => Math.abs(l.x) <= 108)
+    for (const i of [0, 1]) {
+      const mat = new THREE.MeshStandardMaterial({ map: flagTex(i), roughness: 0.9, side: THREE.DoubleSide })
+      const mine = near.filter((_, k) => k % 2 === i)
+      // 柱から、通りのほうへ 0.55 m 張り出す。面は通りを横切る向き（通りを歩くと正面に見える）
+      out.push(instanced(plane, mat, mine.map((l) => ({ p: [l.x, 3.35, l.z + (l.z < ROAD.z ? 0.55 : -0.55)] as [number, number, number], yaw: Math.PI / 2 }))))
+    }
+    return out
+  }, [])
+  useEffect(
+    () => () => {
+      for (const o of objs) {
+        const m = o as THREE.Mesh
+        m.geometry.dispose()
+        const mat = m.material as THREE.MeshStandardMaterial
+        mat.map?.dispose()
+        mat.dispose()
+      }
+    },
+    [objs],
+  )
+  return (
+    <>
+      {objs.map((o, i) => (
+        <primitive key={i} object={o} />
+      ))}
+    </>
+  )
+}
+
 /** 博物館の前の広場の、柱の旗（ロケット・月・土星・星の絵） */
 function MuseumFront() {
   const m = MUSEUM
@@ -347,6 +483,7 @@ export function EarthDecor() {
   return (
     <>
       <Street />
+      <LaunchWeek />
       <MuseumFront />
       <Far />
       <Clouds />
