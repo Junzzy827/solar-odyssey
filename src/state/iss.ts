@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { issSlot } from './saves/iss'
 import { markDone, startVisit } from '../components/iss/day/plan'
 
-// 宇宙ステーション（ISS）の一日。いまは試しの URL（?iss=sample）で：実験棟デスティニーから入り、12 の部屋（モジュール）を
+// 宇宙ステーション（ISS）の一日。遊ぶタブの「歴史の偉業」のカード（と地球の町の博物館）から入る。?iss=sample は起動してすぐ入る試しの URL。実験棟デスティニーから入り、12 の部屋（モジュール）を
 // ハッチを通ってどこへでも浮かんで行ける（段階 2）。デスティニーには 3 つの印（水の玉・自転車こぎ・地球の窓）。
 // 宇宙の場面は止めて、ISS の中の場面（components/iss/IssView）を出す。
 // 流れ：none → loading（暗い幕・はじめの部屋の読みこみ）→ inside（中を浮かぶ。となりの部屋は近づくと読む）→ none
