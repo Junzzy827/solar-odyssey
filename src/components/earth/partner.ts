@@ -26,6 +26,16 @@ export const INTRO = {
   mid: { x: START.street.x + RIGHT.x * 0.52, y: 1.02, z: START.street.z + RIGHT.z * 0.52 },
 }
 
+/** 表彰式（段階 3c）：受付の台の前に 2 人ならんでリナのほうを向く（yaw 0 = -z）。
+ *  カメラ wide：右ななめ前から、リナと 2 人。kids：台の内がわ（リナの右うしろ）から、2 人の顔とメダル */
+export const CERE = {
+  me: { x: BOOTH.x - 0.5, z: BOOTH.z + 1.75, yaw: 0 },
+  partner: { x: BOOTH.x + 0.5, z: BOOTH.z + 1.75, yaw: 0 },
+  // 横から：ブースの右の柱のあいだを通して、リナ（左）と 2 人（右）
+  wide: { cam: { x: BOOTH.x + 4.8, y: 1.55, z: BOOTH.z + 0.25 }, at: { x: BOOTH.x - 0.2, y: 1.1, z: BOOTH.z + 0.6 } },
+  kids: { cam: { x: BOOTH.x + 1.15, y: 1.5, z: BOOTH.z - 0.55 }, at: { x: BOOTH.x, y: 1.0, z: BOOTH.z + 1.75 } },
+}
+
 /** 受付のブースで待つ所（台の左前。受付に来た主人公のとなり） */
 export const BOOTH_WAIT: Spot = { x: BOOTH.x - 1.5, z: BOOTH.z + 2.7, yaw: 0 }
 /** 冒頭のあと、ブースへ走る道（広場の花だんのあいだを通る） */

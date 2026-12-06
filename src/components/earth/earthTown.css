@@ -1539,10 +1539,13 @@ body.touch .earth-rally-chip {
   font-weight: 700;
 }
 .earth-award-seats span.me {
-  width: 64px;
+  width: 118px;
   height: auto;
   border-radius: 12px;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
   background: #ffd796;
   padding: 4px;
   animation: earth-stamp-in 0.7s 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
@@ -1554,6 +1557,8 @@ body.touch .earth-rally-chip {
   border-radius: 8px;
 }
 .earth-award-seats span.me em {
+  flex-basis: 100%;
+  text-align: center;
   font-style: normal;
   font-size: 11px;
 }
@@ -1954,4 +1959,54 @@ body.touch .earth-intro-say p {
   border: 2px solid #b9a27a;
   border-radius: 50%;
   transform: rotate(-14deg);
+}
+
+/* ---- 表彰式の場面（段階 3c） ---- */
+.earth-cere .earth-intro-say.guide b {
+  color: #ffb7d0;
+}
+.earth-cere-mic {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  font-style: normal;
+  background: linear-gradient(#ffe1ec, #f3e7c9);
+  border: 2px solid rgba(255, 214, 150, 0.6);
+}
+body.touch .earth-cere-mic {
+  width: 50px;
+  height: 50px;
+  font-size: 24px;
+}
+.earth-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.earth-confetti i {
+  position: absolute;
+  top: -20px;
+  border-radius: 1px;
+  animation-name: earth-confetti-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes earth-confetti-fall {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  50% {
+    transform: translate(18px, 55vh) rotate(calc(var(--r) * 0.5));
+  }
+  100% {
+    transform: translate(-12px, 112vh) rotate(var(--r));
+    opacity: 0.8;
+  }
 }

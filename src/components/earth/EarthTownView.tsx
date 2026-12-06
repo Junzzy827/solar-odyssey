@@ -7,7 +7,7 @@ import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
 import { CHART_BODIES, CHEST_SPOTS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
-import { closeChart, closeKeyCard, endIntro, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
+import { closeChart, closeKeyCard, endCere, endIntro, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, heroName, partnerName, talkLines } from './EarthActors'
@@ -16,7 +16,7 @@ import { launch } from './earthLaunch'
 import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
 import { touchStep } from './EarthMuseumPlay'
-import { fanfare, tick } from './earthSound'
+import { applause, fanfare, tick } from './earthSound'
 import '../walk/WalkView.css'
 import './earthTown.css'
 
@@ -213,6 +213,76 @@ function IntroOverlay() {
         onClick={(e) => {
           e.stopPropagation()
           endIntro()
+        }}
+      >
+        {t.skip}
+      </button>
+    </div>
+  )
+}
+
+/** {me}・{partner} を名前に */
+const names = (text: string) => text.split('{me}').join(heroName()).split('{partner}').join(partnerName())
+
+/** 紙ふぶき（表彰式）：画面の上から舞い落ちる色の紙。key を変えると、もう一度 */
+function Confetti() {
+  const [bits] = useState(() =>
+    Array.from({ length: 70 }, (_, i) => ({
+      x: Math.random() * 100,
+      d: Math.random() * 1.2,
+      t: 2.6 + Math.random() * 2.2,
+      r: Math.random() * 720 - 360,
+      w: 6 + Math.random() * 6,
+      c: ['#ffd25a', '#ff6b6b', '#5ad1ff', '#8cff7a', '#ffffff', '#ff9ff3'][i % 6],
+    })),
+  )
+  return (
+    <div className="earth-confetti" aria-hidden>
+      {bits.map((b, i) => (
+        <i key={i} style={{ left: `${b.x}%`, width: b.w, height: b.w * 0.45, background: b.c, animationDelay: `${b.d}s`, animationDuration: `${b.t}s`, ['--r' as string]: `${b.r}deg` }} />
+      ))}
+    </div>
+  )
+}
+
+/** 表彰式の場面（段階 3c）：受付の前で、リナが 2 人の名前を呼ぶ。拍手と紙ふぶき、メダル、ごほうびは打ち上げの日の見学席 */
+function CereOverlay() {
+  const line = useEarthTown((s) => s.cereLine)
+  const hero = useEarthTown((s) => s.hero) ?? 0
+  const t = ui().earthTown.rally.cere
+  const l = t.lines[line]
+  useEffect(() => {
+    // 名前を呼ばれたら拍手、メダルでファンファーレ
+    if (line === 1) applause(4.5)
+    if (line === 3) {
+      fanfare()
+      window.setTimeout(() => applause(3), 900)
+    }
+  }, [line])
+  if (!l) return null
+  const who = l.who
+  const face = who === 'me' ? hero : 1 - hero
+  return (
+    <div className="earth-intro earth-cere" onPointerDown={(e) => e.stopPropagation()} onClick={() => nextCere(t.lines.length)}>
+      <div className="earth-cine on" />
+      {(line === 1 || line === 3) && <Confetti key={`c${line}`} />}
+      {line === 0 && <div className="earth-intro-tag">{t.tag}</div>}
+      <div className={`earth-intro-say ${who}`} key={line}>
+        {who === 'guide' ? <em className="earth-cere-mic">🎤</em> : <img src={`${import.meta.env.BASE_URL}earth/hero-face-${face}.webp`} alt="" draggable={false} />}
+        <div>
+          <b>{who === 'me' ? heroName() : who === 'partner' ? partnerName() : ui().earthTown.guide.name}</b>
+          <p>{names(l.text)}</p>
+        </div>
+        <button>
+          {t.next}
+          <kbd>E</kbd>
+        </button>
+      </div>
+      <button
+        className="earth-depart-skip"
+        onClick={(e) => {
+          e.stopPropagation()
+          endCere()
         }}
       >
         {t.skip}
@@ -750,7 +820,7 @@ function QuizCard() {
   )
 }
 
-/** 表彰式（仮）：先着 5 名の 5 人目。4 つの席の人と、きみ */
+/** 表彰のカード（表彰式の場面のあと）：先着 5 名の 5 人目。4 つの席の人と、きみたち 2 人。メダルと見学席 */
 function AwardCard() {
   const on = useEarthTown((s) => s.award)
   const hero = useEarthTown((s) => s.hero)
@@ -773,13 +843,15 @@ function AwardCard() {
             ) : (
               <span key={i} className="me">
                 <img src={`${import.meta.env.BASE_URL}earth/hero-${hero ?? 0}.webp`} alt="" draggable={false} />
+                <img src={`${import.meta.env.BASE_URL}earth/hero-${1 - (hero ?? 0)}.webp`} alt="" draggable={false} />
                 <em>{a.seat}</em>
               </span>
             ),
           )}
         </div>
-        <p>{a.text}</p>
+        <p>{names(a.text)}</p>
         <p className="prize">🥇 {a.prize}</p>
+        <p className="prize">🚀 {a.seats}</p>
         <button>
           {a.ok}
           <kbd>E</kbd>
@@ -941,6 +1013,7 @@ function EarthPanel() {
   const dusk = useEarthTown((s) => s.dusk)
   const arrive = useEarthTown((s) => s.arrive)
   const intro = useEarthTown((s) => s.intro > 0)
+  const cere = useEarthTown((s) => s.cere > 0)
   const arrivePending = useEarthTown((s) => s.arrivePending)
   const [run, setRun] = useState(false)
   useEffect(() => bindEarthKeys(), [])
@@ -995,6 +1068,12 @@ function EarthPanel() {
     return (
       <div className="walk-ui earth-ui">
         <IntroOverlay />
+      </div>
+    )
+  if (cere)
+    return (
+      <div className="walk-ui earth-ui">
+        <CereOverlay />
       </div>
     )
   if (depart)

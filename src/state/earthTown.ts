@@ -183,6 +183,9 @@ type EarthState = {
   quiz: RallyId | null
   /** 表彰式の幕を出している */
   award: boolean
+  /** 表彰式の場面（段階 3c）：始まった時刻（0 = なし）と、いまのセリフ */
+  cere: number
+  cereLine: number
   /** VR ゴーグルをかけた・外した時刻（0 は出さない） */
   vrOn: number
   vrOff: number
@@ -249,6 +252,8 @@ export const useEarthTown = create<EarthState>(() => ({
   chartCard: false,
   quiz: null,
   award: false,
+  cere: 0,
+  cereLine: 0,
   vrOn: 0,
   vrOff: 0,
   intro: 0,
@@ -368,7 +373,7 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
   }
   if (document.pointerLockElement) document.exitPointerLock()
   const fromVr = ([...EXHIBITS, ...VR_IDS] as string[]).includes(start)
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, notYetVr: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, keyCard: false, chartCard: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, notYetVr: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, cere: 0, cereLine: 0, keyCard: false, chartCard: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -594,10 +599,19 @@ export function sayPassword(seq: readonly string[]) {
 export function finishRally() {
   const s = useEarthTown.getState()
   if (s.rallyDone || rallyCount(s.rally) < RALLY.length || !s.chart) return
-  useEarthTown.setState({ rallyDone: Date.now(), award: true, talk: null })
+  if (document.pointerLockElement) document.exitPointerLock()
+  useEarthTown.setState({ rallyDone: Date.now(), cere: earthNow(), cereLine: 0, talk: null, card: null })
   persist()
 }
 export const closeAward = () => useEarthTown.setState({ award: false })
+/** 表彰式の次のセリフへ。最後のあとは、表彰のカード */
+export function nextCere(lines: number) {
+  const s = useEarthTown.getState()
+  if (!s.cere) return
+  if (s.cereLine + 1 >= lines) endCere()
+  else useEarthTown.setState({ cereLine: s.cereLine + 1 })
+}
+export const endCere = () => useEarthTown.setState({ cere: 0, cereLine: 0, award: true })
 
 // ---- 冒頭の場面（段階 2）：相棒と 2 人で、発射台のロケットを見る ----
 export function startIntro() {

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
+import { startIntro, endIntro, nextIntro, nextCere, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
@@ -14,7 +14,8 @@ import { useStamps } from '../../state/stamps'
 import { bodies } from '../../state/registry'
 import { DEPART_CAM, DEPART_KID, DEPART_KID_YAW, departCam, departFov, departView, resetDepartCam, sceneT } from './EarthDeparture'
 import { KICK_DECK, KickScooter } from './kickScooter'
-import { INTRO, TO_BOOTH, partnerSpot } from './partner'
+import { CERE, INTRO, TO_BOOTH, partnerSpot } from './partner'
+import { wearMedal } from './medal'
 import { chime, footstep, setEarthSound, startEarthSound, stopEarthSound, tick } from './earthSound'
 
 // 地球の町の人：自分（後ろから見るカメラ）、近所の子、博物館の案内役（学芸員のリナ）、歩道を歩く町の人。
@@ -107,6 +108,8 @@ export function EarthActors() {
       side: 0,
       kidCalled: false,
       kidHeight: 1.36,
+      /** 表彰式の金メダル（段階 3c）：かけた人と、そのメダル */
+      medal: { me: null as null | { who: object; m: THREE.Object3D }, kid: null as null | { who: object; m: THREE.Object3D } },
       /** 主人公が見えた時刻（相棒を待つのはここから） */
       heroAt: 0,
       /** 相棒の今の所・いる場所の名前・走っていく道・見えないうちに移る */
@@ -304,7 +307,7 @@ export function EarthActors() {
       // おかえりのあいだ、ふだんの打ち上げは止める（旅立ちは、発射台のロケットに乗る：EarthDeparture が点火の時刻を決める）
       if (scn.mode === 'down' && (launch.next !== Infinity || launch.ignite >= 0)) scheduleLaunch(Infinity)
     }
-    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0 || w.pass !== null || w.depart > 0 || w.arrive > 0 || w.intro > 0
+    const talking = w.talk !== null || w.card !== null || w.hero === null || w.picking || w.scope || w.dusk > 0 || w.pass !== null || w.depart > 0 || w.arrive > 0 || w.intro > 0 || w.cere > 0
     const inside = insideMuseum(earthWalker.x, earthWalker.z)
 
     // ---- 冒頭の場面（段階 2）：町と相棒がそろったら始める。相棒が読めなかったら、とばす ----
@@ -314,10 +317,11 @@ export function EarthActors() {
       if (st.kid) startIntro()
       else if (now - st.heroAt > 40) endIntro()
     }
-    if (w.intro) {
-      earthWalker.x = INTRO.me.x
-      earthWalker.z = INTRO.me.z
-      st.body = st.yaw = INTRO.me.yaw
+    if (w.intro || w.cere) {
+      const at = w.cere ? CERE.me : INTRO.me
+      earthWalker.x = at.x
+      earthWalker.z = at.z
+      st.body = st.yaw = at.yaw
       st.vx = st.vz = 0
       st.looked = true
     }
@@ -526,7 +530,7 @@ export function EarthActors() {
     }
     // 自分も、止まっているときはロケットを見上げる
     if (earthCtl.portrait && st.me instanceof VrmPerson) st.me.look(null)
-    else if (w.intro && st.me instanceof VrmPerson) {
+    else if ((w.intro || w.cere) && st.me instanceof VrmPerson) {
       // 冒頭：相棒が話すときは相棒を見る（はじめの「見て！」は、いっしょに発射台を見る）
       // 冒頭：2 人とも発射台のほうを、まっすぐ見る
       st.me.look(null)
@@ -647,6 +651,7 @@ export function EarthActors() {
     if (earthInput.use) {
       earthInput.use = false
       if (w.intro) nextIntro(ui().earthTown.intro.lines.length)
+      else if (w.cere) nextCere(ui().earthTown.rally.cere.lines.length)
       else if (w.depart || w.arrive || w.vrOn) {
         // 場面のあいだは何もしない
       } else if (w.pass) startDeparture(w.pass)
@@ -679,7 +684,7 @@ export function EarthActors() {
       g.look(dg < 6 ? tmp.head : null)
       const want = dg < 3.5 ? Math.atan2(-(earthWalker.x - GUIDE.x), -(earthWalker.z - GUIDE.z)) : GUIDE.yaw
       g.group.rotation.y = turnTo(g.group.rotation.y, want, dt * 2)
-      g.pose(w.talk !== null && w.who === 'guide' && w.talk === 0 ? 'wave' : 'idle', 0, dt)
+      g.pose((w.talk !== null && w.who === 'guide' && w.talk === 0) || (w.cere && w.cereLine === 1) ? 'wave' : 'idle', 0, dt)
     }
 
     // ---- 天文学者：近くの人を見る。話しているときは体もこちらへ ----
@@ -749,7 +754,18 @@ export function EarthActors() {
       earthPartner.z = st.pz
       earthPartner.key = st.pKey
       const dkk = Math.hypot(earthWalker.x - st.px, earthWalker.z - st.pz)
-      if (w.intro) {
+      if (w.cere) {
+        // 表彰式：主人公のとなりに立って、リナのほうを向く
+        st.px = CERE.partner.x
+        st.pz = CERE.partner.z
+        st.pPath = []
+        st.pWarp = false
+        st.kidYaw = CERE.partner.yaw
+        kd.group.position.set(st.px, groundAt(st.px, st.pz), st.pz)
+        earthPartner.x = st.px
+        earthPartner.z = st.pz
+        kd.look(null)
+      } else if (w.intro) {
         // 冒頭：2 人で発射台のほうを向く。話す人は、相手のほうを見る
         st.kidYaw = INTRO.partner.yaw
         kd.look(null)
@@ -759,7 +775,19 @@ export function EarthActors() {
         kd.look(watching ? launch.pos : dkk < 9 ? tmp.head : null)
       } else kd.look(null)
       kd.group.rotation.y = st.kidYaw
-      kd.pose(moving > 0.2 ? 'run' : w.talk === 0 && w.who === 'kid' ? 'wave' : 'idle', 0, dt, moving)
+      kd.pose(moving > 0.2 ? 'run' : w.talk === 0 && w.who === 'kid' && !w.cere ? 'wave' : 'idle', 0, dt, moving)
+    }
+
+    // ---- 表彰式の金メダル：リナにかけてもらってから（場面の 4 行目から）ずっと ----
+    const medalOn = w.rallyDone > 0 && (!w.cere || w.cereLine >= 3)
+    for (const [k, p, h] of [['me', st.me, st.height], ['kid', st.kid, st.kidHeight]] as const) {
+      const cur = st.medal[k]
+      if (medalOn && p instanceof VrmPerson && cur?.who !== p) {
+        cur?.m.removeFromParent()
+        st.medal[k] = { who: p, m: wearMedal(p.group, h) }
+      }
+      const now2 = st.medal[k]
+      if (now2) now2.m.visible = medalOn && now2.who === p
     }
 
     // ---- 町の人：打ち上げのあいだは立ち止まって見上げる ----
@@ -872,12 +900,18 @@ export function EarthActors() {
     } else if (w.intro && !sc2) {
       cam.position.set(INTRO.cam.x, groundAt(INTRO.cam.x, INTRO.cam.z) + INTRO.cam.y, INTRO.cam.z)
       cam.lookAt(INTRO.mid.x, groundAt(INTRO.mid.x, INTRO.mid.z) + INTRO.mid.y, INTRO.mid.z)
+    } else if (w.cere && !sc2) {
+      // 表彰式：リナが話すときは横から全体、2 人が話す・メダルをもらうときは台の内がわから 2 人の顔
+      const who = ui().earthTown.rally.cere.lines[w.cereLine]?.who
+      const c = who === 'guide' && w.cereLine !== 3 ? CERE.wide : CERE.kids
+      cam.position.set(c.cam.x, groundAt(c.cam.x, c.cam.z) + c.cam.y, c.cam.z)
+      cam.lookAt(c.at.x, groundAt(c.at.x, c.at.z) + c.at.y, c.at.z)
     }
     const teleK = THREE.MathUtils.smoothstep(launch.t, 14, 20)
     const openFov = 3.2 + (11 - 3.2) * teleK
     st.me.group.visible = !sc2
     // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
-    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : introTele ? 2.6 / Math.min(1, cam.aspect) : w.intro ? 40 : WALK_FOV
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : introTele ? 2.6 / Math.min(1, cam.aspect) : w.intro || w.cere ? 40 / Math.min(1, cam.aspect) ** 0.5 : WALK_FOV
     const nearZ = w.scope ? 20 : 0.1
     if (Math.abs(cam.fov - fov) > 1e-4 || cam.near !== nearZ) {
       cam.fov = fov

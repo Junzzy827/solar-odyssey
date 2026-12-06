@@ -184,3 +184,27 @@ export function fanfare() {
     osc.stop(at + 1.3)
   })
 }
+
+/** 拍手（表彰式）：たくさんの手をたたく音を、白い雑音の短い粒で。secs 秒、だんだん小さく */
+export function applause(secs = 4) {
+  if (!n) return
+  const { c, white } = n
+  const t0 = c.currentTime
+  const claps = Math.round(secs * 38)
+  for (let i = 0; i < claps; i++) {
+    const at = t0 + Math.random() * secs
+    const fade = 1 - (at - t0) / secs
+    const src = c.createBufferSource()
+    src.buffer = white
+    const bp = c.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.value = 900 + Math.random() * 1600
+    bp.Q.value = 1.2
+    const g = c.createGain()
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime((0.05 + Math.random() * 0.05) * (0.35 + 0.65 * fade), at + 0.004)
+    g.gain.exponentialRampToValueAtTime(0.0005, at + 0.05 + Math.random() * 0.04)
+    src.connect(bp).connect(g).connect(n.out)
+    src.start(at, Math.random() * 2.5, 0.12)
+  }
+}
