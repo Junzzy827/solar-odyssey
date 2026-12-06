@@ -152,7 +152,12 @@ function useEarthReturn() {
     const offs = [
       watch(useMoonMission, 'apollo17', (s) => s.phase, (s) => APOLLO_DONE.has(s.phase)),
       watch(useShuttle, 'shuttle', (s) => s.phase, (s) => s.scene === 'orbit' && s.phase === 'cabin'),
-      watch(useIss, 'iss', (s) => s.phase, (s, p) => p.phase !== 'none' && (s.today.length > p.today.length || s.done.length > p.done.length)),
+      // ISS：かくれているゴリラを見つけたら（ラリーの問いの答え。前に見つけていれば、中に入ったらすぐ）
+      watch(useIss, 'iss', (s) => s.phase, (s) => s.phase !== 'loading' && s.items.includes('gorilla')),
+      // シャトル：ラリーの VR では、発射台を歩かずに、すぐ乗りこむ（短い版）
+      useShuttle.subscribe((s, p) => {
+        if (earthTrip.from === 'shuttle' && s.phase === 'pad' && p.phase !== 'pad') void import('../state/shuttle').then((m) => m.boardShuttle())
+      }),
       // 探査車の VR：エウロパの地表に着いたら（着いたときに、氷の下の海の話が出る）
       watch(useLanding, 'rover', (s) => (s.phase === 'idle' ? 'none' : s.phase), (s) => s.phase === 'surface'),
       // 太陽系の部屋の VR：大きさくらべを 4 秒より長く見たら
@@ -235,8 +240,31 @@ function VrFrame() {
     return () => window.clearTimeout(id)
   }, [from, started])
   const t = ui().earthTown.rally
-  // 自分の船の航海（「きみの航海」の VR）：宇宙を飛んでいるあいだも、VR の中だと分かるように
-  if (!from) return vr.voyage && townOff ? <div className="vr-frame-tag">{t.vr.voyage}</div> : null
+  const rally = useEarthTown((s) => s.rally)
+  // 自分の船の航海（「きみの航海」の VR）：宇宙を飛んでいるあいだも、VR の中だと分かるように。
+  // 行き先（月）が出て少ししたら、クリアの帯（ゴーグルを外して町へ）
+  const [voyOk, setVoyOk] = useState(false)
+  const inVoyage = !from && vr.voyage && townOff
+  useEffect(() => {
+    if (!inVoyage) return setVoyOk(false)
+    const id = window.setTimeout(() => setVoyOk(true), 12000)
+    return () => window.clearTimeout(id)
+  }, [inVoyage])
+  if (!from)
+    return inVoyage ? (
+      <>
+        <div className="vr-frame-tag voy">
+          {t.vr.voyage}
+          {rally.voyage === undefined && <small>{t.q.voyage.q}</small>}
+        </div>
+        {voyOk && (
+          <div className="vr-frame-clear">
+            <b>{t.vr.clear}</b>
+            <button onClick={comeHome}>{t.vr.off}</button>
+          </div>
+        )}
+      </>
+    ) : null
   if (!started) {
     // 町が暗くなりきるまでは、町の暗転に任せる
     if (!townOff) return null
@@ -260,7 +288,11 @@ function VrFrame() {
   }
   return (
     <>
-      <div className="vr-frame-tag">{t.vr.inVr.replace('{where}', t.q[from].where)}</div>
+      <div className="vr-frame-tag">
+        {t.vr.inVr.replace('{where}', t.q[from].where)}
+        {/* まだ答えていない問いを、VR のあいだも見えるように（何を見つければいいか、まよわない） */}
+        {rally[from] === undefined && !vr.ok && <small>{t.q[from].q}</small>}
+      </div>
       {vr.ok && (
         <div className="vr-frame-clear">
           <b>{t.vr.clear}</b>

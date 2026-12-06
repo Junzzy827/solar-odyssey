@@ -134,7 +134,7 @@ export const earthTownJa = {
     ok: 'やった！',
     close: 'とじる',
     name: { apollo17: 'アポロ17号', shuttle: 'シャトル', iss: 'ISS' },
-    hint: { apollo17: '地球を回る軌道に乗る', shuttle: 'シャトルで宇宙に着く', iss: 'ISS で何か 1 つやってみる' },
+    hint: { apollo17: '地球を回る軌道に乗る', shuttle: 'シャトルで宇宙に着く', iss: 'ISS の倉庫「レオナルド」で、もぞもぞ動く袋を開ける' },
     /** {n} は数字に置きかえる */
     count: 'スタンプ {n} / 3',
     all: '3 つの旅を、ぜんぶやりとげた！',

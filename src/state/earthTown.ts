@@ -502,7 +502,8 @@ function goExhibit(id: TripId) {
     useEarthTown.setState({ vrOn: 0 })
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
     else if (id === 'shuttle') (await import('./shuttle')).openShuttle('pad')
-    else if (id === 'iss') (await import('./iss')).openIss()
+    // ISS は、ゴリラのかくれている倉庫（レオナルド）のとなりの部屋から（ラリーの短い版）
+    else if (id === 'iss') (await import('./iss')).openIss('node3')
     else if (id === 'rover') await goEuropa()
     else await goPlanets()
   })
