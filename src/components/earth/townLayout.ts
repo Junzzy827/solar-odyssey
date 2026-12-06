@@ -1,4 +1,4 @@
-import type { ExhibitId, RocketId } from '../../state/earthTown'
+import type { ExhibitId, RocketId, TripId, VrId } from '../../state/earthTown'
 
 // 地球の町の配置（m、y が上、-z が北＝博物館の向き）。平らな地面（高さ 0）。
 // 東西の通り（z = 18）に面して、北側のまん中に宇宙の博物館、向かいに小さな広場、両側に家がならぶ。
@@ -70,6 +70,14 @@ export const EXHIBIT_AT: Record<ExhibitId, ExhibitSpot> = {
   iss: { x: (ISS_LINE.x0 + ISS_LINE.x1) / 2, z: ISS_LINE.z + 2.5, r: 0, yaw: 0, zone: { x0: ISS_LINE.x0, x1: ISS_LINE.x1, z0: ISS_LINE.z, z1: ISS_LINE.z + 2.5 }, reach: 0.8 },
   // （ISS の奥の半分の下は「きみの展示ケース」の前なので、近くにしない）
 }
+/** 宇宙VRラリーの VR コーナー（段階 3）：丸い台の上の展示。右の壁ぎわ（アポロの月面と未来のコーナーのあいだ）に探査車、
+ *  左（ハッブルと、はやぶさ2 の下）に太陽系の部屋。yaw は見る人の側（ホールのまん中）を向く */
+export const VR_AT: Record<VrId, ExhibitSpot> = {
+  rover: { x: 24, z: -45, r: 2.6, yaw: -Math.PI / 2, reach: 2.4 },
+  planets: { x: -16.5, z: -32, r: 3.2, yaw: Math.PI / 2, reach: 2.4 },
+}
+/** 展示か VR コーナーの場所 */
+export const spotOf = (id: TripId): ExhibitSpot => (id === 'rover' || id === 'planets' ? VR_AT[id] : EXHIBIT_AT[id])
 /**
  * 昔の天文台（junji 2026-12-03：格納庫の隅の、そこだけノスタルジックな薄暗い一角）。
  * 年表の先（北）に立つ、丸い石の塔と、緑青の銅のドーム（junji 07:34：「取ってつけた小屋」から作り直し）。
@@ -185,16 +193,29 @@ export function exhibitDist(e: ExhibitSpot, x: number, z: number) {
 export const CASE = { x: 0, z: MUSEUM_IN.z0 + 2.4, gap: 2.8 }
 export const caseSpot = (i: number) => ({ x: CASE.x + (i - 1) * CASE.gap, z: CASE.z })
 /** 行き先の印を立てる所 */
-export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'future' | ExhibitId): { x: number; z: number; y: number } {
+export function goalAt(goal: 'garden' | 'guide' | 'case' | 'observatory' | 'future' | TripId): { x: number; z: number; y: number } {
   // 未来のコーナー：まん中の台（SV-01）の前。ここに立つと「この船で宇宙へ」が出る（入口の手前だと、となりのシャトルの展示のボタンが出てしまう）
   if (goal === 'future') return { x: FUTURE_SHIPS[0].x - PED_R - 0.9, z: FUTURE_SHIPS[0].z, y: 3.4 }
   if (goal === 'garden') return { x: GARDEN.gate.x, z: GARDEN.gate.z, y: 5 }
   if (goal === 'observatory') return { x: SCOPE.x, z: SCOPE.z, y: 6.5 }
   if (goal === 'guide') return { x: GUIDE.x, z: GUIDE.z, y: 2.6 }
   if (goal === 'case') return { x: CASE.x, z: CASE.z + 1.2, y: 3.4 }
-  const e = EXHIBIT_AT[goal]
+  const e = spotOf(goal)
   return { x: e.x + Math.sin(e.yaw) * (e.r + 0.9), z: e.z + Math.cos(e.yaw) * (e.r + 0.9), y: 2.4 }
 }
+/** 6 つの VR の前（展示 3 つ・VR コーナー 2 つ・未来のコーナー）に置く、VR ゴーグルの台 */
+export const GOGGLE_STANDS: (TripId | 'future')[] = ['apollo17', 'shuttle', 'iss', 'rover', 'planets', 'future']
+/** ゴーグルの台を置く所：その VR の前（行き先の印の所）から、展示を見て左へ 1.2 m（相棒は右で待つ）。札は見る人のほうを向く */
+export function goggleStandAt(id: TripId | 'future') {
+  const g = goalAt(id)
+  const c = id === 'future' ? FUTURE_SHIPS[0] : spotOf(id)
+  const vx = c.x - g.x
+  const vz = c.z - g.z
+  const l = Math.hypot(vx, vz) || 1
+  const v = { x: vx / l, z: vz / l }
+  return { x: g.x + v.z * 1.2, z: g.z - v.x * 1.2, yaw: Math.atan2(-v.x, -v.z) }
+}
+
 /** 宇宙VRラリーのイベントブース（junji 2026-12-05：博物館の入口の右の空き地。ひさしと街灯のあいだ）。
  *  テントの下に受付の台、左に「クリアした人数」の掲示板。通りのほう（+z）を向く */
 export const BOOTH = { x: 17, z: -4.6, w: 3.4, d: 2.4, counter: { w: 2.6, d: 0.6, h: 1.05, z: 0.3 }, board: { x: -2.6, z: 0.6, w: 1.5, h: 1.05, top: 2.25 } }
@@ -208,8 +229,8 @@ export const START = {
   museum: { x: 0, z: -12, yaw: 0 },
 }
 /** 展示から帰ってきたとき立つ所：展示の前（入口の側）で、展示のほうを向く */
-export function startAt(ex: ExhibitId) {
-  const e = EXHIBIT_AT[ex]
+export function startAt(ex: TripId) {
+  const e = spotOf(ex)
   const d = e.r + 2.2
   const x = e.x + Math.sin(e.yaw) * d
   const z = e.z + Math.cos(e.yaw) * d
@@ -494,8 +515,10 @@ let circles: Circle[] | null = null
 export function posts(): Circle[] {
   if (circles) return circles
   const out: Circle[] = [...trees()]
-  for (const e of Object.values(EXHIBIT_AT)) if (!e.zone) out.push({ x: e.x, z: e.z, r: e.r })
+  for (const e of [...Object.values(EXHIBIT_AT), ...Object.values(VR_AT)]) if (!e.zone) out.push({ x: e.x, z: e.z, r: e.r })
   for (const h of HUNG) out.push({ ...plaqueAt(h), r: 0.45 })
+  // VR ゴーグルの台
+  for (const id of GOGGLE_STANDS) out.push({ ...goggleStandAt(id), r: 0.28 })
   // 入口のひさしの柱
   for (const c of CANOPY_POSTS) out.push({ ...c, r: 0.2 })
   // 広場の旗の柱

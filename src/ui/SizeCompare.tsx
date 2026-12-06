@@ -222,6 +222,7 @@ function Shelf({ id, picks, focus }: { id: string; picks: readonly string[]; foc
 function Stage({ id }: { id: string }) {
   const picks = useSizeCompare((s) => s.picks)
   const focus = useSizeCompare((s) => s.focus)
+  const note = useSizeCompare((s) => s.note)
   const items = useMemo(() => lineup(picks.includes(id) ? id : null, picks), [id, picks])
   const t = ui().sizeCompare
   useLang()
@@ -267,6 +268,7 @@ function Stage({ id }: { id: string }) {
         </button>
       </header>
       <div className="sc-foot">
+        {note && <p className="sc-note">{note}</p>}
         {caption && <p className="sc-caption">{caption}</p>}
         {focus ? (
           <button className="secondary sc-back" onClick={() => focusOn(null)}>

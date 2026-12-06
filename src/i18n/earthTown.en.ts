@@ -64,7 +64,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   talkAstro: '💬 Talk to Hal',
   hero: { title: 'Who will you be?', sub: 'You can change this later', change: 'Hero' },
   count: { soon: 'LAUNCH', ignite: 'IGNITION', liftoff: 'LIFTOFF' },
-  goal: { garden: 'Rocket Garden', guide: 'Rina at the entrance booth', case: 'Your display case', observatory: 'Observatory', future: 'The future corner', apollo17: 'Apollo 17 exhibit', shuttle: 'Shuttle exhibit', iss: 'ISS exhibit' },
+  goal: { garden: 'Rocket Garden', guide: 'Rina at the entrance booth', case: 'Your display case', observatory: 'Observatory', future: 'The future corner', apollo17: 'Apollo 17 exhibit', shuttle: 'Shuttle exhibit', iss: 'ISS exhibit', rover: 'Rover corner', planets: 'Solar System room' },
   quest: {
     title: "Today's adventure",
     garden: 'See the real size of rockets in the Rocket Garden',
@@ -102,7 +102,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     title: 'Astronaut Passport',
     sub: 'Finish a journey to get its stamp',
     gift: 'You got a rally card!',
-    giftSub: 'Try the VR experiences in the museum and solve the 4 questions. Each VR you clear adds a stamp',
+    giftSub: 'Try the VR experiences in the museum and solve the 6 questions. Each VR you clear adds a stamp',
     ok: 'Yay!',
     close: 'Close',
     name: { apollo17: 'Apollo 17', shuttle: 'Shuttle', iss: 'ISS' },
@@ -165,6 +165,9 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   // 町の中の看板・展示の札（3D の絵）。舞台はフロリダの海辺の町（架空の町コーラルポイント）なので、
   // どの言語でも英語のまま（junji 2026-11-30：博物館の展示がカタカナなのは違和感）
   world: {
+    /** VR コーナーの説明の札と、VR ゴーグルの台の札 */
+    vrCorner: { rover: ['EUROPA ROVER · VR', 'Drive on the ice of Jupiter\'s moon'] as [string, string], planets: ['THE SOLAR SYSTEM · VR', 'Planets side by side, true to size'] as [string, string] },
+    vrStand: 'VR',
     /** 打ち上げウィークの、街灯の柱の旗（2 種類） */
     launchWeek: [
       ['LAUNCH WEEK', 'CORAL POINT'],
@@ -283,7 +286,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     lines: [
       "Hello! Welcome to Launch Week at the Museum of Space. I'm Rina, at reception.",
       "This week we're running the Space VR Rally. Every corner of the museum has become a VR experience.",
-      'Live a real space journey in VR and you will find the answer to a question on your rally card. Solve all 4, then come back here.',
+      'Live a real space journey in VR and you will find the answer to a question on your rally card. Solve all 6, then come back here.',
       'The first 5 finishers get to join the award ceremony! The board next to me shows how many have finished. Hurry!',
     ],
     again: ['Welcome back! How was it?', "There are more journeys in the other exhibits. Go and have a look."],
@@ -292,10 +295,12 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       apollo17: 'You still need the Apollo 17 VR. It is the Moon diorama, just inside the entrance on the right.',
       shuttle: 'Next is the Space Shuttle VR, in front of the big Shuttle in the middle of the museum.',
       iss: 'Next is the ISS VR. The space station rooms are lined up past the Shuttle.',
+      rover: 'Next is the rover VR. It is the rover on the ice platform, by the right wall of the museum.',
+      planets: 'Next is the Solar System room VR. It is the platform with the planets, on the left side of the museum.',
       voyage: 'Last is "Your Voyage". Pick a ship in the future corner by the east wall.',
       answer: 'There is a question you can already answer. Open your rally card.',
     },
-    finish: ['What, you solved all 4? Show me your card.', '...All correct! You are number 5, just in time. Let the award ceremony begin!'],
+    finish: ['What, you solved all 6? Show me your card.', '...All correct! You are number 5, just in time. Let the award ceremony begin!'],
     after: ['Congratulations on the award! You are this town\'s very own astronaut now.', 'Hal the astronomer at the observatory can help you search for stars. You can fly to any star you find from "Star search" on your card.'],
     back: {
       apollo17: ['Welcome back! You made the journey toward the Moon.', 'I put the Moon rock you brought back in "Your display case" at the back. Go and see.'],
@@ -325,6 +330,16 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       year: 'Since 2000 · Living in space',
       text: ['A home 400 km up that goes around Earth every 90 minutes.', '15 countries built it together, and people have lived there ever since.', 'Eat space food and spend a day on board.'],
     },
+    rover: {
+      title: 'Rover ORV-7',
+      year: "Europa, Jupiter's moon · Driving on ice",
+      text: ["Europa is one of Jupiter's moons, covered all over in ice.", 'Drive a robot rover along a course on the ice plain.', 'Pass through the gates of light and race to the finish!'],
+    },
+    planets: {
+      title: 'Solar System room',
+      year: 'Size compare · Line up the planets',
+      text: ['What happens when you put the biggest planet next to Earth?', 'See the real difference in size with your own eyes.'],
+    },
     go: 'Try it in VR',
     close: 'Close',
   },
@@ -336,6 +351,8 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
       apollo17: ["Let's try the Apollo 17 VR! They say it takes you all the way to the Moon."],
       shuttle: ['Shuttle next! You get to fix the Hubble telescope in space.'],
       iss: ['The ISS VR! I wonder what living in space feels like.', "Hey, there's a rumor that something is hiding somewhere on the ISS."],
+      rover: ['The rover VR! You get to drive a rover on a moon made of ice.'],
+      planets: ['The Solar System room. I wonder how different the planets are in size.'],
       voyage: ['Last one is "Your Voyage"! You pick the ship you want in the future corner.'],
     },
     answer: ["Show me your card! I bet you can answer that one now."],
@@ -358,11 +375,13 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     title: 'Space VR Rally',
     open: '📋 Rally card',
     sub: 'Try the VR, then solve the questions',
-    count: '{n} / 4',
+    count: '{n} / 6',
     q: {
       apollo17: { where: 'the Apollo 17 VR', q: 'Which rocket carried the Apollo 17 astronauts to the Moon?', choices: ['Space Shuttle', 'Saturn V', "Sputnik's rocket"], hint: 'The tall white rocket standing on the pad at dusk, at the start of the VR.' },
       shuttle: { where: 'the Space Shuttle VR', q: 'How high above the ground does the Hubble Space Telescope fly?', choices: ['About 59 km', 'About 5,900 km', 'About 590 km'], hint: 'At the start of the Shuttle VR, the height was shown next to "STS-61".' },
       iss: { where: 'the ISS VR', q: 'Someone is hiding on the ISS as a joke. What animal is it?', choices: ['A gorilla', 'A penguin', 'A panda'], hint: 'In Leonardo, the storage room, open the big bag that keeps wriggling.' },
+      rover: { where: 'the rover VR', q: 'What do scientists think lies under the ice of Europa?', choices: ['Rivers of lava', 'A big ocean of water', 'A sandy desert'], hint: 'It was on the screen when you arrived on Europa. It is why people think life could be there.' },
+      planets: { where: 'the Solar System room VR', q: 'Jupiter is the biggest planet. About how many Earths would fit inside it?', choices: ['13', '130', '1,300'], hint: 'It was shown when you put Jupiter next to Earth in the Solar System room VR. Many more than you think.' },
       voyage: { where: 'the "Your Voyage" VR', q: 'After lifting off from Coral Point, where do you go first?', choices: ['Mars', 'The Moon', 'Saturn'], hint: 'It was shown when you boarded your ship in orbit. It is the closest world to the town.' },
     },
     ok2: 'CORRECT',
@@ -379,10 +398,15 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     next: { card: 'Get a rally card at the entrance booth', answer: 'You can answer a question!', finish: 'Go to Rina at the entrance booth' },
     play: 'Next: {where}',
     goggles: { on: 'VR goggles on', off: 'VR goggles off' },
+    vr: {
+      europa: 'Under the thick ice of Europa, scientists think there is an ocean holding more water than all the oceans of Earth. Life might be there.',
+      planets: 'Jupiter is the biggest planet in the Solar System. More than 1,300 Earths would fit inside it.',
+      notYet: { rover: 'The VR ended before you reached Europa. Try it again!', planets: 'Take a little longer to look. Tap a planet to see it up close.' },
+    },
     award: {
       title: 'Award ceremony',
       sub: 'Space VR Rally · Launch Week',
-      text: 'You are number 5 of the first 5! You solved every question from the 4 VR experiences.',
+      text: 'You are number 5 of the first 5! You solved every question from the 6 VR experiences.',
       prize: 'You got a commemorative gold medal',
       seat: 'No. 5',
       ok: 'Thank you!',

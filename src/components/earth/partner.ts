@@ -2,7 +2,7 @@
 // 段階 2 は「決まった場所」で待つ：はじめは主人公のとなり → 受付のブースへ走っていく → 次の VR の前 → ぜんぶ解けたらブース。
 // （段階 4 で、うしろをついて歩くようにする）。ブラウザに頼らない計算だけ（テストできるように分けた）
 import { rallyStep, type RallyAnswers } from '../../state/earthRally'
-import type { Stamps } from '../../state/earthTown'
+import type { Stamps, VrDone } from '../../state/earthTown'
 import { BOOTH, START, goalAt, LAUNCH_PAD } from './townLayout'
 
 export type Spot = { x: number; z: number; yaw: number }
@@ -35,7 +35,7 @@ export const TO_BOOTH: { x: number; z: number }[] = [
   { x: BOOTH_WAIT.x, z: BOOTH_WAIT.z },
 ]
 
-type PartnerState = { passport: boolean; stamps: Stamps; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
+type PartnerState = { passport: boolean; stamps: Stamps; vr: VrDone; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
 
 /** 相棒がいる所。key が変わったら移る（冒頭 → ブースは走る、ほかは見えないうちに） */
 export function partnerSpot(s: PartnerState): { key: string; spot: Spot } {

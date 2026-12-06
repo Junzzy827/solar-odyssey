@@ -15,6 +15,13 @@ export type EarthPhase = 'none' | 'fadeIn' | 'town' | 'leave'
 /** 博物館の展示（追体験できる出来事） */
 export type ExhibitId = 'apollo17' | 'shuttle' | 'iss'
 export const EXHIBITS: ExhibitId[] = ['apollo17', 'shuttle', 'iss']
+/** 宇宙VRラリーの、展示のほかの VR コーナー（段階 3）：探査車（エウロパのレース）・太陽系の部屋（大きさくらべ） */
+export type VrId = 'rover' | 'planets'
+export const VR_IDS: VrId[] = ['rover', 'planets']
+/** VR コーナーを体験した時刻 */
+export type VrDone = Partial<Record<VrId, number>>
+/** VR で出かける所（展示 3 つ + VR コーナー 2 つ） */
+export type TripId = ExhibitId | VrId
 /** ロケットの庭の実物大のロケット */
 export type RocketId = 'early' | 'shuttle' | 'saturn' | 'reuse'
 /** 話せる人：博物館の学芸員、はじめに声をかけてくる近所の子 */
@@ -24,7 +31,7 @@ export type SkyId = 'moon' | 'jupiter' | 'saturn'
 export const SKY_IDS: SkyId[] = ['moon', 'jupiter', 'saturn']
 export type SkyFound = Partial<Record<SkyId, true>>
 /** 近くで話せる・見られるもの */
-export type EarthNear = TalkWho | ExhibitId | RocketId | 'case' | 'scope' | 'future' | null
+export type EarthNear = TalkWho | TripId | RocketId | 'case' | 'scope' | 'future' | null
 /** 未来のコーナーの模型（このアプリの船） */
 export type FutureShipId = 'sv01' | 'heron' | 'sorakaze' | 'meguri' | 'amatsu'
 /** 手帳のスタンプ：やりとげた展示 → 押した時刻（ms） */
@@ -33,8 +40,8 @@ export type Stamps = Partial<Record<ExhibitId, number>>
 export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0 }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; vr: VrDone; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, vr: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0 }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -42,6 +49,8 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const stamps: Stamps = {}
   if (o.stamps && typeof o.stamps === 'object') for (const id of EXHIBITS) if (typeof o.stamps[id] === 'number') stamps[id] = o.stamps[id]
   const n = Object.keys(stamps).length
+  const vr: VrDone = {}
+  if (o.vr && typeof o.vr === 'object') for (const id of VR_IDS) if (typeof o.vr[id] === 'number') vr[id] = o.vr[id]
   const sky: SkyFound = {}
   if (o.sky && typeof o.sky === 'object') for (const id of SKY_IDS) if (o.sky[id] === true) sky[id] = true
   const rally: RallyAnswers = {}
@@ -51,17 +60,19 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
     garden: o.garden === true,
     passport: o.passport === true || n > 0,
     stamps,
+    vr,
     caseSeen: typeof o.caseSeen === 'number' ? Math.max(0, Math.min(n, Math.floor(o.caseSeen))) : 0,
     sky,
     astro: o.astro === true || Object.keys(sky).length > 0,
     voyage: o.voyage === true,
     rally,
-    rallyDone: typeof o.rallyDone === 'number' && rallyCount(rally) === RALLY.length ? o.rallyDone : 0,
+    // クリアした人は、あとから問いが増えてもクリアのまま
+    rallyDone: typeof o.rallyDone === 'number' ? o.rallyDone : 0,
   }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, vr: s.vr, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -77,13 +88,13 @@ type EarthState = {
   phase: EarthPhase
   since: number
   /** はじめに立つ所。street：通りの端（博物館が正面）、museum：博物館の中、ex：その展示の前 */
-  start: 'street' | 'museum' | 'home' | ExhibitId
+  start: 'street' | 'museum' | 'home' | TripId
   /** 近くにあるもの（ボタンを出す） */
   near: EarthNear
   /** 開いているカード：話（何行目か）と相手、展示の説明 */
   talk: number | null
   who: TalkWho
-  card: ExhibitId | null
+  card: TripId | null
   /** 博物館の中にいる */
   inside: boolean
   /** 人の模型を読み終えた */
@@ -111,6 +122,8 @@ type EarthState = {
   /** 宇宙飛行士手帳をもらった */
   passport: boolean
   stamps: Stamps
+  /** VR コーナー（探査車・太陽系の部屋）を体験した */
+  vr: VrDone
   /** 展示ケースで見た持ち帰り品の数（スタンプより少なければ、新しい品がある） */
   caseSeen: number
   /** 手帳を開いている */
@@ -121,6 +134,8 @@ type EarthState = {
   celebrate: ExhibitId | null
   /** 帰ってきたが、スタンプにはまだ足りなかった展示（お知らせを出す） */
   notYet: ExhibitId | null
+  /** 帰ってきたが、まだ体験したことにならなかった VR コーナー */
+  notYetVr: VrId | null
   /** 展示をさわった回数（段を切りはなす・とびらを開ける・部屋を光らせる） */
   touch: Record<ExhibitId, number>
   /** 天文台：望遠鏡で見つけた天体、天文学者に会ったことがある */
@@ -192,11 +207,13 @@ export const useEarthTown = create<EarthState>(() => ({
   kidNote: 0,
   passport: slot.load().passport,
   stamps: slot.load().stamps,
+  vr: slot.load().vr,
   caseSeen: slot.load().caseSeen,
   book: false,
   gift: false,
   celebrate: null,
   notYet: null,
+  notYetVr: null,
   touch: { apollo17: 0, shuttle: 0, iss: 0 },
   sky: slot.load().sky,
   astro: slot.load().astro,
@@ -325,7 +342,7 @@ export const earthActive = () => useEarthTown.getState().phase !== 'none'
 const setPhase = (phase: EarthPhase) => useEarthTown.setState({ phase, since: earthNow() })
 
 /** 展示から出かけた出来事。終わったら町（その展示の前）へもどる（LazyScenes の useEarthReturn が見る） */
-export const earthTrip = { from: null as ExhibitId | null, ok: false }
+export const earthTrip = { from: null as TripId | null, ok: false }
 
 export function openEarthTown(start: EarthState['start'] = EARTH_START) {
   if (useEarthTown.getState().phase !== 'none') return
@@ -335,8 +352,8 @@ export function openEarthTown(start: EarthState['start'] = EARTH_START) {
     return
   }
   if (document.pointerLockElement) document.exitPointerLock()
-  const fromVr = (EXHIBITS as string[]).includes(start)
-  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
+  const fromVr = ([...EXHIBITS, ...VR_IDS] as string[]).includes(start)
+  useEarthTown.setState({ start, near: null, talk: null, card: null, inside: start !== 'street' && start !== 'home', peopleReady: false, worldReady: false, heroShown: false, launchNote: 0, goal: null, riding: false, picking: false, kidNote: 0, book: false, gift: false, celebrate: null, notYet: null, notYetVr: null, touch: { apollo17: 0, shuttle: 0, iss: 0 }, night: false, scope: false, found: null, foundNew: false, dusk: 0, pass: null, depart: 0, departShip: null, arrive: 0, arrivePending: false, homeAt: 0, quiz: null, award: false, vrOn: 0, vrOff: fromVr ? earthNow() + EARTH_FADE : 0, intro: 0, introLine: 0, introPending: start === 'street' && !useEarthTown.getState().passport })
   setPhase('fadeIn')
   window.setTimeout(() => {
     if (useEarthTown.getState().phase === 'fadeIn') setPhase('town')
@@ -436,7 +453,7 @@ function beginDeparture(id: FutureShipId) {
 }
 
 /** 展示の出来事を始める（町を閉じてから）。どれも、ふだんの入口と同じ関数を呼ぶ */
-export function startExhibit(id: ExhibitId) {
+export function startExhibit(id: TripId) {
   const s = useStore.getState()
   if (s.mode === 'map') s.setMode('flight')
   const w = useEarthTown.getState()
@@ -448,15 +465,44 @@ export function startExhibit(id: ExhibitId) {
 }
 /** VR ゴーグルをかける時間（秒） */
 export const VR_GOGGLES = 1.6
-function goExhibit(id: ExhibitId) {
+function goExhibit(id: TripId) {
   leaveEarthTown(async () => {
     useEarthTown.setState({ vrOn: 0 })
     earthTrip.from = id
     earthTrip.ok = false
     if (id === 'apollo17') (await import('./moonMission')).startMoonMission('launch')
     else if (id === 'shuttle') (await import('./shuttle')).openShuttle('pad')
-    else (await import('./iss')).openIss()
+    else if (id === 'iss') (await import('./iss')).openIss()
+    else if (id === 'rover') await goEuropa()
+    else await goPlanets()
   })
+}
+
+/** 探査車コーナーの VR：エウロパの「コナマラの氷原」（やさしいレースのコース）に着陸し、ローバーを出した所から */
+async function goEuropa() {
+  const [{ startLanding }, { rallyArrive }, { flightControl }] = await Promise.all([import('./landing'), import('./rally'), import('./flight')])
+  const st = useStore.getState()
+  st.setTarget('europa')
+  st.setAutopilot(false)
+  flightControl.jumpTo = 'europa'
+  flightControl.jumps++
+  rallyArrive.rover = true
+  startLanding('europa', 'conamara')
+}
+/** 太陽系の部屋の VR：大きさくらべを、木星から */
+async function goPlanets() {
+  ;(await import('./sizeCompare')).openSizeCompare('jupiter', ui().earthTown.rally.vr.planets, ['jupiter', 'earth'])
+}
+/** VR コーナーから帰ってきた：体験した印をつけ、その問いが答えられれば、カードを開く */
+export function finishVr(id: VrId, ok: boolean) {
+  const s = useEarthTown.getState()
+  if (!ok) {
+    if (!s.vr[id]) useEarthTown.setState({ notYetVr: id })
+    return
+  }
+  const vr = s.vr[id] ? s.vr : { ...s.vr, [id]: Date.now() }
+  useEarthTown.setState({ vr, quiz: s.passport && !s.rally[id] ? id : null })
+  persist()
 }
 
 // 話・カード
@@ -474,7 +520,7 @@ export const nextTalk = (lines: number) => {
   if (end && t !== null && s.who === 'astro') meetAstro()
 }
 export const closeCards = () => useEarthTown.setState({ talk: null, card: null, book: false })
-export const openCard = (card: ExhibitId) => useEarthTown.setState({ card, talk: null })
+export const openCard = (card: TripId) => useEarthTown.setState({ card, talk: null })
 
 // ---- 宇宙VRラリー（段階 1） ----
 export { RALLY, RALLY_SEATS, rallyStep, rallyReady, rallyOpen, rallyCount, boardCount, type RallyId, type RallyStep } from './earthRally'

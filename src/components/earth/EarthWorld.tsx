@@ -1,3 +1,4 @@
+import { EarthVrCorners } from './EarthVrCorners'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -160,6 +161,7 @@ function Museum({ hall, root }: { hall: RefObject<THREE.Group>; root: RefObject<
         <DisplayCase />
         <ObservatoryGarden />
         <FutureCorner />
+        <EarthVrCorners />
       </group>
       <OldObservatoryRoom />
     </group>
