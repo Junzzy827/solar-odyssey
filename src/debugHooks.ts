@@ -1,6 +1,7 @@
 import { endFlight, forgetLaps, startFlight, useSkyFlight } from './state/skyFlight'
 import { collectStamp } from './state/stamps'
-import { comeHome, openPass, startDeparture, awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown, openQuiz, answerRally, finishRally } from './state/earthTown'
+import { comeHome, openPass, startDeparture, awardStamp, chooseHero, closeScope, earthInput, earthTrip, findSky, givePassport, goToSky, leaveEarthTown, openEarthTown, openScope, setEarthNight, startExhibit, touchExhibit, useEarthTown, openQuiz, answerRally, finishRally, openChest, sayPassword } from './state/earthTown'
+import { RALLY, RALLY_RIGHT } from './state/earthRally'
 import { dock as dockSim, dockSkip, setDockAuto, pressShutter, startDock, startMarble, useMoonDock } from './state/moonDock'
 import { ret as returnSim, returnSkip, setReturnAuto, startReturn, pressTei, retryEntry, tickReturn, useMoonReturn } from './state/moonReturn'
 import { beginApolloEva, nextLeg, skipDrive, takeSample, useApolloEva, watchLiftoff } from './state/apolloEva'
@@ -189,7 +190,12 @@ const sv = {
     quiz: openQuiz,
     answer: answerRally,
     finish: finishRally,
-    resetRally: () => useEarthTown.setState({ rally: {}, rallyDone: 0, quiz: null, award: false }),
+    resetRally: () => useEarthTown.setState({ rally: {}, rallyDone: 0, quiz: null, award: false, chest: -1, key: false, chart: false, keyCard: false, chartCard: false }),
+    /** 段階 3b：allAnswered()（6 問を正解にする）、chest(0〜3)（宝箱の場所を決める）、openChest()、say(['moon','jupiter','earth','saturn']) */
+    allAnswered: () => RALLY.forEach((id) => answerRally(id, RALLY_RIGHT[id])),
+    chest: (n: number) => useEarthTown.setState({ chest: n }),
+    openChest,
+    say: sayPassword,
     input: earthInput,
     /** 主人公の顔のアップ（目の高さ、正面から）：portrait(0.6, 0.3, 0)。portrait() で戻す */
     portrait: (dist?: number, side = 0, up = 0) => void import('./components/earth/EarthActors').then((m) => (m.earthCtl.portrait = dist ? { dist, side, up } : null)),

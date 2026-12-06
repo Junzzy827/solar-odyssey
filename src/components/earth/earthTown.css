@@ -1791,3 +1791,167 @@ body.touch .earth-intro-say img {
 body.touch .earth-intro-say p {
   font-size: 14px;
 }
+
+/* ---- 段階 3b：宝のありか・カギ・星図の合言葉 ---- */
+.earth-sheet-treasure {
+  margin-top: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px 9px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1.5px dashed #b9a27a;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.earth-sheet-treasure.on {
+  border-style: solid;
+  border-color: #d9a640;
+  background: rgba(255, 244, 214, 0.9);
+}
+.earth-sheet-treasure > em {
+  flex: none;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 34px;
+}
+.earth-sheet-treasure b {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+.earth-sheet-treasure .locked {
+  color: #8f8775;
+  font-size: 12px;
+}
+.earth-sheet-treasure .where {
+  color: #c0392b;
+  font-weight: 800;
+  font-size: 15px;
+  font-family: 'Comic Sans MS', 'Hiragino Maru Gothic ProN', 'Yu Gothic', cursive;
+}
+.earth-sheet-treasure .row {
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.earth-sheet-treasure .row button {
+  border: none;
+  border-radius: 8px;
+  padding: 4px 12px;
+  background: #16233f;
+  color: #ffd796;
+  font-weight: 700;
+}
+.earth-sheet-treasure .row i {
+  font-style: normal;
+  color: #2e7d4f;
+  font-weight: 700;
+  font-size: 12px;
+}
+.earth-chip-where {
+  display: block;
+  margin-top: 2px;
+  color: #ffd796;
+  font-size: 11.5px;
+}
+.earth-key-lines {
+  margin: 4px 0 10px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.earth-key-lines li {
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1.5px solid #d9a640;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.earth-chart-slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.earth-chart-slots span {
+  position: relative;
+  height: 74px;
+  border: 2px dashed #8a93a8;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.earth-chart-slots span.on {
+  border-style: solid;
+  border-color: #16233f;
+}
+.earth-chart-slots small {
+  position: absolute;
+  left: 6px;
+  top: 3px;
+  font-size: 13px;
+  color: #6a7286;
+}
+.earth-chart-slots b {
+  font-size: 12px;
+}
+.earth-chart-bodies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.earth-chart-bodies button {
+  width: 66px;
+  padding: 6px 2px 4px;
+  border: 1.5px solid #c9cfdb;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #16233f;
+  cursor: pointer;
+}
+.earth-chart-bodies button:disabled {
+  opacity: 0.5;
+}
+.earth-planet {
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset -6px -5px 8px rgba(0, 0, 0, 0.35);
+}
+.earth-planet.mercury { background: radial-gradient(circle at 35% 35%, #c9c3bb, #8e8780); }
+.earth-planet.venus { background: radial-gradient(circle at 35% 35%, #f5deb0, #c9a061); }
+.earth-planet.earth { background: radial-gradient(circle at 30% 30%, #7ec36b 0 14%, transparent 15%), radial-gradient(circle at 65% 60%, #6fb35e 0 12%, transparent 13%), radial-gradient(circle at 35% 35%, #5aa0e8, #1f4f9c); }
+.earth-planet.moon { background: radial-gradient(circle at 60% 40%, #9e9c95 0 10%, transparent 11%), radial-gradient(circle at 35% 35%, #ecebe6, #a3a19a); }
+.earth-planet.mars { background: radial-gradient(circle at 35% 35%, #e9875f, #9c3a22); }
+.earth-planet.jupiter { background: linear-gradient(180deg, #e8d2b0 0 22%, #b97f55 22% 34%, #f0e0c4 34% 50%, #c68c5e 50% 62%, #ead7b6 62% 100%); }
+.earth-planet.saturn { background: radial-gradient(circle at 35% 35%, #f3e3ae, #c8a85e); }
+.earth-planet.saturn::after {
+  content: '';
+  position: absolute;
+  left: -9px;
+  right: -9px;
+  top: 11px;
+  height: 8px;
+  border: 2px solid #b9a27a;
+  border-radius: 50%;
+  transform: rotate(-14deg);
+}

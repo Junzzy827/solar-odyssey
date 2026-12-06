@@ -1,7 +1,7 @@
 // 相棒（junji 2026-12-05、段階 2）：選ばなかったほうの主人公（カイ／ミア）が、いっしょに宇宙VRラリーに出る。
 // 段階 2 は「決まった場所」で待つ：はじめは主人公のとなり → 受付のブースへ走っていく → 次の VR の前 → ぜんぶ解けたらブース。
 // （段階 4 で、うしろをついて歩くようにする）。ブラウザに頼らない計算だけ（テストできるように分けた）
-import { rallyStep, type RallyAnswers } from '../../state/earthRally'
+import { CHEST_SPOTS, rallyStep, type RallyAnswers } from '../../state/earthRally'
 import type { Stamps, VrDone } from '../../state/earthTown'
 import { BOOTH, START, goalAt, LAUNCH_PAD } from './townLayout'
 
@@ -35,7 +35,7 @@ export const TO_BOOTH: { x: number; z: number }[] = [
   { x: BOOTH_WAIT.x, z: BOOTH_WAIT.z },
 ]
 
-type PartnerState = { passport: boolean; stamps: Stamps; vr: VrDone; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
+type PartnerState = { passport: boolean; stamps: Stamps; vr: VrDone; chest: number; key: boolean; chart: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
 
 /** 相棒がいる所。key が変わったら移る（冒頭 → ブースは走る、ほかは見えないうちに） */
 export function partnerSpot(s: PartnerState): { key: string; spot: Spot } {
@@ -46,6 +46,11 @@ export function partnerSpot(s: PartnerState): { key: string; spot: Spot } {
     // 次の VR の前で待つ（行き先の印の、となり）
     const g = goalAt(step.id === 'voyage' ? 'future' : step.id)
     return { key: `play:${step.id}`, spot: { x: g.x + 1.3, z: g.z + 0.4, yaw: 0 } }
+  }
+  // 宝箱・星図：その前で待つ
+  if (step?.kind === 'chest' || step?.kind === 'chart') {
+    const g = goalAt(step.kind === 'chart' ? 'chart' : `chest-${CHEST_SPOTS[Math.max(0, s.chest)]}`)
+    return { key: `${step.kind}:${s.chest}`, spot: { x: g.x + 1.4, z: g.z + 0.6, yaw: 0 } }
   }
   if (step?.kind === 'answer') return { key: `answer:${step.id}`, spot: { x: NaN, z: NaN, yaw: 0 } }
   return { key: 'booth', spot: BOOTH_WAIT }

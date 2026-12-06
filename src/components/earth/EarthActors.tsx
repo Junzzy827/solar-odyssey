@@ -3,11 +3,11 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
+import { startIntro, endIntro, nextIntro, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
-import { ASTRO, CASE, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, spotOf, startAt } from './townLayout'
+import { ASTRO, CASE, CHART_SPOT, CHEST_AT, inOldRoom, FUTURE_SHIPS, GUIDE, KID, PED_R, ROCKETS, SCOPE, START, STROLLS, exhibitDist, groundAt, inFuture, inGarden, insideMuseum, pushOut, solidAt, spotOf, startAt } from './townLayout'
 import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, nearestSky, skyDir } from './earthSky'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { useStamps } from '../../state/stamps'
@@ -619,6 +619,23 @@ export function EarthActors() {
           best = d
         }
       }
+    // 宝箱（段階 3b）：場所が分かったら、その前で「開ける」。カギを持っていれば、塔の星図の前で「合言葉」
+    if (w.chest >= 0 && !w.rallyDone) {
+      const c = CHEST_AT[CHEST_SPOTS[w.chest]]
+      const dc = Math.hypot(earthWalker.x - c.x, earthWalker.z - c.z)
+      // 相棒は宝箱のとなりで待つので、宝箱を先にする
+      if (dc < 2.4 && (near === 'kid' || dc < best + 1)) {
+        near = 'chest'
+        best = dc
+      }
+    }
+    if (w.key && inOldRoom(earthWalker.x, earthWalker.z)) {
+      const dt2 = Math.hypot(earthWalker.x - CHART_SPOT.x, earthWalker.z - CHART_SPOT.z)
+      if (dt2 < 1.9) {
+        near = 'chart'
+        best = dt2
+      }
+    }
     if (near !== w.near) useEarthTown.setState({ near })
     if (earthInput.touch) {
       earthInput.touch = false
@@ -634,6 +651,10 @@ export function EarthActors() {
         // 場面のあいだは何もしない
       } else if (w.pass) startDeparture(w.pass)
       else if (w.award) useEarthTown.setState({ award: false })
+      else if (w.keyCard) closeKeyCard()
+      else if (w.chartCard) {
+        // 合言葉のカードは、ボタンでえらぶ
+      }
       else if (w.quiz) {
         // 問いのカードは、ボタンでえらぶ（E では閉じない）
       } else if (w.celebrate || w.gift) closeParty()
@@ -645,6 +666,8 @@ export function EarthActors() {
       else if (w.card) useEarthTown.setState({ card: null })
       else if (near === 'guide' || near === 'kid' || near === 'astro') openTalk(near)
       else if (near === 'scope') openScope()
+      else if (near === 'chest') openChest()
+      else if (near === 'chart') openChart()
       else if (near === 'future' && w.fship) openPass(w.fship)
       else if (inside && (near === 'apollo17' || near === 'shuttle' || near === 'iss' || near === 'rover' || near === 'planets')) openCard(near)
     }
@@ -907,7 +930,9 @@ function partnerLines() {
   const step = rallyStep(s)
   if (!step) return t.done
   if (step.kind === 'finish') return t.finish
-  if (step.kind === 'answer') return t.answer
+  if (step.kind === 'chest') return t.chest
+  if (step.kind === 'chart') return t.chart
+  if (step.kind !== 'play') return t.answer
   return t.play[step.id]
 }
 /** 相棒の名前（選ばなかったほうの主人公） */
@@ -922,9 +947,12 @@ function rallyLines() {
   const step = rallyStep(s)
   if (!step) return t.guide.after
   if (step.kind === 'finish') return t.guide.finish
+  // 宝箱・星図：場所のヒントだけ
+  if (step.kind === 'chest') return [t.guide.hint.chest, t.rally.chest.where[CHEST_SPOTS[Math.max(0, s.chest)]]]
+  if (step.kind === 'chart') return [t.guide.hint.chart]
   // 宇宙から帰ってきたばかり：おかえり（行ってきた所）＋ ヒント
   const home = s.homeAt ? (tripPlaces(s.homeAt) ? t.home.guide : t.home.guideNone).slice(0, 1) : []
-  return [...home, step.kind === 'answer' ? t.guide.hint.answer : t.guide.hint[step.id]]
+  return [...home, step.kind !== 'play' ? t.guide.hint.answer : t.guide.hint[step.id]]
 }
 /** 展示から帰ってきた回数（この起動のあいだ）。帰ってきたら案内役の話が「おかえりなさい」になる */
 export const sessionVisits = { count: 0, last: null as TripId | null }

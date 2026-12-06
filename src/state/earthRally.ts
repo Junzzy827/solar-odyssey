@@ -14,7 +14,16 @@ export const RALLY_RIGHT: Record<RallyId, number> = { apollo17: 1, shuttle: 2, i
 /** 表彰式に出られる人数 */
 export const RALLY_SEATS = 5
 
-type RallyState = { stamps: Stamps; vr: VrDone; voyage: boolean; rally: RallyAnswers; rallyDone: number }
+/** 宝箱（段階 3b）：6 つの答えがそろうと、町のどこかにある宝箱の場所が分かる。場所は遊ぶたびに変わる（答えがそろったときに決める） */
+export const CHEST_SPOTS = ['tower', 'lifeguard', 'garden', 'observatory'] as const
+export type ChestSpot = (typeof CHEST_SPOTS)[number]
+/** 古い天文台の星図の合言葉：宝箱のカギに書いてある 4 つのなぞなぞの答え（惑星の絵を順にならべる。日本語でも英語でも同じ） */
+export const CHART_BODIES = ['mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn'] as const
+export type ChartBody = (typeof CHART_BODIES)[number]
+export const PASSWORD: ChartBody[] = ['moon', 'jupiter', 'earth', 'saturn']
+export const passwordOk = (seq: readonly string[]) => seq.length === PASSWORD.length && PASSWORD.every((b, i) => seq[i] === b)
+
+type RallyState = { stamps: Stamps; vr: VrDone; voyage: boolean; rally: RallyAnswers; rallyDone: number; key: boolean; chart: boolean }
 
 /** その問いの VR 体験をすませたか（答えられるようになったか） */
 export function rallyOpen(id: RallyId, s: Pick<RallyState, 'stamps' | 'vr' | 'voyage'>) {
@@ -33,12 +42,16 @@ export function boardCount(s: Pick<RallyState, 'rally' | 'rallyDone'>) {
   // 問いが 6 つになったので、2 問ごとに 1 人ずつ（ぜんぶ答えたとき 4 人。きみが 5 人目）
   return Math.min(RALLY_SEATS - 1, 1 + Math.floor(rallyCount(s.rally) / 2))
 }
-/** 次にすること：play（その VR を体験する）・answer（カードの問いに答える）・finish（受付のリナへ）・null（クリアずみ） */
-export type RallyStep = { kind: 'play' | 'answer'; id: RallyId } | { kind: 'finish' } | null
+/** 次にすること：play（その VR を体験する）・answer（カードの問いに答える）・chest（町の宝箱を探す）・
+ *  chart（天文台の星図で合言葉）・finish（受付のリナへ）・null（クリアずみ） */
+export type RallyStep = { kind: 'play' | 'answer'; id: RallyId } | { kind: 'chest' | 'chart' | 'finish' } | null
 export function rallyStep(s: RallyState): RallyStep {
   if (s.rallyDone) return null
   const ready = rallyReady(s)
   if (ready) return { kind: 'answer', id: ready }
   const next = RALLY.find((id) => !s.rally[id])
-  return next ? { kind: 'play', id: next } : { kind: 'finish' }
+  if (next) return { kind: 'play', id: next }
+  if (!s.key) return { kind: 'chest' }
+  if (!s.chart) return { kind: 'chart' }
+  return { kind: 'finish' }
 }

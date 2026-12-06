@@ -6,8 +6,8 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { RALLY_RIGHT } from '../../state/earthRally'
-import { endIntro, nextIntro } from '../../state/earthTown'
+import { CHART_BODIES, CHEST_SPOTS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
+import { closeChart, closeKeyCard, endIntro, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, heroName, partnerName, talkLines } from './EarthActors'
@@ -419,7 +419,7 @@ function RallyChip() {
   const key = useEarthTown((s) => {
     if (!s.passport) return 'none'
     const st = rallyStep(s)
-    return `${rallyCount(s.rally)}|${st ? (st.kind === 'finish' ? 'finish' : `${st.kind}:${st.id}`) : 'done'}`
+    return `${rallyCount(s.rally)}|${st ? (st.kind === 'play' || st.kind === 'answer' ? `${st.kind}:${st.id}` : st.kind) : 'done'}`
   })
   const prevN = useRef(key.split('|')[0])
   const [glow, setGlow] = useState(false)
@@ -431,6 +431,7 @@ function RallyChip() {
     const id = window.setTimeout(() => setGlow(false), 4000)
     return () => window.clearTimeout(id)
   }, [key])
+  const chest = useEarthTown((s) => s.chest)
   const t = ui().earthTown.rally
   if (key === 'none') return null
   const [n, step] = key.split('|')
@@ -445,6 +446,13 @@ function RallyChip() {
         <p className="all">{t.done}</p>
       ) : kind === 'finish' ? (
         <p className="all">{t.finish}</p>
+      ) : kind === 'chest' ? (
+        <p>
+          🗝 {t.chest.chip}
+          <small className="earth-chip-where">{t.chest.where[CHEST_SPOTS[Math.max(0, chest)]]}</small>
+        </p>
+      ) : kind === 'chart' ? (
+        <p>📜 {t.chart.chip}</p>
       ) : kind === 'answer' && id ? (
         <button className="earth-rally-answer" onClick={() => openQuiz(id)}>
           ✏️ {t.next.answer}
@@ -505,6 +513,7 @@ function PassportCard() {
   const hero = useEarthTown((s) => s.hero)
   const n = useEarthTown((s) => rallyCount(s.rally))
   const done = useEarthTown((s) => s.rallyDone > 0)
+  const chart = useEarthTown((s) => s.chart)
   if (!book) return null
   const t = ui().earthTown.rally
   return (
@@ -523,12 +532,13 @@ function PassportCard() {
           </strong>
         </div>
       </header>
-      <p className="lead">{done ? t.done : n === RALLY.length ? t.finish : t.sub}</p>
+      <p className="lead">{done ? t.done : n < RALLY.length ? t.sub : chart ? t.finish : t.toTreasure}</p>
       <ol className="earth-sheet-qs">
         {RALLY.map((id, i) => (
           <RallyRow key={id} id={id} n={i + 1} />
         ))}
       </ol>
+      <TreasureRow />
       <div className="earth-sheet-foot">
         <small>{t.vrMarks}</small>
         <div className="earth-stamps small">
@@ -540,6 +550,148 @@ function PassportCard() {
       {done && <div className="earth-sheet-clear">CLEAR</div>}
       <SkySearch />
       <button onClick={closeCards}>{ui().earthTown.passport.close}</button>
+    </div>
+  )
+}
+
+/** 謎解き用紙の下：宝のありか（6 問そろうと出る）・カギ・星図の合言葉 */
+function TreasureRow() {
+  const chest = useEarthTown((s) => s.chest)
+  const key = useEarthTown((s) => s.key)
+  const chart = useEarthTown((s) => s.chart)
+  const t = ui().earthTown.rally
+  return (
+    <div className={`earth-sheet-treasure${chest >= 0 ? ' on' : ''}`}>
+      <em>🗺</em>
+      <div>
+        <b>{t.chest.title}</b>
+        {chest < 0 ? (
+          <span className="locked">🔒 {t.chest.locked}</span>
+        ) : (
+          <span className="where">{t.chest.where[CHEST_SPOTS[chest]]}</span>
+        )}
+        {key && (
+          <div className="row">
+            <button onClick={() => useEarthTown.setState({ keyCard: true })}>{t.key.open}</button>
+            {chart && <i>{t.chart.done}</i>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 宝箱のカギ：星図の合言葉のなぞなぞ 4 つ */
+function KeyCard() {
+  const on = useEarthTown((s) => s.keyCard)
+  if (!on) return null
+  const t = ui().earthTown.rally.key
+  return (
+    <div className="earth-quiz-wrap" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="earth-quiz earth-sheet-paper earth-key">
+        <header>
+          <em>🗝</em>
+          <b>{t.title}</b>
+        </header>
+        <p className="q">{t.sub}</p>
+        <ol className="earth-key-lines">
+          {t.lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ol>
+        <div className="earth-card-buttons">
+          <button className="go" onClick={closeKeyCard}>
+            {t.ok}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 惑星の絵（丸に色。土星は輪） */
+function Planet({ id }: { id: ChartBody }) {
+  return <i className={`earth-planet ${id}`} />
+}
+
+/** 星図の合言葉：惑星の絵を 4 つ、順にえらんで言う */
+function ChartCard() {
+  const on = useEarthTown((s) => s.chartCard)
+  const done = useEarthTown((s) => s.chart)
+  const [seq, setSeq] = useState<ChartBody[]>([])
+  const [wrong, setWrong] = useState(0)
+  const [right, setRight] = useState(false)
+  useEffect(() => {
+    setSeq([])
+    setWrong(0)
+    setRight(false)
+  }, [on])
+  if (!on) return null
+  const t = ui().earthTown.rally.chart
+  const pick = (b: ChartBody) => {
+    if (right || seq.length >= PASSWORD.length) return
+    setSeq([...seq, b])
+    tick(true)
+  }
+  const say = () => {
+    if (sayPassword(seq)) {
+      setRight(true)
+      fanfare()
+    } else {
+      setWrong((n) => n + 1)
+      setSeq([])
+      tick(false)
+    }
+  }
+  return (
+    <div className="earth-quiz-wrap" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={`earth-quiz earth-sheet-paper earth-chart${right || done ? ' right' : ''}`}>
+        <header>
+          <em>📜</em>
+          <b>{t.title}</b>
+        </header>
+        <p className="q">{t.sub}</p>
+        <div className="earth-chart-slots">
+          {PASSWORD.map((_, i) => (
+            <span key={i} className={seq[i] ? 'on' : ''}>
+              <small>{'①②③④'[i]}</small>
+              {seq[i] && (
+                <>
+                  <Planet id={seq[i]} />
+                  <b>{t.names[seq[i]]}</b>
+                </>
+              )}
+            </span>
+          ))}
+        </div>
+        {!right && (
+          <div className="earth-chart-bodies">
+            {CHART_BODIES.map((b) => (
+              <button key={b} onClick={() => pick(b)} disabled={seq.length >= PASSWORD.length}>
+                <Planet id={b} />
+                <span>{t.names[b]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {right && <i className="earth-quiz-stamp">{ui().earthTown.rally.ok2}</i>}
+        {right ? <p className="note ok">{t.right}</p> : wrong > 0 && <p className="note" key={wrong}>{t.wrong}</p>}
+        <div className="earth-card-buttons">
+          {right ? (
+            <button className="go" onClick={closeChart}>
+              {t.ok}
+            </button>
+          ) : (
+            <>
+              <button className="go" disabled={seq.length < PASSWORD.length} onClick={say}>
+                {t.say}
+              </button>
+              <button onClick={() => setSeq([])}>{t.clear}</button>
+              <button onClick={closeChart}>{t.later}</button>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -780,7 +932,7 @@ function EarthPanel() {
   const hero = useEarthTown((s) => s.hero)
   const picking = useEarthTown((s) => s.picking)
   const passport = useEarthTown((s) => s.passport)
-  const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null || s.quiz !== null || s.award || s.vrOn > 0)
+  const overlay = useEarthTown((s) => s.book || s.gift || s.celebrate !== null || s.quiz !== null || s.award || s.vrOn > 0 || s.keyCard || s.chartCard)
   const notYet = useEarthTown((s) => s.notYet)
   const notYetVr = useEarthTown((s) => s.notYetVr)
   const since = useEarthTown((s) => s.since)
@@ -910,6 +1062,18 @@ function EarthPanel() {
         </div>
       )}
       {!busy && exhibit && <TouchNote id={exhibit} />}
+      {!busy && near === 'chest' && (
+        <button className="walk-sit earth-use" onPointerDown={stop} onClick={openChest}>
+          {useEarthTown.getState().key ? ui().earthTown.rally.key.open : ui().earthTown.rally.chest.open}
+          <kbd>E</kbd>
+        </button>
+      )}
+      {!busy && near === 'chart' && (
+        <button className="walk-sit earth-use" onPointerDown={stop} onClick={openChart}>
+          {ui().earthTown.rally.chart.open}
+          <kbd>E</kbd>
+        </button>
+      )}
       {!busy && vrCorner && (
         <button className="walk-sit earth-use" onPointerDown={stop} onClick={() => openCard(vrCorner)}>
           {`${ui().earthTown.look}：${ui().earthTown.exhibit[vrCorner].title}`}
@@ -920,6 +1084,8 @@ function EarthPanel() {
       <PassportCard />
       <Celebration />
       <QuizCard />
+      <KeyCard />
+      <ChartCard />
       <AwardCard />
       {notYet && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.notYet.replace('{hint}', ui().earthTown.passport.hint[notYet])} />}
       {notYetVr && !busy && <TimedNote at={since + 1} secs={9} text={ui().earthTown.rally.vr.notYet[notYetVr]} />}
