@@ -3,6 +3,7 @@ import type { Age } from './figure'
 import { bakeClips, type MobModel, type MotionData, type VrmModel } from './vrmPeople'
 import { MOB_SET } from './trialSet'
 import { lowMemory } from '../../state/quality'
+import { shrinkMaterial, shrinkTex } from '../earth/phoneTex'
 import { MOB_TOON, toonify } from './toonPeople'
 import { applyHeroLook } from './heroLook'
 
@@ -290,10 +291,15 @@ async function loadHero(base: string, info: TrialModel) {
     faceTex.colorSpace = THREE.SRGBColorSpace
     faceTex.anisotropy = 4
   }
+  // スマホ：画像を先に自分で 512 まで縮める。three.js が載せるときに縮めると（地球の町は 512 まで）、
+  // あとから読んだ相棒の体に主人公の絵がはられ、まだら模様になった（2026-12-06。載せ直すと直る）
+  const small = lowMemory()
+  if (small) shrinkTex(faceTex, 512)
   const root = gltf.scene
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
+    if (small) shrinkMaterial(mesh.material as THREE.Material, 512, 512)
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.frustumCulled = false
