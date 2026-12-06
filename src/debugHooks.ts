@@ -185,6 +185,8 @@ const sv = {
     depart: startDeparture,
     /** 段階 4（おかえり）：home()（宇宙から町へ帰る）、collect('moon')（宇宙のスタンプを押す。帰ったときの話に出る） */
     home: comeHome,
+    /** 物語の終わり：打ち上げの日の観覧（show()）。おわりのカードは state.showEnd */
+    show: () => import('./state/earthTown').then((m) => m.startShow()),
     collect: collectStamp,
     /** 宇宙VRラリー（段階 1）：quiz('iss')（問いのカード）、answer('iss', 0)、finish()（表彰式）、reset()（ラリーを最初から） */
     quiz: openQuiz,

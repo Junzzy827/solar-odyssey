@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { ARRIVE, DEPART, earthNow, useEarthTown } from '../../state/earthTown'
+import { ARRIVE, DEPART, SHOW_TITLE, earthNow, useEarthTown } from '../../state/earthTown'
 import { radialGlowTexture } from '../radialGlow'
 import { launch, scheduleLaunch } from './earthLaunch'
 import { LAUNCH_PAD, START } from './townLayout'
@@ -41,6 +41,8 @@ export const departView = { ship: new THREE.Vector3(LAUNCH_PAD.x, 40, LAUNCH_PAD
 export function sceneT(): { mode: 'up' | 'down'; t: number } | null {
   const s = useEarthTown.getState()
   if (s.depart) return { mode: 'up', t: earthNow() - s.depart }
+  // 打ち上げの日：「3 日後」の幕のあと、旅立ちと同じ時間割で発射台のロケットが上がる（幕のあいだは負の時刻）
+  if (s.show) return { mode: 'up', t: earthNow() - s.show - SHOW_TITLE }
   if (s.arrive) return { mode: 'down', t: earthNow() - s.arrive }
   return null
 }
@@ -49,6 +51,14 @@ export const departT = () => {
   const at = useEarthTown.getState().depart
   return at ? earthNow() - at : -1
 }
+/** 打ち上げの日の場面の、ロケットの時間割での時刻（「3 日後」の幕のあいだは負。出ていなければ null） */
+export const showT = () => {
+  const at = useEarthTown.getState().show
+  return at ? earthNow() - at - SHOW_TITLE : null
+}
+/** 打ち上げの日：2 人（主人公と相棒）が見る所。招待席（いちばん前）、カメラの前。主人公は左、相棒は右 */
+export const SHOW_ME = DEPART_KID.clone().addScaledVector(right, -1.25)
+export const SHOW_PARTNER = DEPART_KID.clone().addScaledVector(right, -0.15)
 /** おかえり：カプセルの高さ（着く時刻に 0。パラシュートで、ほぼ同じ速さ） */
 export const arriveHeight = (t: number) => {
   const k = Math.max(0, ARRIVE.land - t)
@@ -215,7 +225,9 @@ function ArriveCapsule({ at }: { at: number }) {
 export function EarthDeparture() {
   const depart = useEarthTown((s) => s.depart)
   const arrive = useEarthTown((s) => s.arrive)
+  const show = useEarthTown((s) => s.show)
   if (depart) return <DepartRocket at={depart} />
+  if (show) return <DepartRocket at={show + SHOW_TITLE} />
   if (arrive) return <ArriveCapsule at={arrive} />
   return null
 }

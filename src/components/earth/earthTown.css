@@ -2010,3 +2010,58 @@ body.touch .earth-cere-mic {
     opacity: 0.8;
   }
 }
+
+/* 打ち上げの日（物語の終わり）：「3 日後」の幕、2 人のひとこと、おわりのカード */
+.earth-show-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #fff4dc;
+  pointer-events: none;
+  animation: earth-show-in 1.2s ease;
+}
+.earth-show-title b {
+  font-size: clamp(30px, 6vw, 56px);
+  letter-spacing: 0.2em;
+  font-weight: 600;
+}
+.earth-show-title small {
+  font-size: clamp(13px, 2vw, 17px);
+  color: #ffd796;
+  letter-spacing: 0.24em;
+}
+@keyframes earth-show-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.earth-show-line {
+  white-space: normal;
+  max-width: min(86vw, 640px);
+  text-align: center;
+}
+.earth-show-line em {
+  font-style: normal;
+  color: #8ef0ff;
+  margin-right: 0.6em;
+  font-weight: 700;
+}
+.earth-show-end .earth-party-card b {
+  font-size: clamp(30px, 5vw, 46px);
+  letter-spacing: 0.2em;
+}
+.earth-show-end-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
