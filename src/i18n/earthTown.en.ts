@@ -104,7 +104,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
   },
   kid: {
     name: 'Kid next door',
-    call: '"That was amazing! There are even bigger rockets in the garden behind the museum!"',
+    call: '"Hey, over here!"',
     lines: ['Did you see that launch? The ground was shaking!', 'Go to the Rocket Garden behind the museum. The rockets there are as big as the real ones.', 'Take the lane on the right side of the museum. On a kick scooter you will be there in no time!'],
     after: ['Did you see the rockets? Saturn V is so tall it hurts your neck.', 'One day I want to ride one of those to space.'],
     proud: ['Wait, you went to space!? Wow!', 'Show me your rally card! I want to come with you one day.'],
@@ -413,6 +413,19 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     locked: 'Try the VR to find out',
     answer: '✏️ Answer',
     right: 'Correct! Written on your card',
+    buddy: {
+      say: {
+        apollo17: 'That big white rocket was so cool! Its name was on the screen. It has to be "{guess}"!',
+        shuttle: 'So Hubble flies pretty low. Um… was it "{guess}"? I\'m not sure…',
+        iss: 'Ha ha, I can\'t believe that came out of the bag! The answer is definitely "{guess}"!',
+        rover: 'It said what is under the ice when we landed. I think it\'s "{guess}"!',
+        planets: 'Jupiter was really huge… Was it "{guess}" Earths that fit inside? Hmm, I can\'t remember.',
+        voyage: 'The destination showed up when we reached space. Right next to Earth. "{guess}", right?',
+      },
+      right: 'Yes, correct! High five, {me}!',
+      rightFixed: 'Nice one, {me}! I was the one who got it wrong. You were really watching!',
+      wrong: 'Huh, not that one? I think…',
+    },
     wrong: "That's not it...",
     ok: 'Next',
     later: 'Later',

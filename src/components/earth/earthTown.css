@@ -2095,3 +2095,53 @@ body.touch .earth-cere-mic {
 body.touch .earth-show-photo {
   width: min(44vw, 300px);
 }
+
+/* 問いのカード：相棒のひとこと（顔と、ふきだし） */
+.earth-quiz-buddy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  animation: earth-quest-pop 0.35s ease;
+}
+.earth-quiz-buddy img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #c9b78a;
+  background: #efe6cf;
+  flex: none;
+}
+.earth-quiz-buddy p {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 4px 12px 12px 12px;
+  background: #fff7de;
+  border: 1px solid #d9c998;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #4a3d24;
+}
+.earth-quiz-buddy b {
+  margin-right: 0.5em;
+  color: #2f6f8f;
+}
+/* 背の低い画面（スマホの横向き）：えらぶ 3 つを横にならべて、カードが画面からはみ出さないように */
+@media (max-height: 480px) {
+  .earth-quiz-choices {
+    flex-direction: row;
+  }
+  .earth-quiz-choices button {
+    flex: 1;
+    padding: 8px 6px;
+    text-align: center;
+  }
+  .earth-quiz p.q {
+    margin: 6px 0 8px;
+    font-size: 15px;
+  }
+  .earth-quiz-buddy {
+    margin-bottom: 8px;
+  }
+}

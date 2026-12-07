@@ -11,6 +11,9 @@ export type RallyId = (typeof RALLY)[number]
 export type RallyAnswers = Partial<Record<RallyId, number>>
 /** 正しい答えは、えらぶ 3 つのうち何番目か（0 から。文言の choices と同じ順） */
 export const RALLY_RIGHT: Record<RallyId, number> = { apollo17: 1, shuttle: 2, iss: 0, rover: 1, planets: 2, voyage: 1 }
+/** 相棒の予想（問いのカードで、先に言う）。6 つのうち 2 つ（シャトル・太陽系の部屋）は、まちがえる：
+ *  自信のない言い方をするので、よく聞けば分かる。決めるのは自分（junji 2026-12-07 の改善計画・段階 3） */
+export const PARTNER_GUESS: Record<RallyId, number> = { apollo17: 1, shuttle: 0, iss: 0, rover: 1, planets: 1, voyage: 1 }
 /** 表彰式に出られる人数 */
 export const RALLY_SEATS = 5
 

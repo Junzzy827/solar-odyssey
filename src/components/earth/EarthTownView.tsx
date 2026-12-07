@@ -6,7 +6,7 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { CHART_BODIES, CHEST_SPOTS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
+import { CHART_BODIES, CHEST_SPOTS, PARTNER_GUESS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
 import { SHOW_PHOTO, closeChart, closeKeyCard, closeShowEnd, endCere, endIntro, endShow, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
@@ -325,27 +325,6 @@ function IntroOverlay() {
 /** {me}・{partner} を名前に */
 const names = (text: string) => text.split('{me}').join(heroName()).split('{partner}').join(partnerName())
 
-/** 紙ふぶき（表彰式）：画面の上から舞い落ちる色の紙。key を変えると、もう一度 */
-function Confetti() {
-  const [bits] = useState(() =>
-    Array.from({ length: 70 }, (_, i) => ({
-      x: Math.random() * 100,
-      d: Math.random() * 1.2,
-      t: 2.6 + Math.random() * 2.2,
-      r: Math.random() * 720 - 360,
-      w: 6 + Math.random() * 6,
-      c: ['#ffd25a', '#ff6b6b', '#5ad1ff', '#8cff7a', '#ffffff', '#ff9ff3'][i % 6],
-    })),
-  )
-  return (
-    <div className="earth-confetti" aria-hidden>
-      {bits.map((b, i) => (
-        <i key={i} style={{ left: `${b.x}%`, width: b.w, height: b.w * 0.45, background: b.c, animationDelay: `${b.d}s`, animationDuration: `${b.t}s`, ['--r' as string]: `${b.r}deg` }} />
-      ))}
-    </div>
-  )
-}
-
 /** 表彰式の場面（段階 3c）：受付の前で、リナが 2 人の名前を呼ぶ。拍手と紙ふぶき、メダル、ごほうびは打ち上げの日の見学席 */
 function CereOverlay() {
   const line = useEarthTown((s) => s.cereLine)
@@ -366,7 +345,6 @@ function CereOverlay() {
   return (
     <div className="earth-intro earth-cere" onPointerDown={(e) => e.stopPropagation()} onClick={() => nextCere(t.lines.length)}>
       <div className="earth-cine on" />
-      {(line === 1 || line === 3) && <Confetti key={`c${line}`} />}
       {line === 0 && <div className="earth-intro-tag">{t.tag}</div>}
       <div className={`earth-intro-say ${who}`} key={line}>
         {who === 'guide' ? <em className="earth-cere-mic">🎤</em> : <img src={`${import.meta.env.BASE_URL}earth/hero-face-${face}.webp`} alt="" draggable={false} />}
@@ -871,6 +849,7 @@ function ChartCard() {
 /** 問いのカード：3 つからえらぶ。ちがえばヒント（もう一度えらべる）、正しければカードに書く */
 function QuizCard() {
   const id = useEarthTown((s) => s.quiz)
+  const hero = useEarthTown((s) => s.hero) ?? 0
   const [wrong, setWrong] = useState<number[]>([])
   const [right, setRight] = useState(false)
   useEffect(() => {
@@ -890,6 +869,15 @@ function QuizCard() {
       tick(false)
     }
   }
+  // 相棒のひとこと：はじめは VR の感想と予想。答えたあとは、いっしょに喜ぶ（予想がはずれていたら、みとめる）・ヒントを思い出す
+  const guess = PARTNER_GUESS[id]
+  const buddy = right
+    ? guess === RALLY_RIGHT[id]
+      ? t.buddy.right
+      : t.buddy.rightFixed
+    : wrong.length > 0
+      ? `${t.buddy.wrong} ${q.hint}`
+      : t.buddy.say[id].replace('{guess}', q.choices[guess])
   return (
     <div className="earth-quiz-wrap" onPointerDown={(e) => e.stopPropagation()}>
       <div className={`earth-quiz earth-sheet-paper${right ? ' right' : ''}`}>
@@ -899,6 +887,13 @@ function QuizCard() {
           <small>{q.where}</small>
         </header>
         <p className="q">{q.q}</p>
+        <div className="earth-quiz-buddy" key={`${right}-${wrong.length}`}>
+          <img src={`${import.meta.env.BASE_URL}earth/hero-face-${1 - hero}.webp`} alt="" draggable={false} />
+          <p>
+            <b>{partnerName()}</b>
+            {names(buddy)}
+          </p>
+        </div>
         <div className="earth-quiz-choices">
           {q.choices.map((c, i) => (
             <button key={i} className={wrong.includes(i) ? 'wrong' : right && RALLY_RIGHT[id] === i ? 'right' : ''} disabled={wrong.includes(i) || right} onClick={() => pick(i)}>
@@ -907,7 +902,7 @@ function QuizCard() {
           ))}
         </div>
         {right && <i className="earth-quiz-stamp">{t.ok2}</i>}
-        {right ? <p className="note ok">{t.right}</p> : wrong.length > 0 && <p className="note" key={wrong.length}>{`${t.wrong} ${q.hint}`}</p>}
+        {right && <p className="note ok">{t.right}</p>}
         <div className="earth-card-buttons">
           {right ? (
             <button className="go" onClick={closeQuiz}>
