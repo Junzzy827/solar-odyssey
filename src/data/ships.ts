@@ -6,7 +6,7 @@ import { ui } from '../i18n'
 // どれもこのアプリのオリジナルの空想の船で、本物の科学や乗り物と結びつく話をそえる。
 // 位置はどれも船の模型の座標（Y が上、前方が -Z、全長およそ 1）
 
-export type ShipId = 'sv01' | 'heron' | 'sorakaze' | 'hakobune' | 'meguri' | 'amatsu' | 'arcadia'
+export type ShipId = 'sv01' | 'heron' | 'sorakaze' | 'hakobune' | 'meguri' | 'amatsu' | 'arcadia' | 'akebono'
 
 /** 灯火：strobe は白い衝突防止灯（3秒おきに2回光る）、port は左舷の赤、starboard は右舷の緑、beacon は赤い回転灯風 */
 export type ShipLight = { pos: [number, number, number]; kind: 'strobe' | 'port' | 'starboard' | 'beacon'; size: number }
@@ -632,7 +632,90 @@ const ARCADIA: ShipSpec = {
   swatch: ['#c3c6d2', '#8a1b27', '#232835'],
 }
 
-export const SHIPS: ShipSpec[] = [SV01, HERON, SORAKAZE, HAKOBUNE, MEGURI, AMATSU, ARCADIA]
+/**
+ * アケボノ：junji の 3D モデル（Tripo で作った glb、色は 1 枚の絵に焼いてある。材質の名前 Baked）。
+ * 模型の座標は全長 1、前方が -Z。2 本の脚（格納庫）、翼、尾翼、船尾の噴射口 4 つ
+ */
+const AKEBONO: ShipSpec = {
+  id: 'akebono',
+  registry: 'AS-08',
+  lengthM: 350,
+  metersPerUnit: 350,
+  turn: 0.95,
+  model: 'ship-akebono.glb',
+  bridgeBase: [0, 0.05, -0.1],
+  parts: [
+    {
+      id: 'legs',
+      pos: [0.15, -0.02, -0.32],
+      side: [1, 0, 0],
+      view: { yaw: PI - 0.8, pitch: 0.3, dist: 0.7, target: [0.1, -0.02, -0.28] },
+    },
+    {
+      id: 'bridge',
+      pos: [0, 0.07, -0.12],
+      side: [0, 1, 0],
+      view: { yaw: PI - 0.5, pitch: 0.35, dist: 0.4, target: [0, 0.05, -0.1] },
+    },
+    {
+      id: 'wings',
+      pos: [0.38, -0.02, 0.1],
+      side: null,
+      view: { yaw: 1.1, pitch: 0.5, dist: 0.9, target: [0.2, 0, 0.08] },
+    },
+    {
+      id: 'fins',
+      pos: [0.18, 0.13, 0.36],
+      side: [0, 1, 0],
+      view: { yaw: 0.9, pitch: 0.3, dist: 0.6, target: [0.12, 0.06, 0.3] },
+    },
+    {
+      id: 'engines',
+      pos: [0.17, -0.05, 0.4],
+      side: [0, 0, 1],
+      view: { yaw: 0.45, pitch: 0.15, dist: 0.6, target: [0, -0.04, 0.35] },
+    },
+  ],
+  defaultView: { yaw: PI - 0.75, pitch: 0.3, dist: 1.6, target: [0, 0, 0] },
+  compareView: { yaw: -1.2, pitch: 0.45, dist: 2.4, target: [-0.55, -0.1, 0.0] },
+  shots: [
+    { from: { yaw: PI - 0.9, pitch: 0.2, dist: 1.6, target: [0, 0, -0.05] }, to: { yaw: PI - 0.3, pitch: 0.3, dist: 1.25, target: [0, 0, -0.1] } },
+    { from: { yaw: PI / 2 + 0.1, pitch: 0.05, dist: 1.3, target: [0, 0, 0] }, to: { yaw: PI / 2 - 0.2, pitch: 0.12, dist: 1.2, target: [0, 0, 0.05] } },
+    { from: { yaw: PI - 0.5, pitch: 0.35, dist: 0.5, target: [0, 0.05, -0.1] }, to: { yaw: PI - 1.3, pitch: 0.25, dist: 0.45, target: [0, 0.05, -0.05] } },
+    { from: { yaw: 0.7, pitch: 0.2, dist: 0.9, target: [0, -0.02, 0.35] }, to: { yaw: -0.5, pitch: 0.25, dist: 1.0, target: [0, -0.02, 0.3] } },
+  ],
+  lights: [
+    { pos: [-0.495, -0.05, 0.19], kind: 'port', size: 0.004 },
+    { pos: [0.495, -0.05, 0.19], kind: 'starboard', size: 0.004 },
+    { pos: [-0.18, 0.145, 0.44], kind: 'strobe', size: 0.0016 },
+    { pos: [0.18, 0.145, 0.44], kind: 'strobe', size: 0.0016 },
+    { pos: [0, -0.11, 0.1], kind: 'beacon', size: 0.003 },
+  ],
+  floods: [
+    { from: [0, 0.2, 0.3], to: [0, 0.02, -0.15], angle: 0.5, intensity: 0.7 },
+    { from: [0.35, 0.12, 0.15], to: [0.15, 0, -0.3], angle: 0.4, intensity: 0.55 },
+    { from: [-0.35, 0.12, 0.15], to: [-0.15, 0, -0.3], angle: 0.4, intensity: 0.55 },
+  ],
+  decals: [],
+  engine: {
+    kind: 'nozzle',
+    // 船尾の大きな噴射口 2 つと、その内側下の小さな噴射口 2 つ
+    nozzles: [
+      { pos: [-0.17, -0.053, 0.4], r: 0.03 },
+      { pos: [0.17, -0.053, 0.4], r: 0.03 },
+      { pos: [-0.115, -0.1, 0.39], r: 0.022 },
+      { pos: [0.115, -0.1, 0.39], r: 0.022 },
+    ],
+    rcs: [...rcsPair(0.19, -0.03, -0.45, true), ...rcsPair(0.22, 0, 0.36)],
+    core: [1.9, 1.7, 2.4],
+    outer: [1.3, 0.45, 0.4],
+    length: 8,
+  },
+  glow: { idle: [1.6, 0.9, 0.6], warp: [2.6, 1.8, 1.4] },
+  swatch: ['#d7dbe2', '#a3242e', '#d9a43a'],
+}
+
+export const SHIPS: ShipSpec[] = [SV01, HERON, SORAKAZE, HAKOBUNE, MEGURI, AMATSU, ARCADIA, AKEBONO]
 export const SHIP_IDS = SHIPS.map((s) => s.id)
 
 export const shipSpec = (id: ShipId) => SHIPS.find((s) => s.id === id) ?? SV01
