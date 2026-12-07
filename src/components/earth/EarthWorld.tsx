@@ -1,5 +1,6 @@
 import { EarthVrCorners } from './EarthVrCorners'
 import { EarthTreasure } from './EarthTreasure'
+import { EarthFinds } from './EarthFinds'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -241,6 +242,7 @@ export function EarthWorld() {
       </group>
       <Museum hall={hall} root={museum} />
       <EarthTreasure />
+      <EarthFinds />
       <TownCulling outside={outside} hall={hall} />
       <FarCulling roots={[outside, museum]} />
       <MuseumLights root={museum} />

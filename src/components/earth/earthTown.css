@@ -2304,3 +2304,86 @@ body.touch .earth-sheet > button {
   margin: 8px 0 0 auto;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
+
+/* ---- 段階 5：用紙の下の、見つけたミニロケットと記念写真 ---- */
+.earth-sheet-keep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1.5px dashed #c9cfdb;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.earth-sheet-keep .rockets small {
+  display: block;
+  font-size: 11.5px;
+  color: #6a7286;
+  letter-spacing: 0.06em;
+}
+.earth-sheet-keep .rockets small b {
+  color: #c0392b;
+  font-size: 14px;
+}
+.earth-sheet-keep .rockets small.tip {
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+.earth-sheet-keep .rockets > div {
+  display: flex;
+  gap: 6px;
+  margin: 3px 0 2px;
+}
+.earth-sheet-keep svg {
+  width: 24px;
+  height: 32px;
+}
+.earth-sheet-keep svg.on {
+  animation: earth-stamp-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.earth-sheet-keep figure {
+  margin: 0;
+  padding: 4px 4px 2px;
+  background: #fffdf6;
+  box-shadow: 0 3px 10px rgba(20, 30, 50, 0.3);
+  transform: rotate(2deg);
+  width: 132px;
+  flex: none;
+}
+.earth-sheet-keep figure img {
+  display: block;
+  width: 100%;
+}
+.earth-sheet-keep figcaption {
+  font-size: 9.5px;
+  text-align: center;
+  color: #6a7286;
+}
+body.touch .earth-sheet-keep {
+  margin-top: 5px;
+  padding: 4px 8px;
+  padding-right: 110px;
+}
+/* スマホ：おしまいのカードが、ボタンまで 1 画面に入るように */
+@media (max-height: 480px) {
+  body.touch .earth-show-photo {
+    width: min(30vw, 220px);
+    margin: 2px auto 4px;
+  }
+  .earth-show-end .earth-party-card {
+    width: min(620px, 92vw);
+  }
+  .earth-show-end .earth-party-card b {
+    font-size: 26px;
+  }
+  .earth-show-end-btns {
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .earth-show-end-btns button {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+}

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { useStore } from './store'
 import { registerSave, saveSlot } from './save'
 import { ui } from '../i18n'
-import { CHEST_SPOTS, RALLY, RALLY_RIGHT, passwordOk, rallyCount, rallyReady, type RallyAnswers, type RallyId } from './earthRally'
+import { CHEST_SPOTS, FIND_IDS, RALLY, RALLY_RIGHT, passwordOk, rallyCount, rallyReady, type Finds, type FindId, type RallyAnswers, type RallyId } from './earthRally'
 
 // 地球の町（cratercamper さんの案、junji 2026-11-30「地球の町を優先」）。試しの URL（?earth=sample）だけ。
 // 今の地球の小さな通りを歩き、宇宙の博物館に入る。歴史の人（案内役）と話し、展示に近づくと、
@@ -40,8 +40,8 @@ export type Stamps = Partial<Record<ExhibitId, number>>
 export const HERO_COUNT = 2
 
 // ---- 記録（主人公、ロケットの庭に着いたか、手帳とスタンプ、展示ケースで見た数） ----
-type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; vr: VrDone; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; chest: number; key: boolean; chart: boolean; launchDay: boolean }
-const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, vr: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0, chest: -1, key: false, chart: false, launchDay: false }
+type EarthSave = { hero: number | null; garden: boolean; passport: boolean; stamps: Stamps; vr: VrDone; caseSeen: number; sky: SkyFound; astro: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; chest: number; key: boolean; chart: boolean; launchDay: boolean; finds: Finds; photo: string }
+const FRESH: EarthSave = { hero: null, garden: false, passport: false, stamps: {}, vr: {}, caseSeen: 0, sky: {}, astro: false, voyage: false, rally: {}, rallyDone: 0, chest: -1, key: false, chart: false, launchDay: false, finds: {}, photo: '' }
 const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   const o = v as Partial<EarthSave> | null
   if (!o || typeof o !== 'object') return null
@@ -53,6 +53,8 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
   if (o.vr && typeof o.vr === 'object') for (const id of VR_IDS) if (typeof o.vr[id] === 'number') vr[id] = o.vr[id]
   const sky: SkyFound = {}
   if (o.sky && typeof o.sky === 'object') for (const id of SKY_IDS) if (o.sky[id] === true) sky[id] = true
+  const finds: Finds = {}
+  if (o.finds && typeof o.finds === 'object') for (const id of FIND_IDS) if (o.finds[id] === true) finds[id] = true
   const rally: RallyAnswers = {}
   if (o.rally && typeof o.rally === 'object') for (const id of RALLY) if (typeof o.rally[id] === 'number') rally[id] = o.rally[id]
   return {
@@ -72,11 +74,14 @@ const slot = saveSlot<EarthSave>('earth-town', FRESH, (v) => {
     key: o.key === true,
     chart: o.chart === true && o.key === true,
     launchDay: o.launchDay === true,
+    finds,
+    // 記念写真（小さくした JPEG）。大きすぎる・形がちがうものは捨てる
+    photo: typeof o.photo === 'string' && o.photo.startsWith('data:image/jpeg') && o.photo.length < 200_000 ? o.photo : '',
   }
 })
 const persist = () => {
   const s = useEarthTown.getState()
-  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, vr: s.vr, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone, chest: s.chest, key: s.key, chart: s.chart, launchDay: s.launchDay })
+  slot.save({ hero: s.hero, garden: s.garden, passport: s.passport, stamps: s.stamps, vr: s.vr, caseSeen: s.caseSeen, sky: s.sky, astro: s.astro, voyage: s.voyage, rally: s.rally, rallyDone: s.rallyDone, chest: s.chest, key: s.key, chart: s.chart, launchDay: s.launchDay, finds: s.finds, photo: s.showPhoto ?? '' })
 }
 registerSave({ name: 'earth-town', label: () => ui().earthTown.saveName })
 
@@ -191,6 +196,10 @@ type EarthState = {
   show: number
   showEnd: boolean
   launchDay: boolean
+  /** 道中の小さな発見（段階 5）：見つけたミニロケット、いま見つけた物と時刻（上の一言） */
+  finds: Finds
+  findNew: FindId | null
+  findAt: number
   /** 打ち上げの日の記念写真（画面から撮った絵。この起動のあいだだけ） */
   showPhoto: string | null
   /** VR ゴーグルをかけた・外した時刻（0 は出さない） */
@@ -264,7 +273,10 @@ export const useEarthTown = create<EarthState>(() => ({
   show: 0,
   showEnd: false,
   launchDay: slot.load().launchDay,
-  showPhoto: null,
+  finds: slot.load().finds,
+  findNew: null,
+  findAt: 0,
+  showPhoto: slot.load().photo || null,
   vrOn: 0,
   vrOff: 0,
   intro: 0,
@@ -557,7 +569,7 @@ export const closeCards = () => useEarthTown.setState({ talk: null, card: null, 
 export const openCard = (card: TripId) => useEarthTown.setState({ card, talk: null })
 
 // ---- 宇宙VRラリー（段階 1） ----
-export { RALLY, RALLY_SEATS, CHEST_SPOTS, CHART_BODIES, PASSWORD, type ChestSpot, type ChartBody, rallyStep, rallyReady, rallyOpen, rallyCount, boardCount, type RallyId, type RallyStep } from './earthRally'
+export { RALLY, RALLY_SEATS, CHEST_SPOTS, FIND_IDS, FIND_COLOR, findCount, type FindId, CHART_BODIES, PASSWORD, type ChestSpot, type ChartBody, rallyStep, rallyReady, rallyOpen, rallyCount, boardCount, type RallyId, type RallyStep } from './earthRally'
 /** スタンプ・手帳の幕を閉じる。帰ってきた展示の問いが答えられれば、そのままカードを開く */
 export function closeParty() {
   const s = useEarthTown.getState()
@@ -591,6 +603,18 @@ export function openChest() {
     useEarthTown.setState({ key: true, keyCard: true, talk: null, card: null })
     persist()
   } else useEarthTown.setState({ keyCard: true })
+}
+/** ミニロケットを見つけた（段階 5） */
+export function findRocket(id: FindId) {
+  const s = useEarthTown.getState()
+  if (s.finds[id]) return
+  useEarthTown.setState({ finds: { ...s.finds, [id]: true }, findNew: id, findAt: earthNow() })
+  persist()
+}
+/** 打ち上げの日の記念写真をのこす（手帳がわりの謎解き用紙で、あとから見られる） */
+export function keepPhoto(url: string) {
+  useEarthTown.setState({ showPhoto: url })
+  persist()
 }
 export const closeKeyCard = () => useEarthTown.setState({ keyCard: false })
 /** 星図の前：合言葉のカードを開く（カギを持っていれば） */

@@ -41,6 +41,7 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     endText: "That's the end of Launch Week for {me} and {partner}. You can keep walking around town. To go to space, try the museum VRs or free exploration in space.",
     walk: 'Walk around town',
     space: '🚀 Free exploration in space',
+    more: '🎮 Find more adventures',
   },
   depart: {
     pass: 'BOARDING PASS',
@@ -101,6 +102,14 @@ export const earthTownEn: Translation<typeof earthTownJa> = {
     shuttle: { name: 'Space Shuttle', year: '1981–2011 · a spaceship flown again and again', fact: 'It flew 135 times and carried Hubble and parts of the ISS.' },
     saturn: { name: 'Saturn V', year: '1967–1973 · took people to the Moon', fact: 'It is still the only rocket that has carried people to the Moon.' },
     reuse: { name: 'Reusable rocket', year: 'Today · flies, comes back, flies again', fact: 'Its first stage lands by itself and is used many times.' },
+  },
+  finds: {
+    title: 'Mini rockets found',
+    tip: 'They are hiding around town and in the museum',
+    all: 'You found them all!',
+    found: 'You found a mini rocket! ({n}/6) It is on your rally card',
+    foundAll: 'You found all 6 mini rockets!',
+    photo: 'Launch day photo',
   },
   kid: {
     name: 'Kid next door',
