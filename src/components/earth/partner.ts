@@ -3,7 +3,7 @@
 // （段階 4 で、うしろをついて歩くようにする）。ブラウザに頼らない計算だけ（テストできるように分けた）
 import { CHEST_SPOTS, rallyStep, type RallyAnswers } from '../../state/earthRally'
 import type { Stamps, VrDone } from '../../state/earthTown'
-import { BOOTH, START, goalAt, LAUNCH_PAD } from './townLayout'
+import { BOOTH, FUTURE_SHIPS, START, goalAt, LAUNCH_PAD, posts, spotOf } from './townLayout'
 
 export type Spot = { x: number; z: number; yaw: number }
 
@@ -45,6 +45,26 @@ export const TO_BOOTH: { x: number; z: number }[] = [
   { x: BOOTH_WAIT.x, z: BOOTH_WAIT.z },
 ]
 
+/** 立つ所が、展示の台・柱・木などの丸い当たりの中なら、外へ押し出す（相棒の体の半径 0.35 m ぶん離す） */
+export function clearSpot(p: Spot): Spot {
+  let { x, z } = p
+  for (let n = 0; n < 6; n++) {
+    let moved = false
+    for (const c of posts()) {
+      const d = Math.hypot(x - c.x, z - c.z)
+      const need = c.r + 0.35
+      if (d >= need) continue
+      const ux = d > 1e-4 ? (x - c.x) / d : 1
+      const uz = d > 1e-4 ? (z - c.z) / d : 0
+      x = c.x + ux * need
+      z = c.z + uz * need
+      moved = true
+    }
+    if (!moved) break
+  }
+  return { x, z, yaw: p.yaw }
+}
+
 type PartnerState = { passport: boolean; stamps: Stamps; vr: VrDone; chest: number; key: boolean; chart: boolean; voyage: boolean; rally: RallyAnswers; rallyDone: number; intro: number; introPending: boolean }
 
 /** 相棒がいる所。key が変わったら移る（冒頭 → ブースは走る、ほかは見えないうちに） */
@@ -53,14 +73,19 @@ export function partnerSpot(s: PartnerState): { key: string; spot: Spot } {
   if (!s.passport) return { key: 'booth', spot: BOOTH_WAIT }
   const step = rallyStep(s)
   if (step?.kind === 'play') {
-    // 次の VR の前で待つ（行き先の印の、となり）
-    const g = goalAt(step.id === 'voyage' ? 'future' : step.id)
-    return { key: `play:${step.id}`, spot: { x: g.x + 1.3, z: g.z + 0.4, yaw: 0 } }
+    // 次の VR の前で待つ：行き先の印の右どなり（ゴーグルの台は左）、展示のほうを向く。
+    // 展示の台の上や中に入らないよう、展示から見て横へずらす（junji 2026-12-08：月面のジオラマに足がうまっていた）
+    const id = step.id === 'voyage' ? 'future' : step.id
+    const g = goalAt(id)
+    const c = id === 'future' ? FUTURE_SHIPS[0] : spotOf(id)
+    const l = Math.hypot(c.x - g.x, c.z - g.z) || 1
+    const v = { x: (c.x - g.x) / l, z: (c.z - g.z) / l }
+    return { key: `play:${step.id}`, spot: clearSpot({ x: g.x - v.z * 1.3 - v.x * 0.3, z: g.z + v.x * 1.3 - v.z * 0.3, yaw: Math.atan2(-v.x, -v.z) }) }
   }
   // 宝箱・星図：その前で待つ
   if (step?.kind === 'chest' || step?.kind === 'chart') {
     const g = goalAt(step.kind === 'chart' ? 'chart' : `chest-${CHEST_SPOTS[Math.max(0, s.chest)]}`)
-    return { key: `${step.kind}:${s.chest}`, spot: { x: g.x + 1.4, z: g.z + 0.6, yaw: 0 } }
+    return { key: `${step.kind}:${s.chest}`, spot: clearSpot({ x: g.x + 1.4, z: g.z + 0.6, yaw: 0 }) }
   }
   if (step?.kind === 'answer') return { key: `answer:${step.id}`, spot: { x: NaN, z: NaN, yaw: 0 } }
   return { key: 'booth', spot: BOOTH_WAIT }
