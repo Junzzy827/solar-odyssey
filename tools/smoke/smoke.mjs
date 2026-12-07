@@ -369,7 +369,9 @@ async function earthScene(page, name) {
   // 宇宙VRラリー：VR から帰ると問いのカードが開く。ちがう答え → ヒント、正しい答え（サターンV）→ カードに書く
   await page.waitForSelector('.earth-quiz', { timeout: 10000 })
   await page.click('.earth-quiz-choices button:nth-child(1)')
-  await page.waitForSelector('.earth-quiz p.note', { timeout: 10000 })
+  // まちがえると、その答えに線が引かれ、相棒がヒントを言う（前は下に注意書きが出ていた）
+  await page.waitForSelector('.earth-quiz-choices button.wrong', { timeout: 10000 })
+  await page.waitForSelector('.earth-quiz-buddy', { timeout: 10000 })
   await page.click('.earth-quiz-choices button:nth-child(2)')
   await page.waitForSelector('.earth-quiz .go', { timeout: 10000 })
   await page.click('.earth-quiz .go')
