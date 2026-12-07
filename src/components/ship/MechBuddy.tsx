@@ -7,7 +7,7 @@ import { thrustFx, warpFx } from '../../state/flight'
 import { lowMemory } from '../../state/quality'
 import { useStore } from '../../state/store'
 
-// 相棒のメカ（junji さんのモデル mech_animated.glb）。自機の横を一緒に飛ぶ。
+// 相棒のメカ「オリオン」（junji さんのモデル mech_animated.glb）。自機の横を一緒に飛ぶ。
 // - 進んでいるときは Fly（前かがみで脚を流す）、止まっているときは Idle で浮かぶ。しばらく何もしないと、宇宙で正座して待つ（Seiza）
 // - 8 つのスラスター（thruster_*、ローカル +Y が噴射の向き）から青白い炎。噴かすほど長く、ノズルの奥（nozzle_glow）も明るく
 // - 曲がると少し遅れてついてくる（外側にふくらみ、体を傾ける）
