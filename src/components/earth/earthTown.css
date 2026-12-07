@@ -2145,3 +2145,162 @@ body.touch .earth-show-photo {
     margin-bottom: 8px;
   }
 }
+
+/* ---- 町の画面を謎解き用紙の調子にそろえる：表彰・おしまい・スタンプ・VR 搭乗券も、同じ方眼の紙に ---- */
+.earth-party-card,
+.earth-pass {
+  background: #fbf7ec;
+  background-image: linear-gradient(rgba(60, 110, 170, 0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(60, 110, 170, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #e4dcc8, 0 4px 0 #d8cfb8, 0 18px 40px rgba(0, 0, 0, 0.5);
+  color: #1e2a44;
+}
+.earth-party-card {
+  position: relative;
+  padding-top: 22px;
+  max-height: 94vh;
+  overflow-y: auto;
+}
+/* 上の紺の帯（用紙の見出しと同じ色） */
+.earth-party-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+  border-radius: 6px 6px 0 0;
+  background: #16233f;
+  border-bottom: 2px solid #e8692c;
+}
+.earth-party-card > b {
+  color: #16233f;
+}
+.earth-party-card > small {
+  color: #6a7286;
+  letter-spacing: 0.08em;
+}
+.earth-party-card > button,
+.earth-show-end-btns button {
+  background: #16233f;
+  color: #fff;
+  border-radius: 8px;
+}
+.earth-award-seats span {
+  background: rgba(22, 35, 63, 0.08);
+  color: #16233f;
+  border: 1.5px dashed #8a93a8;
+  box-sizing: border-box;
+}
+.earth-award-seats span.me {
+  background: rgba(255, 255, 255, 0.8);
+  border: 2.5px solid #c0392b;
+  color: #c0392b;
+  font-weight: 800;
+}
+.earth-award p.prize {
+  color: #c0392b;
+}
+.earth-pass {
+  border-left: 10px dashed rgba(22, 35, 63, 0.16);
+}
+.earth-pass header {
+  border-bottom: 2px solid #16233f;
+}
+.earth-pass header b {
+  color: #16233f;
+}
+.earth-pass header small {
+  color: #6a7286;
+}
+/* 「正解」の印：問いの文に重ならないよう、答えの行の右はしに押す */
+.earth-sheet-q .blank i {
+  top: 50%;
+  margin-top: -13px;
+}
+/* スマホ（横向き）：用紙は横に広く、問いは 2 列。全部が 1 画面に入る */
+body.touch .earth-book.earth-sheet {
+  width: min(760px, 92vw);
+  max-height: 96vh;
+}
+body.touch .earth-sheet-qs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+body.touch .earth-sheet-q .blank {
+  min-height: 24px;
+}
+body.touch .earth-sheet-q .blank i {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  margin-top: -11px;
+}
+@media (orientation: portrait) {
+  body.touch .earth-sheet-qs {
+    grid-template-columns: 1fr;
+  }
+}
+/* 左上のラリーの札：場所の名前の札に重ならない高さへ */
+body.touch .earth-rally-chip {
+  top: calc(env(safe-area-inset-top) + 72px);
+}
+.earth-pass-body img {
+  border: 2px solid #c9cfdb;
+  border-radius: 6px;
+}
+.earth-pass dt {
+  color: #6a7286;
+}
+.earth-pass .earth-card-buttons button {
+  border-radius: 8px;
+}
+.earth-pass .earth-card-buttons .go {
+  background: #e8692c;
+  color: #fff;
+}
+.earth-pass .earth-card-buttons button:not(.go) {
+  background: rgba(22, 35, 63, 0.1);
+  color: #16233f;
+}
+.earth-award-seats span.me {
+  box-sizing: content-box;
+}
+.earth-sheet-paper .earth-card-buttons .go {
+  background: #16233f;
+  color: #fff;
+  border-radius: 8px;
+}
+/* スマホ：表彰のカードが 1 画面に入るように */
+@media (max-height: 480px) {
+  .earth-party-card {
+    padding-top: 16px;
+    padding-bottom: 10px;
+  }
+  .earth-award-seats {
+    margin: 4px 0 2px;
+  }
+  .earth-award-seats span.me img {
+    width: 44px;
+    height: 54px;
+  }
+  .earth-party-card p {
+    margin-top: 3px;
+    font-size: 13px;
+  }
+  body.touch .earth-sheet-qs {
+    gap: 4px;
+    margin-top: 6px;
+  }
+  body.touch .earth-sheet-q {
+    padding: 4px 8px 4px;
+  }
+}
+/* スマホ：「とじる」は用紙の下にいつも見えている（下へ送らなくても閉じられる） */
+body.touch .earth-sheet > button {
+  position: sticky;
+  bottom: 6px;
+  margin: 8px 0 0 auto;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
