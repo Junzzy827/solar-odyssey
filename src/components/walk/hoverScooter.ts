@@ -172,7 +172,8 @@ export class HoverScooter {
 
   /** ハンドルのにぎり（世界の位置）。乗る人の左・右（前が -z なので、左手は -x の側） */
   grips(left: THREE.Vector3, right: THREE.Vector3) {
-    this.body.updateMatrixWorld(true)
+    // group ごと（body だけだと、親の 1 コマ前の位置になり、走っているとハンドルが体のほうへずれる）
+    this.group.updateMatrixWorld(true)
     left.set(-GRIP.x, GRIP.y, GRIP.z).applyMatrix4(this.body.matrixWorld)
     right.set(GRIP.x, GRIP.y, GRIP.z).applyMatrix4(this.body.matrixWorld)
   }
