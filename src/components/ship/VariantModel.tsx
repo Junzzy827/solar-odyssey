@@ -38,6 +38,8 @@ const PALETTES: Record<Exclude<ShipId, 'sv01'>, Palette> = {
   amatsu: { hull: '#b9bec6', hull2: '#6d747e', accent: '#9e2a22', cargo: [], panelScale: 0.7, seed: 91 },
   // 丸ごと焼いた船（色は glb のまま）。ここの色は使わない
   arcadia: { hull: '#c3c6d2', hull2: '#a9adbc', accent: '#8a1b27', cargo: [], panelScale: 0.7, seed: 97 },
+  // 丸ごと絵を貼った船（junji のモデル）。ここの色は使わない
+  akebono: { hull: '#d7dbe2', hull2: '#9aa0aa', accent: '#a3242e', cargo: [], panelScale: 0.7, seed: 101 },
   meguri: { hull: '#e9e8e3', hull2: '#9097a0', accent: '#d4552a', cargo: [], panelScale: 0.6, seed: 79 },
   hakobune: { hull: '#dedad0', hull2: '#7f8690', accent: '#e0a526', cargo: ['#c8662a', '#2f7d86', '#b9b7ae', '#3b4a6b'], panelScale: 0.8, seed: 67 },
 }
@@ -177,8 +179,11 @@ export function VariantModel({ spec, unitScale = 1, env = true, floods = true }:
       if (name === 'Baked') {
         // 窓の明かりは Bloom で白飛びしない明るさに（しきい値 1 をほとんど超えない）
         const m = src.clone()
-        m.emissive.setRGB(1, 1, 1)
-        m.emissiveIntensity = 1
+        // 光る絵が無い船（色の絵だけ）は、白く光らせない
+        if (m.emissiveMap) {
+          m.emissive.setRGB(1, 1, 1)
+          m.emissiveIntensity = 1
+        }
         m.userData.normal = m.normalMap
         for (const t of [m.map, m.normalMap, m.roughnessMap, m.emissiveMap]) if (t) t.anisotropy = 8
         whole.push(m)

@@ -104,7 +104,7 @@ const worldFromUrl = /[?&#](sf|real)\b/.exec(location.search + location.hash)?.[
 const lookFromUrl = /[?&#]look=(illustrated|photo)\b/.exec(location.search + location.hash)?.[1] as Settings['look'] | undefined
 
 // リンクで船を決めて開ける（#ship=heron など）
-const shipFromUrl = /[?&#]ship=(sv01|heron|sorakaze|hakobune|meguri|amatsu|arcadia)\b/.exec(location.search + location.hash)?.[1] as ShipId | undefined
+const shipFromUrl = /[?&#]ship=(sv01|heron|sorakaze|hakobune|meguri|amatsu|arcadia|akebono)\b/.exec(location.search + location.hash)?.[1] as ShipId | undefined
 
 function loadSettings(): Settings {
   let saved: Partial<Settings> = {}
@@ -118,7 +118,7 @@ function loadSettings(): Settings {
   else delete saved.size
   // 古い版や壊れた保存値で、起動できなくならないように（知らない画質・船は初めの設定にもどす）
   if (!['auto', 'high', 'medium', 'low'].includes(saved.quality as string)) delete saved.quality
-  if (!['sv01', 'heron', 'sorakaze', 'hakobune', 'meguri', 'amatsu', 'arcadia'].includes(saved.ship as string)) delete saved.ship
+  if (!['sv01', 'heron', 'sorakaze', 'hakobune', 'meguri', 'amatsu', 'arcadia', 'akebono'].includes(saved.ship as string)) delete saved.ship
   return { ...DEFAULT_SETTINGS, ...saved, ...(worldFromUrl ? { world: worldFromUrl } : {}), ...(shipFromUrl ? { ship: shipFromUrl } : {}), ...(lookFromUrl ? { look: lookFromUrl } : {}) }
 }
 

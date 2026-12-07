@@ -233,4 +233,31 @@ export const shipsEn: Translation<ShipsJa> = {
       },
     },
   },
+  akebono: {
+    name: 'Akebono',
+    kind: 'Fast carrier',
+    blurb: 'A nimble 350 m carrier. Its two long forward legs are hangars, with broad red wings and twin tail fins. Akebono means "daybreak" in Japanese.',
+    parts: {
+      legs: {
+        name: 'Twin legs (hangars)',
+        text: 'The two long forward legs are hangars. Hatches at the tips open and small craft fly straight out. Keeping the legs apart means launches never cross the main hull.',
+      },
+      bridge: {
+        name: 'Bridge',
+        text: 'The bridge sits slightly raised in the middle of the ship. The thin golden horns are antennas for talking to other ships and to Earth.',
+      },
+      wings: {
+        name: 'Red wings',
+        text: 'There is no air in space, so wings cannot lift the ship there, but they work as radiators that shed heat. When the ship enters a planet\'s atmosphere they become real wings.',
+      },
+      fins: {
+        name: 'Twin tail fins',
+        text: 'Two tail fins stand at the stern, holding sensors and lights. The Space Shuttle also had a tail fin to fly straight through the air.',
+      },
+      engines: {
+        name: 'Main engines',
+        text: 'Two big nozzles at the stern and two small ones below them. The big ones accelerate; the small ones fine-tune the speed.',
+      },
+    },
+  },
 }
