@@ -58,3 +58,10 @@ export function rallyStep(s: RallyState): RallyStep {
   if (!s.chart) return { kind: 'chart' }
   return { kind: 'finish' }
 }
+
+/** 道中の小さな発見（段階 5）：町と博物館にかくれているミニロケット。見つけると謎解き用紙に並ぶ */
+export const FIND_IDS = ['bench', 'booth', 'hall', 'rover', 'planets', 'future'] as const
+export type FindId = (typeof FIND_IDS)[number]
+export type Finds = Partial<Record<FindId, true>>
+export const FIND_COLOR: Record<FindId, string> = { bench: '#e8483a', booth: '#2f7fd8', hall: '#f2b632', rover: '#3aa864', planets: '#8a5bd6', future: '#f08a2c' }
+export const findCount = (f: Finds) => FIND_IDS.filter((id) => f[id]).length

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { DEPART, SHOW_PHOTO, closeAward, closeShowEnd, startIntro, endIntro, nextIntro, nextCere, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
+import { DEPART, SHOW_PHOTO, keepPhoto, closeAward, closeShowEnd, startIntro, endIntro, nextIntro, nextCere, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
@@ -1039,11 +1039,11 @@ export function EarthActors() {
         gl.render(scene, cam)
         const src = gl.domElement
         const c = document.createElement('canvas')
-        c.width = 960
-        c.height = Math.round((960 * src.height) / Math.max(1, src.width))
+        c.width = 640
+        c.height = Math.round((640 * src.height) / Math.max(1, src.width))
         // まん中の 7 割を切り出す（2 人を大きく）
         c.getContext('2d')!.drawImage(src, src.width * 0.15, src.height * 0.14, src.width * 0.7, src.height * 0.7, 0, 0, c.width, c.height)
-        useEarthTown.setState({ showPhoto: c.toDataURL('image/jpeg', 0.86) })
+        keepPhoto(c.toDataURL('image/jpeg', 0.8))
       } catch {
         // 写真が撮れなくても、場面は続ける
       }

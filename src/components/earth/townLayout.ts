@@ -684,3 +684,19 @@ export const STROLLS = [
   { z: ROAD.z + ROAD.half + 2.4, x0: -110, x1: -32 },
   { z: ROAD.z - ROAD.half - 1.4, x0: -26, x1: 26 },
 ]
+
+/** ミニロケットのかくし場所（段階 5）：ラリーで通る道のそば。物のかげに置く */
+export const FIND_AT: Record<'bench' | 'booth' | 'hall' | 'rover' | 'planets' | 'future', { x: number; z: number }> = {
+  // 広場のベンチのわき
+  bench: { x: 9.5, z: 30.2 },
+  // イベントブースの掲示板のうしろ
+  booth: { x: 13.0, z: -5.2 },
+  // 博物館の入口を入ってすぐ、右のすみ
+  hall: { x: 7.0, z: -9.8 },
+  // 探査車の VR コーナーの台のわき
+  rover: { x: 27.6, z: -41.8 },
+  // 太陽系の部屋の台のうしろ
+  planets: { x: -21.0, z: -29.0 },
+  // 未来のコーナーの手前のすみ
+  future: { x: 18.5, z: -62.0 },
+}

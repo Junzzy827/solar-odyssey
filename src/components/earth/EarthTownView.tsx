@@ -6,7 +6,8 @@ import { QualityGovernor } from '../QualityGovernor'
 import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
-import { CHART_BODIES, CHEST_SPOTS, PARTNER_GUESS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
+import { CHART_BODIES, CHEST_SPOTS, FIND_COLOR, FIND_IDS, PARTNER_GUESS, PASSWORD, RALLY_RIGHT, findCount, type ChartBody } from '../../state/earthRally'
+import { openNavTab } from '../../ui/nav/registry'
 import { SHOW_PHOTO, closeChart, closeKeyCard, closeShowEnd, endCere, endIntro, endShow, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
@@ -249,6 +250,14 @@ function ShowEndCard() {
             }}
           >
             {d.space}
+          </button>
+          <button
+            onClick={() => {
+              closeShowEnd()
+              leaveEarthTown(() => openNavTab('play'))
+            }}
+          >
+            {d.more}
           </button>
         </div>
       </div>
@@ -697,11 +706,64 @@ function PassportCard() {
           ))}
         </div>
       </div>
+      <Keepsakes />
       {done && <div className="earth-sheet-clear">CLEAR</div>}
       <SkySearch />
       <button onClick={closeCards}>{ui().earthTown.passport.close}</button>
     </div>
   )
+}
+
+/** ミニロケットの絵（見つけた色でぬる。まだのものは点線のりんかく） */
+function RocketMark({ color }: { color: string | null }) {
+  return (
+    <svg viewBox="0 0 24 32" className={color ? 'on' : ''} aria-hidden>
+      <path d="M12 2c4 4 5.5 9 5.5 14v7h-11v-7C6.500 11 8 6 12 2z" fill={color ? '#f8f5ec' : 'none'} stroke={color ? '#16233f' : '#9aa2b4'} strokeWidth="1.4" strokeDasharray={color ? undefined : '2.4 2'} />
+      {color && <path d="M12 2c2.300 2.300 3.700 4.800 4.600 7.500H7.400C8.300 6.800 9.700 4.300 12 2z" fill={color} />}
+      {color && <circle cx="12" cy="14.500" r="2.200" fill="#16233f" />}
+      <path d="M6.500 19l-4 6h4zM17.500 19l4 6h-4z" fill={color ?? 'none'} stroke={color ? '#16233f' : '#9aa2b4'} strokeWidth="1.2" strokeDasharray={color ? undefined : '2.4 2'} />
+      {color && <path d="M9.500 23h5l-2.500 6z" fill="#f2b632" />}
+    </svg>
+  )
+}
+
+/** 謎解き用紙の下：道中で見つけたミニロケットと、打ち上げの日の記念写真（段階 5） */
+function Keepsakes() {
+  const finds = useEarthTown((s) => s.finds)
+  const photo = useEarthTown((s) => s.showPhoto)
+  const launchDay = useEarthTown((s) => s.launchDay)
+  const t = ui().earthTown.finds
+  const n = findCount(finds)
+  return (
+    <div className="earth-sheet-keep">
+      <div className="rockets">
+        <small>
+          {t.title} <b>{n}</b>/{FIND_IDS.length}
+        </small>
+        <div>
+          {FIND_IDS.map((id) => (
+            <RocketMark key={id} color={finds[id] ? FIND_COLOR[id] : null} />
+          ))}
+        </div>
+        <small className="tip">{n === FIND_IDS.length ? t.all : t.tip}</small>
+      </div>
+      {launchDay && photo && (
+        <figure>
+          <img src={photo} alt="" draggable={false} />
+          <figcaption>{t.photo}</figcaption>
+        </figure>
+      )}
+    </div>
+  )
+}
+
+/** ミニロケットを見つけたときの上の一言 */
+function FindNote() {
+  const at = useEarthTown((s) => s.findAt)
+  const n = useEarthTown((s) => findCount(s.finds))
+  if (!at) return null
+  const t = ui().earthTown.finds
+  return <TimedNote at={at} secs={6} text={(n === FIND_IDS.length ? t.foundAll : t.found).replace('{n}', String(n))} />
 }
 
 /** 謎解き用紙の下：宝のありか（6 問そろうと出る）・カギ・星図の合言葉 */
@@ -1288,6 +1350,7 @@ function EarthPanel() {
       {!busy && worldReady && !cine && <RallyChip />}
       {!peopleReady && !choosing && worldReady && <div className="walk-loading earth-people-loading">{ui().earthTown.peopleLoading}</div>}
       {kidNote > 0 && !busy && !rocketNear && <TimedNote at={kidNote} secs={9} text={ui().earthTown.kid.call} />}
+      {!busy && !cine && <FindNote />}
       {homeNote > 0 && !busy && <TimedNote at={homeNote} secs={8} text={ui().earthTown.home.note} />}
       {gardenAt > 0 && !busy && !rocketNear && <TimedNote at={gardenAt} secs={7} text={ui().earthTown.gardenArrived} />}
       <KeyHint text={touch ? ui().earthTown.hint.touch : ui().earthTown.hint.pc} />
