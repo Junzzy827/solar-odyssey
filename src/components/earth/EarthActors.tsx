@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouchDevice } from '../../state/input'
 import { lowMemory } from '../../state/quality'
-import { DEPART, closeAward, closeShowEnd, startIntro, endIntro, nextIntro, nextCere, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
+import { DEPART, SHOW_PHOTO, closeAward, closeShowEnd, startIntro, endIntro, nextIntro, nextCere, rallyStep, closeParty, spaceTrip, beginArrive, openPass, startDeparture, EXHIBITS, VR_IDS, CHEST_SPOTS, openChest, openChart, closeKeyCard, HERO_COUNT, SKY_IDS, closeScope, earthInput, earthNow, findSky, nextTalk, openCard, openScope, openTalk, reachGarden, releaseSky, seeCase, skyCount, stampCount, touchExhibit, useEarthTown, type EarthNear, type TripId, type FutureShipId } from '../../state/earthTown'
 import { ui } from '../../i18n'
 import { prepareVrmClone, prepareVrmPeople, VrmPerson, type MotionData, type VrmModel } from '../walk/vrmPeople'
 import { Mannequin, type Motion, type Person } from '../walk/figure'
@@ -12,7 +12,7 @@ import { AIM_HOLD, AIM_PART, SCOPE_FOV, SKY, WALK_FOV, earthScope, moveScope, ne
 import { launch, scheduleLaunch } from './earthLaunch'
 import { useStamps } from '../../state/stamps'
 import { bodies } from '../../state/registry'
-import { DEPART_CAM, DEPART_KID, DEPART_KID_YAW, SHOW_ME, SHOW_PARTNER, departCam, departFov, departView, resetDepartCam, sceneT } from './EarthDeparture'
+import { DEPART_CAM, DEPART_KID, DEPART_KID_YAW, SHOW_CROWD, SHOW_GUIDE, SHOW_ME, SHOW_PARTNER, SHOW_PHOTO_AT, SHOW_PHOTO_CAM, departCam, departFov, departView, resetDepartCam, sceneT } from './EarthDeparture'
 import { KICK_DECK, KickScooter } from './kickScooter'
 import { CERE, INTRO, TO_BOOTH, partnerSpot } from './partner'
 import { wearMedal } from './medal'
@@ -118,6 +118,8 @@ export function EarthActors() {
       pKey: '',
       pPath: [] as { x: number; z: number }[],
       pWarp: false,
+      guideAway: false,
+      snapped: false,
       pSpeed: 0,
       frustum: new THREE.Frustum(),
       pm: new THREE.Matrix4(),
@@ -280,7 +282,7 @@ export function EarthActors() {
     [],
   )
 
-  useFrame((_, rawDt) => {
+  useFrame(({ gl }, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     for (const g of [st.me.group, st.guide?.group, st.astro?.group, st.kid?.group, st.scooter?.group, ...st.people.map((s) => s.p.group)]) if (g && !g.parent) scene.add(g)
     earthCtl.scene = scene
@@ -305,7 +307,9 @@ export function EarthActors() {
       // 打ち上げの日：主人公は招待席（いちばん前）で、相棒のとなり。発射台を向いて立つ
       earthWalker.x = SHOW_ME.x
       earthWalker.z = SHOW_ME.z
-      st.yaw = st.body = DEPART_KID_YAW
+      // 記念写真のときは、ふり向いてカメラを見る
+      st.yaw = DEPART_KID_YAW
+      st.body = DEPART_KID_YAW + Math.PI * THREE.MathUtils.smoothstep(scn.t, SHOW_PHOTO.turn, SHOW_PHOTO.turn + 0.8)
       st.vx = st.vz = 0
     } else if (scn) {
       earthWalker.x = DEPART_CAM.x
@@ -488,7 +492,7 @@ export function EarthActors() {
     earthWalker.z = tmp.p.z
     const before = st.body
     if (Math.hypot(st.vx, st.vz) > 0.25) st.body = turnTo(st.body, Math.atan2(-st.vx, -st.vz), dt * (riding ? 6 : 10))
-    else if (openingCam || (watching && !inside && l < 0.05 && !st.looked)) st.body = turnTo(st.body, Math.atan2(-(launch.pos.x - earthWalker.x), -(launch.pos.z - earthWalker.z)), dt * 2)
+    else if (!w.show && (openingCam || (watching && !inside && l < 0.05 && !st.looked))) st.body = turnTo(st.body, Math.atan2(-(launch.pos.x - earthWalker.x), -(launch.pos.z - earthWalker.z)), dt * 2)
     const turn = Math.atan2(Math.sin(st.body - before), Math.cos(st.body - before)) / Math.max(dt, 1e-4)
     st.roll += (THREE.MathUtils.clamp(turn * 0.09, -0.3, 0.3) * Math.min(1, earthWalker.speed / 5) - st.roll) * Math.min(1, dt * 6)
     // ジャンプ
@@ -540,7 +544,13 @@ export function EarthActors() {
       // 冒頭：相棒が話すときは相棒を見る（はじめの「見て！」は、いっしょに発射台を見る）
       // 冒頭：2 人とも発射台のほうを、まっすぐ見る
       st.me.look(null)
-    } else if (w.show && st.me instanceof VrmPerson) st.me.look(departView.ship)
+    } else if (w.show && st.me instanceof VrmPerson) {
+      const photo = !!scn && scn.t >= SHOW_PHOTO.turn
+      st.me.look(photo ? null : departView.ship)
+      st.me.face({ Smile: photo ? 1 : 0 })
+      // 上がった！ とびはねて喜ぶ
+      if (scn && scn.t > DEPART.ignite + 2.2 && scn.t < DEPART.ignite + 3.4) motion = 'jump'
+    }
     else if (st.me instanceof VrmPerson) st.me.look(watching && !inside && earthWalker.speed < 0.3 ? launch.pos : null)
     st.me.pose(motion, st.phase, dt, earthWalker.speed)
     earthWalker.yaw = st.body
@@ -689,10 +699,28 @@ export function EarthActors() {
     tmp.head.set(earthWalker.x, floor + earthWalker.h + st.height * 0.9 + (riding ? KICK_DECK : 0), earthWalker.z)
     if (st.guide) {
       const g = st.guide
+      // 打ち上げの日：リナも、2 人のそばで見る（終わったら受付へもどる）
+      if (w.show) {
+        g.group.position.set(SHOW_GUIDE.x, groundAt(SHOW_GUIDE.x, SHOW_GUIDE.z), SHOW_GUIDE.z)
+        g.group.rotation.y = DEPART_KID_YAW
+        st.guideAway = true
+      } else if (st.guideAway) {
+        g.group.position.set(GUIDE.x, groundAt(GUIDE.x, GUIDE.z), GUIDE.z)
+        g.group.rotation.y = GUIDE.yaw
+        g.group.visible = true
+        st.guideAway = false
+      }
+      if (w.show) {
+        g.look(departView.ship)
+        g.pose('idle', 0, dt)
+        // 記念写真は、リナが撮る（カメラの所にいるので、写らない）
+        g.group.visible = !(scn && scn.t >= SHOW_PHOTO.turn)
+      } else {
       g.look(dg < 6 ? tmp.head : null)
       const want = dg < 3.5 ? Math.atan2(-(earthWalker.x - GUIDE.x), -(earthWalker.z - GUIDE.z)) : GUIDE.yaw
       g.group.rotation.y = turnTo(g.group.rotation.y, want, dt * 2)
       g.pose((w.talk !== null && w.who === 'guide' && w.talk === 0) || (w.cere && w.cereLine === 1) ? 'wave' : 'idle', 0, dt)
+      }
     }
 
     // ---- 天文学者：近くの人を見る。話しているときは体もこちらへ ----
@@ -711,9 +739,12 @@ export function EarthActors() {
       // 打ち上げの日は、主人公のとなり（相棒）。手はふらない（Tripo の男の子は、手をふるとシャツがゆがむ）
       const at = w.show ? SHOW_PARTNER : DEPART_KID
       kd.group.position.set(at.x, groundAt(at.x, at.z), at.z)
-      kd.group.rotation.y = DEPART_KID_YAW
-      kd.look(departView.ship)
-      kd.pose(!w.show && (scn.mode === 'down' || scn.t > 6.6) ? 'wave' : 'idle', 0, dt)
+      const photo = w.show > 0 && scn.t >= SHOW_PHOTO.turn
+      kd.group.rotation.y = DEPART_KID_YAW - (w.show ? Math.PI * THREE.MathUtils.smoothstep(scn.t, SHOW_PHOTO.turn + 0.15, SHOW_PHOTO.turn + 0.95) : 0)
+      kd.look(photo ? null : departView.ship)
+      if (w.show) kd.face({ Smile: photo ? 1 : 0 })
+      const hop = w.show > 0 && scn.t > DEPART.ignite + 2.6 && scn.t < DEPART.ignite + 3.8
+      kd.pose(hop ? 'jump' : !w.show && (scn.mode === 'down' || scn.t > 6.6) ? 'wave' : 'idle', 0, dt)
     } else if (st.kid) {
       // ---- 相棒（段階 2）：決まった場所で待つ。冒頭のあとは受付のブースへ走る。ほかの場所へは、見えないうちに移る ----
       const kd = st.kid
@@ -801,7 +832,18 @@ export function EarthActors() {
     }
 
     // ---- 町の人：打ち上げのあいだは立ち止まって見上げる ----
-    for (const s of st.people) {
+    for (let i = 0; i < st.people.length; i++) {
+      const s = st.people[i]
+      // 打ち上げの日：町の人も、招待席のうしろと横に集まって見上げる
+      if (w.show && i < SHOW_CROWD.length) {
+        const c = SHOW_CROWD[i]
+        s.p.group.position.set(c.x, groundAt(c.x, c.z), c.z)
+        s.yaw = DEPART_KID_YAW
+        s.p.group.rotation.y = s.yaw
+        s.p.look(departView.ship)
+        s.p.pose('idle', 0, dt)
+        continue
+      }
       if (watching) {
         s.yaw = turnTo(s.yaw, Math.atan2(-(launch.pos.x - s.x), -(launch.pos.z - s.z)), dt * 2.5)
         s.p.group.rotation.y = s.yaw
@@ -896,6 +938,12 @@ export function EarthActors() {
     const sc2 = sceneT()
     if (sc2) departCam(cam, sc2.mode, Math.max(0, sc2.t), dt)
     else resetDepartCam()
+    // 記念写真：同じ所から、ふり向いた 2 人と、うしろの空をのぼるロケットの光
+    const photoCut = w.show > 0 && !!sc2 && sc2.t >= SHOW_PHOTO.turn
+    if (photoCut) {
+      cam.position.set(SHOW_PHOTO_CAM.x, groundAt(SHOW_PHOTO_CAM.x, SHOW_PHOTO_CAM.z) + SHOW_PHOTO_CAM.y, SHOW_PHOTO_CAM.z)
+      cam.lookAt(SHOW_PHOTO_AT)
+    }
     // はじめの打ち上げ：点火の少し前から 13 秒、望遠で発射台のロケットを見る（6 km 先は、ふつうの画角では点にしか見えない）
     const openTele = openingCam && !sc2 && !w.scope && ((launch.ignite < 0 && launch.next - now < 1.2) || (launch.t >= 0 && launch.t < OPEN_TELE))
     if (openTele) {
@@ -921,7 +969,7 @@ export function EarthActors() {
     const openFov = 3.2 + (11 - 3.2) * teleK
     st.me.group.visible = !sc2 || w.show > 0
     // たて長の画面では、横の画角を合わせる（丸い視野に入る広さを、画面の向きによらず同じに）
-    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : introTele ? 2.6 / Math.min(1, cam.aspect) : w.intro || w.cere ? 40 / Math.min(1, cam.aspect) ** 0.5 : WALK_FOV
+    const fov = w.scope ? earthScope.fov / Math.min(1, cam.aspect) : photoCut ? 46 / Math.min(1, cam.aspect) ** 0.5 : sc2 ? departFov(sc2.mode, Math.max(0, sc2.t)) / Math.min(1, cam.aspect) : openTele ? openFov / Math.min(1, cam.aspect) : introTele ? 2.6 / Math.min(1, cam.aspect) : w.intro || w.cere ? 40 / Math.min(1, cam.aspect) ** 0.5 : WALK_FOV
     // 望遠で 6 km 先の発射台を見るときは、もやを遠くへ（ふだんのもや 3〜4 km では、ロケットが白い空にとけて見えなかった。2026-12-06）
     const fog = scene.fog instanceof THREE.Fog ? scene.fog : null
     if (fog) {
@@ -930,7 +978,7 @@ export function EarthActors() {
         fogBase.near = fog.near
         fogBase.far = fog.far
       }
-      const tele = (sc2 && sc2.t >= DEPART.tele && sc2.t < DEPART.wide) || openTele || introTele
+      const tele = (sc2 && sc2.t >= DEPART.tele && sc2.t < DEPART.wide) || openTele || introTele || photoCut
       fog.near = tele ? 5000 : fogBase.near
       fog.far = tele ? 16000 : fogBase.far
     }
@@ -940,6 +988,24 @@ export function EarthActors() {
       cam.near = nearZ
       cam.updateProjectionMatrix()
     }
+    // シャッター：いまの絵をもう一度描いて、そのまま写真にする（描いた直後なら、画面の中身を読める）
+    if (photoCut && sc2 && sc2.t >= SHOW_PHOTO.snap && !st.snapped) {
+      st.snapped = true
+      try {
+        cam.updateMatrixWorld()
+        gl.render(scene, cam)
+        const src = gl.domElement
+        const c = document.createElement('canvas')
+        c.width = 960
+        c.height = Math.round((960 * src.height) / Math.max(1, src.width))
+        // まん中の 7 割を切り出す（2 人を大きく）
+        c.getContext('2d')!.drawImage(src, src.width * 0.15, src.height * 0.14, src.width * 0.7, src.height * 0.7, 0, 0, c.width, c.height)
+        useEarthTown.setState({ showPhoto: c.toDataURL('image/jpeg', 0.86) })
+      } catch {
+        // 写真が撮れなくても、場面は続ける
+      }
+    }
+    if (!w.show) st.snapped = false
     setEarthSound({ rumble: Math.max(launch.rumble, sc2 ? departView.rumble : 0), inside, roll: riding && !st.air ? Math.min(1, earthWalker.speed / KICK_FAST) : 0 })
   })
   return null

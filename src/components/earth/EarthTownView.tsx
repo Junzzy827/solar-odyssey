@@ -7,11 +7,11 @@ import { useLang } from '../../i18n/lang'
 import { ui } from '../../i18n'
 import { isTouchDevice } from '../../state/input'
 import { CHART_BODIES, CHEST_SPOTS, PASSWORD, RALLY_RIGHT, type ChartBody } from '../../state/earthRally'
-import { closeChart, closeKeyCard, closeShowEnd, endCere, endIntro, endShow, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
+import { SHOW_PHOTO, closeChart, closeKeyCard, closeShowEnd, endCere, endIntro, endShow, nextCere, nextIntro, openChart, openChest, sayPassword } from '../../state/earthTown'
 import { EARTH_FADE, EXHIBITS, RALLY, RALLY_SEATS, VR_GOGGLES, answerRally, closeAward, closeParty, closeQuiz, openQuiz, rallyCount, rallyOpen, rallyStep, type RallyId, HERO_COUNT, bindEarthKeys, chooseHero, closeCards, earthGoal, flyShip, earthInput, openPass, closePass, startDeparture, DEPART, ARRIVE, skipArrive, earthNow, earthScene, leaveEarthTown, nextTalk, openCard, openScope, openTalk, setEarthNight, stampCount, startExhibit, toggleRide, touchExhibit, useEarthTown, type ExhibitId } from '../../state/earthTown'
 import { EarthWorld } from './EarthWorld'
 import { EarthActors, HEROES, earthWalker, heroName, partnerName, talkLines } from './EarthActors'
-import { EarthDeparture, WelcomeHome, departT, sceneT, showT } from './EarthDeparture'
+import { EarthDeparture, ShowSeats, WelcomeHome, departT, sceneT, showT } from './EarthDeparture'
 import { launch } from './earthLaunch'
 import { BEACH, ROCKETS, atObservatory, goalAt, inFuture, inGarden, inOldRoom } from './townLayout'
 import { Dusk, ScopePanel, SkySearch } from './EarthTelescope'
@@ -183,27 +183,32 @@ function ShowOverlay() {
   const left = DEPART.ignite - t
   // 「3 日後」の幕は真っ黒のまま、明けるときにゆっくり
   const curtain = t < -0.5 ? 1 : t < DEPART.fade ? 1 - (t + 0.5) / (DEPART.fade + 0.5) : t > DEPART.out ? Math.min(1, (t - DEPART.out) / (DEPART.end - DEPART.out - 0.1)) : 0
-  const line = t > 0.8 && t < DEPART.tele + 0.4 ? d.lines[0] : t >= DEPART.wide + 0.5 && t < DEPART.wide + 4 ? d.lines[1] : t >= DEPART.wide + 4 && t < DEPART.out ? d.lines[2] : null
+  const line = t > 0.8 && t < DEPART.tele + 0.4 ? d.lines[0] : t >= DEPART.wide + 0.4 && t < DEPART.wide + 2.1 ? d.lines[1] : t >= DEPART.wide + 2.1 && t < SHOW_PHOTO.turn ? d.lines[2] : t >= SHOW_PHOTO.turn && t < SHOW_PHOTO.snap ? d.lines[3] : null
+  // シャッターの白い光（0.5 秒）
+  const flash = t >= SHOW_PHOTO.snap && t < SHOW_PHOTO.snap + 0.5 ? 1 - (t - SHOW_PHOTO.snap) / 0.5 : 0
+  // 台をはなれてからの、ロケットの時計の秒（場面は 2.4 倍の速回し。点火から 3 秒は、台の上でふかす）
+  const up = (t - DEPART.ignite) * 2.4 - 3
   return (
     <>
       <div className="earth-cine on" />
       {line && (
         <div className="earth-depart-note earth-show-line">
-          <em>{line.who === 'me' ? heroName() : partnerName()}</em>
+          <em>{line.who === 'me' ? heroName() : line.who === 'guide' ? ui().earthTown.guide.name : partnerName()}</em>
           {names(line.text)}
         </div>
       )}
-      {left > 0 && left <= 5.5 && t >= 0.8 && (
+      {/* 放送の時計：秒読みのあとは、打ち上げからの時間（大きな字のさけびは出さない） */}
+      {t >= 0.8 && t < SHOW_PHOTO.turn && (
         <div className="earth-count earth-depart-count">
-          <small>{d.count}</small>
-          <b>T−00:{String(Math.ceil(left)).padStart(2, '0')}</b>
+          <small>{up >= 0 ? d.liftoff : d.count}</small>
+          <b>{up >= 0 ? `T+00:${String(Math.min(59, Math.floor(up))).padStart(2, '0')}` : `T−00:${String(Math.max(0, Math.ceil(left))).padStart(2, '0')}`}</b>
         </div>
       )}
-      {t > DEPART.ignite + 1.2 && t < DEPART.wide && <div className="earth-depart-note big">{d.liftoff}</div>}
       <button className="earth-depart-skip" onPointerDown={(e) => e.stopPropagation()} onClick={endShow}>
         {d.skip}
       </button>
       <div className="earth-depart-curtain" style={{ opacity: curtain }} />
+      {flash > 0 && <div className="earth-show-flash" style={{ opacity: flash }} />}
       {t < -0.4 && (
         <div className="earth-show-title">
           <b>{d.title}</b>
@@ -217,12 +222,19 @@ function ShowOverlay() {
 /** 物語のおわりのカード（打ち上げの日のあと） */
 function ShowEndCard() {
   const on = useEarthTown((s) => s.showEnd)
+  const photo = useEarthTown((s) => s.showPhoto)
   if (!on) return null
   const d = ui().earthTown.show
   return (
     <div className="earth-party earth-show-end" onPointerDown={(e) => e.stopPropagation()}>
       <div className="earth-party-card">
         <small>{d.endSub}</small>
+        {photo && (
+          <figure className="earth-show-photo">
+            <img src={photo} alt="" draggable={false} />
+            <figcaption>{names(d.photo)}</figcaption>
+          </figure>
+        )}
         <b>{d.end}</b>
         <p>{names(d.endText)}</p>
         <div className="earth-show-end-btns">
@@ -402,6 +414,7 @@ const EarthCanvas = memo(function EarthCanvas() {
         <EarthWorld />
         <EarthActors />
         <EarthDeparture />
+        <ShowSeats />
         <WelcomeHome />
       </Suspense>
       <WorldReady />

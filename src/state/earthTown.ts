@@ -191,6 +191,8 @@ type EarthState = {
   show: number
   showEnd: boolean
   launchDay: boolean
+  /** 打ち上げの日の記念写真（画面から撮った絵。この起動のあいだだけ） */
+  showPhoto: string | null
   /** VR ゴーグルをかけた・外した時刻（0 は出さない） */
   vrOn: number
   vrOff: number
@@ -262,6 +264,7 @@ export const useEarthTown = create<EarthState>(() => ({
   show: 0,
   showEnd: false,
   launchDay: slot.load().launchDay,
+  showPhoto: null,
   vrOn: 0,
   vrOff: 0,
   intro: 0,
@@ -623,11 +626,13 @@ export function closeAward() {
 // ---- 打ち上げの日（物語の終わり、junji 2026-12-06）：表彰式の 3 日後、2 人は招待席のゲストとして、発射台のロケットの打ち上げを見る ----
 /** はじめの「3 日後」の幕の長さ（秒）。そのあとは旅立ちの場面と同じ時間割（DEPART）で、望遠のロケットが上がる */
 export const SHOW_TITLE = 3.6
+/** 記念写真：2 人がふり向く時刻・シャッターの時刻（DEPART と同じ時間割の秒） */
+export const SHOW_PHOTO = { turn: 16.4, snap: 18.9 }
 export function startShow() {
   const s = useEarthTown.getState()
   if (s.phase !== 'town' || s.show) return
   if (document.pointerLockElement) document.exitPointerLock()
-  useEarthTown.setState({ show: earthNow(), showEnd: false, talk: null, card: null, quiz: null, book: false, riding: false, pass: null, night: false })
+  useEarthTown.setState({ show: earthNow(), showEnd: false, talk: null, card: null, quiz: null, book: false, riding: false, pass: null, night: true })
 }
 /** 打ち上げを見終えた（またはとばした）：おわりのカード */
 export function endShow() {
@@ -635,7 +640,8 @@ export function endShow() {
   useEarthTown.setState({ show: 0, showEnd: true, launchDay: true })
   persist()
 }
-export const closeShowEnd = () => useEarthTown.setState({ showEnd: false })
+/** おわりのカードを閉じる：町は昼にもどる */
+export const closeShowEnd = () => useEarthTown.setState({ showEnd: false, night: false })
 /** 表彰式の次のセリフへ。最後のあとは、表彰のカード */
 export function nextCere(lines: number) {
   const s = useEarthTown.getState()
