@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { LANDER_POS, type Terrain } from './terrain'
@@ -17,6 +17,7 @@ import { lowMemory } from '../../state/quality'
 import { Regolith } from './regolith'
 import { windFor } from './landerFx'
 import type { SkyNow } from './skyNow'
+import { MechWalk } from './MechWalk'
 
 // 宇宙服で地表を歩く。重力で歩き方が変わる：
 //   0.25 G 以上（地球・火星・金星・水星）… ふつうに歩く・走る
@@ -107,11 +108,63 @@ function setPose(r: Rig, hip: [number, number], knee: [number, number], arm: [nu
   r.update?.()
 }
 
+/** 見回す：ドラッグで向き（suitCam.yaw / pitch）、ホイール・2 本指で近づく（suitCam.dist を min〜max に） */
+export function useLookAround(el: HTMLCanvasElement, onTouch: () => void, min: number, max: number) {
+  const touch = useRef(onTouch)
+  touch.current = onTouch
+  useEffect(() => {
+    const ptrs = new Map<number, { x: number; y: number }>()
+    let pinch = 0
+    const down = (e: PointerEvent) => void ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const move = (e: PointerEvent) => {
+      const p = ptrs.get(e.pointerId)
+      if (!p) return
+      const dx = e.clientX - p.x
+      const dy = e.clientY - p.y
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (ptrs.size >= 2) {
+        const [a, b] = [...ptrs.values()]
+        const d = Math.hypot(a.x - b.x, a.y - b.y)
+        if (pinch) suitCam.dist = THREE.MathUtils.clamp(suitCam.dist * (pinch / d), min, max)
+        pinch = d
+        return
+      }
+      suitCam.yaw -= dx * 0.006
+      suitCam.pitch = THREE.MathUtils.clamp(suitCam.pitch + dy * 0.004, -0.15, 1.2)
+      touch.current()
+    }
+    const up = (e: PointerEvent) => {
+      ptrs.delete(e.pointerId)
+      if (ptrs.size < 2) pinch = 0
+    }
+    const wheel = (e: WheelEvent) => void (suitCam.dist = THREE.MathUtils.clamp(suitCam.dist * Math.exp(e.deltaY * 0.001), min, max))
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('wheel', wheel, { passive: true })
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [el, min, max])
+}
+
 export function SuitWalk({ terrain, landerYaw, sky }: { terrain: Terrain; landerYaw: number; sky: SkyNow }) {
   const on = useSuitWalk((s) => s.on)
+  const mech = useSuitWalk((s) => s.mech)
   // 地表を離れる（離陸・別の星）ときは、着陸船に戻ったことにする
   useEffect(() => () => endSuitWalk(), [])
   if (!on) return null
+  if (mech)
+    return (
+      <Suspense fallback={null}>
+        <MechWalk terrain={terrain} sky={sky} />
+      </Suspense>
+    )
   return <Walker terrain={terrain} landerYaw={landerYaw} sky={sky} />
 }
 
@@ -181,46 +234,9 @@ function Walker({ terrain, sky }: { terrain: Terrain; landerYaw: number; sky: Sk
   }, [terrain])
 
   // 見回す：ドラッグで向き、ホイール・2 本指で近づく
-  useEffect(() => {
-    const el = gl.domElement
-    const ptrs = new Map<number, { x: number; y: number }>()
-    let pinch = 0
-    const down = (e: PointerEvent) => void ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const move = (e: PointerEvent) => {
-      const p = ptrs.get(e.pointerId)
-      if (!p) return
-      const dx = e.clientX - p.x
-      const dy = e.clientY - p.y
-      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (ptrs.size >= 2) {
-        const [a, b] = [...ptrs.values()]
-        const d = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch) suitCam.dist = THREE.MathUtils.clamp(suitCam.dist * (pinch / d), 2.2, 14)
-        pinch = d
-        return
-      }
-      suitCam.yaw -= dx * 0.006
-      suitCam.pitch = THREE.MathUtils.clamp(suitCam.pitch + dy * 0.004, -0.15, 1.2)
-      if (st.current) st.current.touched = performance.now() / 1000
-    }
-    const up = (e: PointerEvent) => {
-      ptrs.delete(e.pointerId)
-      if (ptrs.size < 2) pinch = 0
-    }
-    const wheel = (e: WheelEvent) => void (suitCam.dist = THREE.MathUtils.clamp(suitCam.dist * Math.exp(e.deltaY * 0.001), 2.2, 14))
-    el.addEventListener('pointerdown', down)
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
-    el.addEventListener('wheel', wheel, { passive: true })
-    return () => {
-      el.removeEventListener('pointerdown', down)
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      el.removeEventListener('pointercancel', up)
-      el.removeEventListener('wheel', wheel)
-    }
-  }, [gl])
+  useLookAround(gl.domElement, () => {
+    if (st.current) st.current.touched = performance.now() / 1000
+  }, 2.2, 14)
 
   const tmp = useMemo(() => ({ cam: new THREE.Vector3(), look: new THREE.Vector3() }), [])
   const rockList = useRef<RockBody[]>([])

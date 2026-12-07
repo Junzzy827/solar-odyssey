@@ -24,7 +24,8 @@ export class Regolith {
   private down: Uint8Array
   private next = 0
 
-  constructor(readonly count: number, color: THREE.Color, private hasAir: boolean, private g: number, private wind: THREE.Vector3) {
+  /** big：つぶと散らばりの大きさ（1 は宇宙服の足。メカは大きく） */
+  constructor(readonly count: number, color: THREE.Color, private hasAir: boolean, private g: number, private wind: THREE.Vector3, private big = 1) {
     this.pos = new Float32Array(count * 3)
     this.vel = new Float32Array(count * 3)
     this.alpha = new Float32Array(count)
@@ -74,7 +75,7 @@ export class Regolith {
     this.rot[j] = Math.random() * Math.PI * 2
     this.vari[j] = Math.random() * 0.999
     this.life[j] = life
-    this.size[j] = size
+    this.size[j] = size * this.big
     this.grow[j] = grow
   }
 
@@ -88,8 +89,8 @@ export class Regolith {
       const a = Math.atan2(dz, dx) + (Math.random() - 0.5) * Math.PI * 2 * spread
       const sp = power * (0.4 + Math.random() * 1.1)
       const up = power * (0.5 + Math.random() * 1.4)
-      const ox = (Math.random() - 0.5) * 0.18
-      const oz = (Math.random() - 0.5) * 0.18
+      const ox = (Math.random() - 0.5) * 0.18 * this.big
+      const oz = (Math.random() - 0.5) * 0.18 * this.big
       if (this.hasAir) {
         // 舞い上がる土けむり（ふくらんで、ゆっくり消える）
         this.one(x + ox, y + 0.04, z + oz, Math.cos(a) * sp * 0.6, up * 0.5, Math.sin(a) * sp * 0.6, 0.12 + Math.random() * 0.1, 0.5, 1.8 + Math.random() * 1.8)

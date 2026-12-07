@@ -53,8 +53,9 @@ export class Footprints {
   private time = 0
   private born: Float32Array
 
-  constructor(ground: string, private max: number) {
-    const geo = new THREE.PlaneGeometry(0.15, 0.34)
+  /** scale：足の大きさ（1 は宇宙服の靴。メカは大きく） */
+  constructor(ground: string, private max: number, private scale = 1) {
+    const geo = new THREE.PlaneGeometry(0.15 * scale, 0.34 * scale)
     geo.rotateX(-Math.PI / 2)
     const born = new Float32Array(max).fill(-99)
     this.born = born
@@ -84,14 +85,15 @@ export class Footprints {
   /** 足あとを 1 つ。side は 0 が左、1 が右。height は地面の高さ */
   add(x: number, z: number, heading: number, side: number, height: (x: number, z: number) => number) {
     // 右は (cos h, -sin h)（前は (-sin h, -cos h)）
-    const off = side === 0 ? -0.13 : 0.13
+    const off = (side === 0 ? -0.13 : 0.13) * this.scale
     const px = x + Math.cos(heading) * off
     const pz = z - Math.sin(heading) * off
     const y = height(px, pz)
     // 地面の傾きに合わせる
-    const dx = height(px + 0.2, pz) - height(px - 0.2, pz)
-    const dz = height(px, pz + 0.2) - height(px, pz - 0.2)
-    n.set(-dx / 0.4, 1, -dz / 0.4).normalize()
+    const e = 0.2 * this.scale
+    const dx = height(px + e, pz) - height(px - e, pz)
+    const dz = height(px, pz + e) - height(px, pz - e)
+    n.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize()
     q.setFromUnitVectors(UP, n).multiply(qy.setFromAxisAngle(UP, heading + (Math.random() - 0.5) * 0.12))
     m.compose(p.set(px, y + 0.01, pz), q, sc)
     const i = this.next

@@ -26,4 +26,13 @@ export const suitWalkEn: Translation<typeof suitWalkJa> = {
   },
   edge: 'You are too far from the lander',
   steps: (n: number) => `Footprints ${n}`,
+  mech: {
+    button: '🤖 Walk with Orion',
+    buttonTip: 'Ride Orion, your mech buddy: stomp across the ground and fly with its jets',
+    jet: 'Jet',
+    hintPc: 'WASD to walk · Shift to run · hold Space to fly with the jets · drag to look around',
+    hintTouch: 'Left stick to walk · hold "Jet" to fly',
+    intro: (g: string) => `Orion, go! Gravity ${g} G. You can fly with the jets too`,
+    back: 'Back to the lander',
+  },
 }

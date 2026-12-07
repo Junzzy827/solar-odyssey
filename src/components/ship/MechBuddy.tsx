@@ -23,7 +23,7 @@ const SEIZA_AFTER = 14
 /** 動きを切り替えるときの重ね合わせ（秒） */
 const FADE = 0.35
 
-const flameVertex = /* glsl */ `
+export const flameVertex = /* glsl */ `
 varying float vK;
 varying vec2 vUv;
 void main() {
@@ -31,7 +31,7 @@ void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`
-const flameFragment = /* glsl */ `
+export const flameFragment = /* glsl */ `
 uniform float uPower;
 uniform float uTime;
 varying float vK;
@@ -45,7 +45,7 @@ void main() {
 }`
 
 /** 根元が原点、先が +Y 1 の円すい（両面・ふたなし） */
-function flameGeometry() {
+export function flameGeometry() {
   const g = new THREE.ConeGeometry(1, 1, 12, 4, true)
   g.rotateX(Math.PI) // 太い方を原点側に
   g.translate(0, 0.5, 0)
