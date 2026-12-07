@@ -118,6 +118,11 @@ export function EarthActors() {
       pKey: '',
       pPath: [] as { x: number; z: number }[],
       pWarp: false,
+      introLine: -1,
+      introLineAt: 0,
+      introFace: false,
+      callKey: '',
+      callAt: -99,
       guideAway: false,
       snapped: false,
       pSpeed: 0,
@@ -331,7 +336,17 @@ export function EarthActors() {
       const at = w.cere ? CERE.me : INTRO.me
       earthWalker.x = at.x
       earthWalker.z = at.z
-      st.body = st.yaw = at.yaw
+      st.yaw = at.yaw
+      // 冒頭：2 行目からは、話す人が相手のほうへ体を向ける（聞く人も少し）。棒立ちにしない
+      if (w.intro) {
+        if (st.introLine !== w.introLine) {
+          st.introLine = w.introLine
+          st.introLineAt = now
+        }
+        const who = ui().earthTown.intro.lines[w.introLine]?.who
+        const a = w.introLine < 1 ? 0 : who === 'me' ? 0.55 : 0.28
+        st.body = turnTo(st.body, at.yaw - a, dt * 4)
+      } else st.body = at.yaw
       st.vx = st.vz = 0
       st.looked = true
     }
@@ -544,6 +559,15 @@ export function EarthActors() {
       // 冒頭：相棒が話すときは相棒を見る（はじめの「見て！」は、いっしょに発射台を見る）
       // 冒頭：2 人とも発射台のほうを、まっすぐ見る
       st.me.look(null)
+      if (w.intro) {
+        const line = ui().earthTown.intro.lines[w.introLine]
+        const mine = line?.who === 'me' && w.introLine >= 1
+        st.me.face({ Smile: mine ? 0.8 : 0.25 })
+        st.introFace = true
+        // 最後の「よし、行こう！」で、とびはねる
+        const since = now - st.introLineAt
+        if (mine && w.introLine === ui().earthTown.intro.lines.length - 1 && since > 0.25 && since < 1.4) motion = 'jump'
+      }
     } else if (w.show && st.me instanceof VrmPerson) {
       const photo = !!scn && scn.t >= SHOW_PHOTO.turn
       st.me.look(photo ? null : departView.ship)
@@ -772,6 +796,7 @@ export function EarthActors() {
         }
       }
       let moving = 0
+      let introHop = false
       if (st.pPath.length) {
         const t = st.pPath[0]
         const ddx = t.x - st.px
@@ -807,16 +832,34 @@ export function EarthActors() {
         earthPartner.z = st.pz
         kd.look(null)
       } else if (w.intro) {
-        // 冒頭：2 人で発射台のほうを向く。話す人は、相手のほうを見る
-        st.kidYaw = INTRO.partner.yaw
+        // 冒頭：2 人で発射台のほうを向く。2 行目からは、話す人が相手のほうへ体を向ける
+        const line = ui().earthTown.intro.lines[w.introLine]
+        const speaking = line?.who === 'partner' && w.introLine >= 1
+        st.kidYaw = turnTo(st.kidYaw, INTRO.partner.yaw + (w.introLine < 1 ? 0 : speaking ? 0.55 : 0.28), dt * 4)
         kd.look(null)
+        kd.face({ Smile: speaking ? 0.8 : 0.25 })
+        // 「いっしょに出ようよ！」で、とびはねる
+        const since = now - st.introLineAt
+        introHop = speaking && w.introLine === 3 && since > 0.25 && since < 1.4
       } else if (!moving) {
+        // 少しはなれた所に主人公が見えたら、とびはねて「こっち！」と呼ぶ（待つ場所ごとに 1 回）
+        if (st.callKey !== st.pKey && dkk > 5 && dkk < 16 && w.passport && !talking && insideMuseum(st.px, st.pz) === inside) {
+          st.callKey = st.pKey
+          st.callAt = now
+          useEarthTown.setState({ kidNote: now })
+        }
         const want = dkk < 7 ? Math.atan2(-(earthWalker.x - st.px), -(earthWalker.z - st.pz)) : st.kidYaw
         st.kidYaw = turnTo(st.kidYaw, want, dt * 3)
         kd.look(watching ? launch.pos : dkk < 9 ? tmp.head : null)
       } else kd.look(null)
       kd.group.rotation.y = st.kidYaw
-      kd.pose(moving > 0.2 ? 'run' : w.talk === 0 && w.who === 'kid' && !w.cere ? 'wave' : 'idle', 0, dt, moving)
+      if (!w.intro && st.introFace) {
+        st.introFace = false
+        kd.face({ Smile: 0 })
+        if (st.me instanceof VrmPerson) st.me.face({ Smile: 0 })
+      }
+      const calling = now - st.callAt < 1.3
+      kd.pose(moving > 0.2 ? 'run' : introHop || calling ? 'jump' : w.talk === 0 && w.who === 'kid' && !w.cere ? 'wave' : 'idle', 0, dt, moving)
     }
 
     // ---- 表彰式の金メダル：リナにかけてもらってから（場面の 4 行目から）ずっと ----
