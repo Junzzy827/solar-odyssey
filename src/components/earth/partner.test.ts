@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOOTH_WAIT, INTRO, PAD_YAW, TO_PAD, partnerSpot } from './partner'
-import { BOUNDS, CHEST_AT, solidAt } from './townLayout'
+import { BOUNDS, CHEST_AT, posts, solidAt } from './townLayout'
+import { RALLY } from '../../state/earthRally'
 import { CHEST_SPOTS } from '../../state/earthRally'
 
 const base = { passport: false, stamps: {}, vr: {}, chest: -1, key: false, chart: false, voyage: false, rally: {}, rallyDone: 0, intro: 0, introPending: false }
@@ -27,6 +28,26 @@ describe('相棒の場所', () => {
       const c = CHEST_AT[id]
       expect(solidAt(c.x, 0.5, c.z)).toBe(false)
       expect(c.x > BOUNDS.x0 && c.x < BOUNDS.x1 && c.z > BOUNDS.z0 && c.z < BOUNDS.z1).toBe(true)
+    }
+  })
+  it('待つ所は、展示の台・柱・壁・宝箱の中でない（VR 6 つ・宝箱 4 か所・星図）', () => {
+    const states: (typeof base)[] = []
+    const rally: Record<string, number> = {}
+    for (const id of RALLY) {
+      states.push({ ...base, passport: true, rally: { ...rally } })
+      rally[id] = 1
+    }
+    CHEST_SPOTS.forEach((_, i) => states.push({ ...base, passport: true, rally: { ...rally }, chest: i }))
+    states.push({ ...base, passport: true, rally: { ...rally }, chest: 0, key: true })
+    expect(states.length).toBe(RALLY.length + CHEST_SPOTS.length + 1)
+    for (const st of states) {
+      const { key, spot } = partnerSpot(st)
+      expect(solidAt(spot.x, 0.5, spot.z), `${key} in a wall`).toBe(false)
+      for (const c of posts()) expect(Math.hypot(spot.x - c.x, spot.z - c.z), `${key} in an object at ${c.x},${c.z}`).toBeGreaterThan(c.r + 0.3)
+      if (key.startsWith('chest')) {
+        const c = CHEST_AT[CHEST_SPOTS[st.chest]]
+        expect(Math.hypot(spot.x - c.x, spot.z - c.z)).toBeGreaterThan(0.9)
+      }
     }
   })
 })
