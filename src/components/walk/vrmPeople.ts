@@ -498,8 +498,9 @@ export class VrmPerson implements Person {
       ikU.subVectors(target, ikS)
       const d = THREE.MathUtils.clamp(ikU.length(), Math.abs(a - b) + 1e-3, a + b - 1e-3)
       ikU.normalize()
-      // 肘の逃がし先：人の向きで、外（左腕は左）・下・後ろ
-      ikP.set(i === 0 ? 0.55 : -0.55, -0.7, 0.45).applyQuaternion(gq)
+      // 肘の逃がし先：人の向きで、外（左腕は左。前が -z なので左は -x）・下・後ろ。
+      // 前は左右が逆（内向き）で、腕が曲がると肘が体にめりこんでいた（キックボードで走っているとき）
+      ikP.set(i === 0 ? -0.55 : 0.55, -0.7, 0.45).applyQuaternion(gq)
       ikP.addScaledVector(ikU, -ikP.dot(ikU)).normalize()
       const cosA = (a * a + d * d - b * b) / (2 * a * d)
       const elbow = ikT.copy(ikS).addScaledVector(ikU, a * cosA).addScaledVector(ikP, a * Math.sqrt(Math.max(0, 1 - cosA * cosA)))

@@ -65,7 +65,8 @@ export class KickScooter {
 
   /** ハンドルのにぎり（世界の位置）。前が -z なので、左手は -x の側 */
   grips(left: THREE.Vector3, right: THREE.Vector3) {
-    this.body.updateMatrixWorld(true)
+    // group ごと行列を新しくする（body だけだと、親の 1 コマ前の位置になり、走っているとハンドルが体のほうへずれて肘が曲がる）
+    this.group.updateMatrixWorld(true)
     left.set(-this.grip.x, this.grip.y, this.grip.z).applyMatrix4(this.body.matrixWorld)
     right.set(this.grip.x, this.grip.y, this.grip.z).applyMatrix4(this.body.matrixWorld)
   }
