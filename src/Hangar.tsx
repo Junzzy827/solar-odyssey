@@ -136,6 +136,7 @@ export default function Hangar() {
             "meguri",
             "amatsu",
             "arcadia",
+            "akebono",
           ].includes(MODEL) ? (
           <Suspense fallback={null}>
             <VariantModel spec={shipSpec(MODEL as ShipId)} />

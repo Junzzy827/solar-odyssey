@@ -39,6 +39,7 @@ const TRAITS: Record<ShipId, Partial<ShipTrait> & { strength: Strength }> = {
   meguri: { strength: 'yield', yield: 1.3 },
   amatsu: { strength: 'hold', hold: 90 },
   arcadia: { strength: 'hold', hold: 150 },
+  akebono: { strength: 'magnet', magnet: 1.4 },
 }
 export const shipTrait = (shipId: string): ShipTrait => ({ ...BASE, ...(TRAITS[shipId as ShipId] ?? { strength: 'hold' }) })
 export const TRAIT_SHIPS = Object.keys(TRAITS) as ShipId[]
