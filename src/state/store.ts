@@ -88,6 +88,8 @@ export type Settings = {
   thrust: ThrustFxLevel
   /** チャージビームの演出：発射の瞬間の白いフラッシュと、カメラの揺れ（光の点滅や揺れが苦手な人は切れる） */
   beamFx: { flash: boolean; shake: boolean }
+  /** 相棒のメカが自機の横を一緒に飛ぶ（components/ship/MechBuddy.tsx） */
+  mech: boolean
 }
 
 export type ThrustFxLevel = 'many' | 'normal' | 'off'
@@ -95,7 +97,7 @@ export type ThrustFxLevel = 'many' | 'normal' | 'off'
 export type PostFxSettings = { bloom: boolean; ao: boolean; film: boolean }
 
 const SETTINGS_KEY = 'settings'
-const DEFAULT_SETTINGS: Settings = { banking: true, distance: 0, size: 0, volume: 0.3, muted: false, music: true, lang: null, world: 'real', ship: 'sv01', quality: 'auto', look: 'illustrated', fx: { bloom: true, ao: true, film: true }, thrust: 'normal', beamFx: { flash: true, shake: true } }
+const DEFAULT_SETTINGS: Settings = { banking: true, distance: 0, size: 0, volume: 0.3, muted: false, music: true, lang: null, world: 'real', ship: 'sv01', quality: 'auto', look: 'illustrated', fx: { bloom: true, ao: true, film: true }, thrust: 'normal', beamFx: { flash: true, shake: true }, mech: true }
 
 // リンクで世界を決めて開ける（#sf や #real）
 const worldFromUrl = /[?&#](sf|real)\b/.exec(location.search + location.hash)?.[1] as Settings['world'] | undefined

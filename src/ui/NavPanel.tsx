@@ -112,6 +112,10 @@ function Settings({ racing }: { racing: boolean }) {
         <input type="checkbox" checked={settings.banking} onChange={(e) => update({ banking: e.target.checked })} />
         {ui().navPanel.bankWhenTurning}
       </label>
+      <label className="nav-check">
+        <input type="checkbox" checked={settings.mech} onChange={(e) => update({ mech: e.target.checked })} />
+        {ui().navPanel.mechBuddy}
+      </label>
       <div className="muted small">
         {ui().navPanel.bankNote}
       </div>
