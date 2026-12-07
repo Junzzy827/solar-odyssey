@@ -140,3 +140,13 @@ body.touch .sw-intro {
   top: calc(env(safe-area-inset-top) + 64px);
   font-size: 15px;
 }
+
+/* メカのジェット（押しているあいだ飛ぶ） */
+.sw-pad-right .sw-jet {
+  background: rgba(110, 180, 255, 0.85);
+  color: #06121f;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}

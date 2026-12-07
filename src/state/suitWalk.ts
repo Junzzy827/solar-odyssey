@@ -19,16 +19,21 @@ export type SuitWalkState = {
   nearCrew: boolean
   /** アポロの月面車（LRV）のそば（乗りこめる。章7 の船外活動で、降りて歩いているとき） */
   nearLrv: boolean
+  /** 宇宙服ではなく、メカ「オリオン」に乗って歩いている（components/surface/MechWalk.tsx） */
+  mech: boolean
 }
 
-export const useSuitWalk = create<SuitWalkState>(() => ({ on: false, since: 0, edge: false, run: false, steps: 0, nearCrew: false, nearLrv: false }))
+export const useSuitWalk = create<SuitWalkState>(() => ({ on: false, since: 0, edge: false, run: false, steps: 0, nearCrew: false, nearLrv: false, mech: false }))
 
 export const suitNow = () => performance.now() / 1000
 
-export function startSuitWalk() {
+export function startSuitWalk(mech = false) {
   if (useSuitWalk.getState().on || useRover.getState().phase !== 'none') return
-  useSuitWalk.setState({ on: true, since: suitNow(), edge: false, run: false, steps: 0, nearCrew: false, nearLrv: false })
+  useSuitWalk.setState({ on: true, since: suitNow(), edge: false, run: false, steps: 0, nearCrew: false, nearLrv: false, mech })
 }
+
+/** メカ「オリオン」に乗って外へ（歩く・走る・ジェットで飛ぶ） */
+export const startMechWalk = () => startSuitWalk(true)
 
 /** 次に外へ出るときの場所と向き（月面車から降りるとき。なければ着陸船の手前）。SuitWalk が読んで空にする */
 export const suitSpawn: { at: null | { x: number; z: number; heading: number } } = { at: null }
@@ -37,6 +42,7 @@ export function endSuitWalk() {
   if (!useSuitWalk.getState().on) return
   useSuitWalk.setState({ on: false, edge: false, nearCrew: false, nearLrv: false })
   suitInput.x = suitInput.z = 0
+  suitInput.jet = false
   keys.clear()
 }
 
@@ -66,8 +72,8 @@ export const CREW_TOP_Y = 3.4
 /** 車体からこの距離までは「乗る」が出る（m） */
 export const CREW_NEAR = 1.8
 
-/** 入力：x は右、z は前（-1〜1、カメラの向きで）。jump は 1 回ぶん */
-export const suitInput = { x: 0, z: 0, run: false, jump: false }
+/** 入力：x は右、z は前（-1〜1、カメラの向きで）。jump は 1 回ぶん。jet は押しているあいだ（メカのジェット） */
+export const suitInput = { x: 0, z: 0, run: false, jump: false, jet: false }
 /** 見回すカメラ（SuitWalk が使う）：yaw は水平の向き、pitch は見下ろす角度、dist は距離（m） */
 export const suitCam = { yaw: 0, pitch: 0.28, dist: 5.5 }
 
@@ -97,6 +103,7 @@ export function bindSuitKeys() {
     e.stopPropagation()
     if (e.code === 'Space') {
       if (!e.repeat) suitInput.jump = true
+      suitInput.jet = true
       return
     }
     if (e.code === 'KeyE' || e.code === 'KeyF') {
@@ -110,10 +117,12 @@ export function bindSuitKeys() {
     fromKeys()
   }
   const up = (e: KeyboardEvent) => {
+    if (e.code === 'Space') suitInput.jet = false
     if (!keys.delete(e.code)) return
     fromKeys()
   }
   const blur = () => {
+    suitInput.jet = false
     keys.clear()
     fromKeys()
   }

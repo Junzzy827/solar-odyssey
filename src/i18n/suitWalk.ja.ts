@@ -25,4 +25,14 @@ export const suitWalkJa = {
   },
   edge: 'ここから先は、着陸船から離れすぎです',
   steps: (n: number) => `足あと ${n}`,
+  /** メカ「オリオン」に乗って歩く（components/surface/MechWalk.tsx） */
+  mech: {
+    button: '🤖 オリオンで歩く',
+    buttonTip: '相棒のメカ「オリオン」に乗って、地面を歩いたり、ジェットで飛んだりしよう',
+    jet: 'ジェット',
+    hintPc: 'WASD で歩く・Shift で走る・Space 長押しでジェット・ドラッグで見回す',
+    hintTouch: '左スティックで歩く・「ジェット」長押しで飛ぶ',
+    intro: (g: string) => `オリオン、出動！ 重力 ${g} G。ジェットで空も飛べるよ`,
+    back: '着陸船に戻る',
+  },
 }

@@ -17,6 +17,7 @@ import { useLayout } from '../state/useLayout'
 import { isTouchDevice, touchInput } from '../state/input'
 import { bridgeEye, useBridge } from '../state/bridge'
 import { FLOOR_ABOVE_BASE, lookAngles, viewpoint } from '../data/bridge'
+import { MechBuddy } from './ship/MechBuddy'
 import { shipScale, shipZoom, updateZoom } from '../state/zoom'
 import { beamFx, hitStopped, shakeCamera } from '../state/beam'
 import { QUALITY, useLevel } from '../state/quality'
@@ -516,6 +517,9 @@ export function Ship() {
             <OwnShipModel spec={spec} unitScale={shipScale} own />
           </Suspense>
           <EngineFx key={spec.id} spec={spec} />
+          <Suspense fallback={null}>
+            <MechBuddy />
+          </Suspense>
           {spec.id === 'arcadia' && (
             <Suspense fallback={null}>
               <LanderLaunch />

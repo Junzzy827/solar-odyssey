@@ -61,6 +61,7 @@ export function SuitWalkPanel({ def, eva = false }: { def: SurfaceDef; eva?: boo
   const steps = useSuitWalk((s) => s.steps)
   const nearCrew = useSuitWalk((s) => s.nearCrew)
   const nearLrv = useSuitWalk((s) => s.nearLrv)
+  const mech = useSuitWalk((s) => s.mech)
   const menu = useLanding((l) => l.menu)
   const touch = isTouchDevice()
   // 外へ出たときだけ、この星の歩き方を一言
@@ -72,10 +73,10 @@ export function SuitWalkPanel({ def, eva = false }: { def: SurfaceDef; eva?: boo
   const g = def.gravity < 0.01 ? def.gravity.toFixed(4) : def.gravity.toFixed(2)
   return (
     <>
-      {intro && <div className="sw-intro">{t.gait[gaitFor(def.gravity)](g)}</div>}
+      {intro && <div className="sw-intro">{mech ? t.mech.intro(g) : t.gait[gaitFor(def.gravity)](g)}</div>}
       {edge && <div className="sw-edge">{t.edge}</div>}
       <div className="surface-hint sw-hint">
-        {eva ? (touch ? t.lrvHintTouch : t.lrvHintPc) : touch ? t.hintTouch : t.hintPc}
+        {eva ? (touch ? t.lrvHintTouch : t.lrvHintPc) : mech ? (touch ? t.mech.hintTouch : t.mech.hintPc) : touch ? t.hintTouch : t.hintPc}
         {steps > 0 && <span className="sw-steps">{t.steps(steps)}</span>}
       </div>
       {touch && (
@@ -85,9 +86,25 @@ export function SuitWalkPanel({ def, eva = false }: { def: SurfaceDef; eva?: boo
             <button className={`sw-run${run ? ' on' : ''}`} onClick={() => useSuitWalk.setState({ run: !run })} aria-pressed={run}>
               {t.run}
             </button>
-            <button className="sw-jump" onPointerDown={() => (suitInput.jump = true)}>
-              {t.jump}
-            </button>
+            {mech ? (
+              // ジェット：押しているあいだ飛ぶ
+              <button
+                className="sw-jump sw-jet"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  suitInput.jet = true
+                }}
+                onPointerUp={() => (suitInput.jet = false)}
+                onPointerCancel={() => (suitInput.jet = false)}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {t.mech.jet}
+              </button>
+            ) : (
+              <button className="sw-jump" onPointerDown={() => (suitInput.jump = true)}>
+                {t.jump}
+              </button>
+            )}
           </div>
         </div>
       )}

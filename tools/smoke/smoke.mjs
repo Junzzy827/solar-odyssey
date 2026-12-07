@@ -636,6 +636,33 @@ const SCENARIOS = {
       if (!(z > 0.5)) throw new Error(`suit-phone: stick did not move the walker (input z ${z})`)
     },
   },
+  // オリオン（メカ）で歩く（スマホ・火星）：乗って歩き、ジェットで上がって降りてくる。ジェットのボタンが隠れない
+  'mech-phone': {
+    ctx: phone,
+    hash: '#debug',
+    run: async (page) => {
+      await page.evaluate(() => window.__sv.store.getState().updateSettings({ quality: 'low' }))
+      await page.evaluate(() => window.__sv.landing.start('mars'))
+      await sleep(3000)
+      await page.evaluate(() => window.__sv.landing.skip())
+      await page.waitForFunction(() => window.__sv.landing.state.getState().phase === 'surface', null, { timeout: 180000, polling: 500 })
+      await sleep(2000)
+      await visibleButton(page, '.mech-out')
+      await page.evaluate(() => document.querySelector('.mech-out').click())
+      await page.waitForFunction(() => window.__sv.suitWalk.state.getState().on && window.__sv.suitWalk.state.getState().mech, null, { timeout: 30000 })
+      for (const sel of ['.sw-pad .sw-jet', '.sw-pad .sw-run', '.sw-pad .sw-stick', '.sw-actions .primary']) await visibleButton(page, sel)
+      const from = await page.evaluate(() => ({ ...window.__sv.suitWalk.pose }))
+      await page.evaluate(() => (window.__sv.suitWalk.debug.move = [0, 1]))
+      await page.waitForFunction((f) => Math.hypot(window.__sv.suitWalk.pose.x - f.x, window.__sv.suitWalk.pose.z - f.z) > 2, from, { timeout: 240000, polling: 500 })
+      await page.evaluate(() => (window.__sv.suitWalk.debug.move = null))
+      // ジェットで上がる → はなすと降りる
+      await page.evaluate(() => (window.__sv.suitWalk.input.jet = true))
+      await page.waitForFunction(() => !window.__sv.suitWalk.pose.grounded, null, { timeout: 60000, polling: 200 })
+      await sleep(1500)
+      await page.evaluate(() => (window.__sv.suitWalk.input.jet = false))
+      await page.waitForFunction(() => window.__sv.suitWalk.pose.grounded, null, { timeout: 240000, polling: 300 })
+    },
+  },
   // 水のコップ（月）：置くといきなり沸いて凍る。時刻バーの「日の出」で、日の出の案内が出る
   cup: {
     ctx: desktop,

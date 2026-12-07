@@ -56,7 +56,7 @@ import { useMapTerrain } from './mapRelief'
 import { isTouchDevice } from '../../state/input'
 import { bindRoverKeys, bindRoverMouse, crewRoverOn, launchRover, recallRover, roverFocus, roverInput, useRover, useSampleLog } from '../../state/rover'
 import { openRocks } from '../../state/rockBook'
-import { followOn, startSuitWalk, useSuitWalk } from '../../state/suitWalk'
+import { followOn, startMechWalk, startSuitWalk, useSuitWalk } from '../../state/suitWalk'
 import { SuitWalk } from './SuitWalk'
 import { aiming, viewAim } from './viewAim'
 import { WaterCup } from './WaterCup'
@@ -1783,8 +1783,11 @@ function SurfacePanel({ def }: { def: SurfaceDef }) {
                 {ui().crewRover.button}
               </button>
             )}
-            <button className="secondary suit-out" onClick={startSuitWalk} title={ui().suitWalk.buttonTip}>
+            <button className="secondary suit-out" onClick={() => startSuitWalk()} title={ui().suitWalk.buttonTip}>
               {ui().suitWalk.button}
+            </button>
+            <button className="secondary mech-out" onClick={startMechWalk} title={ui().suitWalk.mech.buttonTip}>
+              {ui().suitWalk.mech.button}
             </button>
             <JumpButton bodyId={def.id} />
             <WaterCupButton bodyId={def.id} />
