@@ -32,13 +32,16 @@ export const earthTownJa = {
     title: '3 日後',
     sub: '打ち上げの日 · 招待席',
     count: '打ち上げまで',
-    liftoff: 'リフトオフ！',
+    liftoff: '打ち上げから',
     skip: 'とばす ▶',
     lines: [
       { who: 'partner', text: 'いちばん前の席だよ、{me}！ いよいよだね……！' },
-      { who: 'me', text: 'すごい……！ 地面も、空も、ふるえてる！' },
+      { who: 'me', text: 'すごい……！ 夜が、昼みたいに明るい！' },
       { who: 'partner', text: 'いつか、いっしょに宇宙へ行こうね。' },
+      { who: 'guide', text: 'ふたりとも、こっちを向いて！ 記念写真よ。' },
     ],
+    /** 記念写真の下の字。{me}・{partner} は名前に置きかえる */
+    photo: '打ち上げの日 · {me}と{partner}',
     endSub: '打ち上げウィーク · おしまい',
     end: 'おわり',
     endText: '{me}と{partner}の打ち上げウィークは、これでおしまい。町はこれからも自由に歩けるよ。宇宙へ出るなら、博物館の VR や、宇宙の自由探検で。',

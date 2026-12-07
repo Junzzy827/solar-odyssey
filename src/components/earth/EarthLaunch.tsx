@@ -30,6 +30,40 @@ const tiltAt = (t: number) => Math.min(1.05, (Math.max(0, t - HOLD) / 62) ** 2 *
 export function EarthLaunch() {
   const stand = useMemo(() => farHazeAll(buildLaunchStand()), [])
   const rocket = useMemo(() => farHazeAll(buildReusableRocket()), [])
+  // 夜（打ち上げの日）：発射台の投光器に照らされて、機体と塔が白くうかぶ。光のすじが、空で交わる
+  const night = useEarthTown((s) => s.night)
+  useEffect(() => {
+    for (const o of [stand, rocket])
+      o.traverse((c) => {
+        const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (!m || !m.emissive) return
+        if (m.userData.dayEmissive === undefined) m.userData.dayEmissive = { c: m.emissive.getHex(), k: m.emissiveIntensity }
+        const day = m.userData.dayEmissive as { c: number; k: number }
+        if (night) {
+          m.emissive.copy(m.color).multiplyScalar(o === rocket ? 0.55 : 0.3)
+          m.emissiveIntensity = 1
+        } else {
+          m.emissive.setHex(day.c)
+          m.emissiveIntensity = day.k
+        }
+      })
+  }, [night, stand, rocket])
+  const beams = useMemo(() => {
+    // 細い光の柱：地面の投光器から、機体のほうへ。上ほど広がって、うすくなる
+    const g = new THREE.CylinderGeometry(26, 2.5, 520, 14, 1, true).translate(0, 260, 0)
+    const spots = [
+      { x: -150, z: 60, a: 0 },
+      { x: 150, z: 70, a: 0 },
+      { x: -70, z: 160, a: 0 },
+      { x: 90, z: -150, a: 0 },
+    ].map((b) => {
+      // 機体の高さ 60 m あたりを通るように、かたむける
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-b.x, 170, -b.z).normalize())
+      return { ...b, q }
+    })
+    return { g, spots }
+  }, [])
+  useEffect(() => () => beams.g.dispose(), [beams])
   const rocketG = useRef<THREE.Group>(null)
   const flame = useRef<THREE.Mesh>(null)
   const core = useRef<THREE.Mesh>(null)
@@ -206,6 +240,17 @@ export function EarthLaunch() {
         <meshBasicMaterial onUpdate={(m: THREE.Material) => farHaze(m)} map={puffTex} vertexColors transparent depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <primitive object={stand} />
+      {night &&
+        beams.spots.map((b, i) => (
+          <group key={i} position={[b.x, 0, b.z]}>
+            <mesh geometry={beams.g} quaternion={b.q}>
+              <meshBasicMaterial color="#cfe0ff" transparent opacity={0.07} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} fog={false} />
+            </mesh>
+            <sprite position={[0, 6, 0]} scale={[46, 46, 1]}>
+              <spriteMaterial map={puffTex} color="#e8f0ff" transparent opacity={0.9} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} fog={false} />
+            </sprite>
+          </group>
+        ))}
       <group ref={rocketG} position={[0, 4, 0]}>
         <primitive object={rocket} />
         {/* 炎：外の橙と、中の白い芯 */}

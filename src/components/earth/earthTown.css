@@ -2065,3 +2065,33 @@ body.touch .earth-cere-mic {
   gap: 10px;
   justify-content: center;
 }
+
+/* 記念写真：シャッターの光と、おわりのカードの写真（白いふちの、少しかたむいた写真） */
+.earth-show-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
+}
+.earth-show-photo {
+  margin: 4px auto 10px;
+  padding: 7px 7px 4px;
+  background: #fffdf6;
+  box-shadow: 0 6px 18px rgba(40, 26, 8, 0.35);
+  transform: rotate(-1.6deg);
+  width: min(74vw, 420px);
+}
+.earth-show-photo img {
+  display: block;
+  width: 100%;
+}
+.earth-show-photo figcaption {
+  padding-top: 4px;
+  font-size: 12px;
+  color: #6b5a3c;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+body.touch .earth-show-photo {
+  width: min(44vw, 300px);
+}

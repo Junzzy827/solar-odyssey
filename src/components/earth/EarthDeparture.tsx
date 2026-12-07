@@ -59,6 +59,66 @@ export const showT = () => {
 /** 打ち上げの日：2 人（主人公と相棒）が見る所。招待席（いちばん前）、カメラの前。主人公は左、相棒は右 */
 export const SHOW_ME = DEPART_KID.clone().addScaledVector(right, -1.25)
 export const SHOW_PARTNER = DEPART_KID.clone().addScaledVector(right, -0.15)
+const showAt = (side: number, fwd: number) => DEPART_KID.clone().addScaledVector(right, side).addScaledVector(toPad, fwd)
+/** 打ち上げの日：見に来た町の人の立つ所（2 人のうしろと横。カメラと 2 人のあいだは空ける）と、リナ */
+export const SHOW_CROWD = [
+  [2.4, -1.4], [3.7, -0.8], [5.0, -1.7], [1.9, -2.9], [3.3, -3.1], [6.3, -0.9],
+  [-4.6, -1.0], [-5.8, -1.8], [-7.0, -0.9], [-5.2, -3.0], [-6.6, -3.1], [-8.2, -1.9],
+].map(([a, b]) => showAt(a, b))
+export const SHOW_GUIDE = showAt(1.25, -0.5)
+/** 記念写真：カメラが見る所（2 人の頭の少し上。うしろの空に、のぼっていくロケットの光が入る） */
+export const SHOW_PHOTO_AT = showAt(-0.7, 0).setY(1.5)
+/** 記念写真のカメラ：2 人の 3.4 m 手前、子どもの目の高さ（見上げぎみに、うしろの空を広く） */
+export const SHOW_PHOTO_CAM = showAt(-0.7, -2.7).setY(1.0)
+const SEAT_LIGHT = showAt(-0.7, -2.2).setY(3.2)
+/** 招待席の柵（2 人の前） */
+const SEAT = { mid: showAt(-0.7, 1.5), half: 2.3 }
+
+/** 打ち上げの日：招待席のしるし（ロープの柵と、小さな立て札） */
+export function ShowSeats() {
+  const show = useEarthTown((s) => s.show)
+  const tex = useMemo(
+    () =>
+      show
+        ? signTexture(
+            [
+              { text: 'LAUNCH DAY', size: 86, color: '#fff4dc', track: 0.2 },
+              { text: 'GUEST SEATS', size: 46, color: '#ffd796', track: 0.26 },
+            ],
+            512,
+            256,
+            '#1d2a44',
+            '#fff4dc',
+            { serif: true, frame: '#e9c77a' },
+          )
+        : null,
+    [show],
+  )
+  useEffect(() => () => tex?.dispose(), [tex])
+  if (!show || !tex) return null
+  const yaw = Math.atan2(right.x, right.z) - Math.PI / 2
+  const posts = [-1, -0.33, 0.33, 1].map((k) => SEAT.mid.clone().addScaledVector(right, k * SEAT.half))
+  return (
+    <group>
+      {/* 招待席の明かり：夜でも、2 人の顔と背中が見えるように（記念写真のフラッシュ代わりにもなる） */}
+      <pointLight position={SEAT_LIGHT} color="#ffe2b8" intensity={26} distance={16} decay={1.6} />
+      {posts.map((p, i) => (
+        <mesh key={i} position={[p.x, 0.5, p.z]} castShadow>
+          <cylinderGeometry args={[0.035, 0.05, 1, 10]} />
+          <meshStandardMaterial color="#d8c27a" roughness={0.4} metalness={0.7} />
+        </mesh>
+      ))}
+      <mesh position={[SEAT.mid.x, 0.9, SEAT.mid.z]} rotation={[0, yaw, Math.PI / 2]}>
+        <cylinderGeometry args={[0.018, 0.018, SEAT.half * 2, 6]} />
+        <meshStandardMaterial color="#a3322a" roughness={0.8} />
+      </mesh>
+      <mesh position={[posts[3].x + right.x * 0.9, 0.75, posts[3].z + right.z * 0.9]} rotation={[0, Math.atan2(-toPad.x, -toPad.z), 0]}>
+        <planeGeometry args={[1.1, 0.55]} />
+        <meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.35} side={THREE.DoubleSide} roughness={0.8} />
+      </mesh>
+    </group>
+  )
+}
 /** おかえり：カプセルの高さ（着く時刻に 0。パラシュートで、ほぼ同じ速さ） */
 export const arriveHeight = (t: number) => {
   const k = Math.max(0, ARRIVE.land - t)
