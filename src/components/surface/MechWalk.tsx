@@ -29,19 +29,21 @@ const url = (file: string) => `${import.meta.env.BASE_URL}models/${file}`
 const file = () => (lowMemory() ? 'mech-lite.glb' : 'mech.glb')
 
 /** 地表でのメカの高さ（m）。模型は高さ約 1 */
-export const MECH_H = 5
+export const MECH_H = 25
+/** 最初に作った 5 m のときからの倍率（距離・砂・足あとなどをこれでそろえる） */
+const K = MECH_H / 5
 /** 歩く・走る・空中の最高速度（m/s） */
-const WALK = 3.4
-const RUN = 7.5
-const AIR_TOP = 12
+const WALK = 10
+const RUN = 22
+const AIR_TOP = 30
 /** Walk の動き 1 回ぶん（1.2 秒）で進む長さ（m、MECH_H のとき）。足がすべって見えない速さに合わせる */
-const STRIDE = 4.2
+const STRIDE = 4.2 * K
 /** 体の半径（岩・着陸船にぶつかる） */
-const BODY_R = 1.4
+const BODY_R = 1.4 * K
 /** 着陸船の脚と胴の半径（m） */
 const LANDER_R = 11
 /** ジェットで上がれる高さ（地面から m）。地面の読み込みが追いつく高さまで */
-const CEILING = 45
+const CEILING = 90
 /** 何秒止まっていたら正座するか */
 const SEIZA_AFTER = 14
 /** 動きを切り替えるときの重ね合わせ（秒） */
@@ -142,10 +144,10 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
   const staticRocks = useMemo(() => rockBodies(terrain), [terrain])
   const rocksNow = () => (isWide(terrain) && wideNow.world ? wideNow.world.cells : staticRocks)
   const range = roverRangeFor(terrain, ROVER_RANGE)
-  const prints = useMemo(() => new Footprints(def.ground, lowMemory() ? 160 : 400, 4.2), [def.ground])
+  const prints = useMemo(() => new Footprints(def.ground, lowMemory() ? 160 : 400, 4.2 * K), [def.ground])
   useEffect(() => () => prints.dispose(), [prints])
   const hasAir = !!def.sky
-  const dust = useMemo(() => new Regolith(lowMemory() ? 300 : 700, new THREE.Color(def.ground), hasAir, g, windFor(def.id, hasAir), 3.5), [def, hasAir, g])
+  const dust = useMemo(() => new Regolith(lowMemory() ? 300 : 700, new THREE.Color(def.ground), hasAir, g, windFor(def.id, hasAir), 3.5 * K * 0.6), [def, hasAir, g])
   useEffect(() => () => dust.dispose(), [dust])
   const dustBase = useMemo(() => new THREE.Color(def.ground).lerp(new THREE.Color('#ffffff'), 0.12), [def.ground])
 
@@ -160,14 +162,14 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
   const st = useRef<St | null>(null)
   if (!st.current) {
     const away = Math.atan2(-LANDER_POS.x, -LANDER_POS.y)
-    const d = LANDER_R + 6
+    const d = LANDER_R + BODY_R + 8
     const x = LANDER_POS.x + -Math.sin(away + Math.PI) * d
     const z = LANDER_POS.y + -Math.cos(away + Math.PI) * d
     const heading = Math.atan2(-(x - LANDER_POS.x), -(z - LANDER_POS.y))
     st.current = { x, z, y: meshHeight(terrain, x, z), vx: 0, vz: 0, vy: 0, heading, grounded: true, still: 0, guard: 0, touched: -9, power: 0, time: 0, pitch: 0, roll: 0, footMin: [9, 9], plant: [true, true], current: 'Idle' }
     suitCam.yaw = heading + 0.6
     suitCam.pitch = 0.22
-    suitCam.dist = 16
+    suitCam.dist = 70
   }
 
   useEffect(() => bindSuitKeys(), [])
@@ -181,7 +183,7 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
 
   useLookAround(gl.domElement, () => {
     if (st.current) st.current.touched = performance.now() / 1000
-  }, 7, 45)
+  }, 20, 160)
 
   const tmp = useMemo(() => ({ cam: new THREE.Vector3(), look: new THREE.Vector3(), foot: new THREE.Vector3() }), [])
 
@@ -197,7 +199,7 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
 
   /** 足 i の場所の砂を、向き (dx, dz) へ飛ばす */
   const kickAt = (x: number, z: number, dx: number, dz: number, power: number, spread: number, n: number) => {
-    if (def.dust) dust.kick(x, groundAt(x, z), z, dx, dz, power, spread, n)
+    if (def.dust) dust.kick(x, groundAt(x, z), z, dx, dz, power * 2, spread, n)
   }
 
   useFrame((_, rawDt) => {
@@ -263,18 +265,18 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
     // ---- ジェット ----
     if (jet && s.grounded && s.guard <= 0) {
       s.grounded = false
-      s.vy = 3
+      s.vy = 6
       kickAt(s.x, s.z, 0, 1, 1.2, 1, 30)
     }
     if (!s.grounded) {
       const alt = s.y - gy0
       if (jet) {
         // 上がる力：重さに打ち勝って、ゆっくり加速。天井に近づいたら浮かんで止まる
-        const up = alt > CEILING ? -1.5 * (alt - CEILING) - 1.2 * s.vy : 7
+        const up = alt > CEILING ? -1.5 * (alt - CEILING) - 1.2 * s.vy : 11
         s.vy += up * dt
-        s.vy = Math.min(s.vy, 8)
+        s.vy = Math.min(s.vy, 16)
       } else s.vy -= gFall * dt
-      s.vy = Math.max(s.vy, -22)
+      s.vy = Math.max(s.vy, -40)
     }
 
     // ---- 動く ----
@@ -291,13 +293,13 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
     const lx = nx - LANDER_POS.x
     const lz = nz - LANDER_POS.y
     const ld = Math.hypot(lx, lz)
-    if (ld < LANDER_R && ld > 1e-4 && s.y < meshHeight(terrain, LANDER_POS.x, LANDER_POS.y) + 7) {
-      nx = LANDER_POS.x + (lx / ld) * LANDER_R
-      nz = LANDER_POS.y + (lz / ld) * LANDER_R
+    if (ld < LANDER_R + BODY_R - 1.4 && ld > 1e-4 && s.y < meshHeight(terrain, LANDER_POS.x, LANDER_POS.y) + 7) {
+      nx = LANDER_POS.x + (lx / ld) * (LANDER_R + BODY_R - 1.4)
+      nz = LANDER_POS.y + (lz / ld) * (LANDER_R + BODY_R - 1.4)
     }
     // 大きな岩（ひざより高い）は、上から乗る以外は越えられない
     for (const r of rockList.current) {
-      if (r.h < 2.2 || s.y > r.t - 0.3) continue
+      if (r.h < 0.45 * MECH_H || s.y > r.t - 0.3) continue
       const dx = nx - r.x
       const dz = nz - r.z
       const d = Math.hypot(dx, dz)
@@ -311,7 +313,7 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
     s.z = nz
     const gy = groundAt(s.x, s.z)
     if (s.grounded) {
-      if (s.y - gy > 0.6) {
+      if (s.y - gy > 1.5) {
         s.grounded = false
         s.vy = 0
       } else s.y = gy
@@ -328,7 +330,7 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
         useSuitWalk.setState({ steps: prints.total })
         const p = Math.min(2, 0.5 + fall / 6)
         kickAt(s.x, s.z, Math.sin(s.heading), Math.cos(s.heading), p, 1, Math.round(16 + 10 * p))
-        if (fall > 7) {
+        if (fall > 14) {
           s.guard = 0.9
           s.vx *= 0.3
           s.vz *= 0.3
@@ -362,11 +364,11 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
     if (glow) glow.emissiveIntensity = 0.6 + 5 * s.power
     // ジェットが地面に近いと、足もとの砂を吹き飛ばす
     const alt = s.y - gy
-    if (s.power > 0.3 && alt < 14 && def.dust) {
-      const k = (1 - alt / 14) * s.power
+    if (s.power > 0.3 && alt < 40 && def.dust) {
+      const k = (1 - alt / 40) * s.power
       for (let i = 0; i < 2; i++) {
         const a = Math.random() * Math.PI * 2
-        kickAt(s.x + Math.cos(a) * 1.5, s.z + Math.sin(a) * 1.5, Math.cos(a), Math.sin(a), 0.6 + 1.2 * k, 0.15, Math.ceil(3 * k))
+        kickAt(s.x + Math.cos(a) * 1.5 * K, s.z + Math.sin(a) * 1.5 * K, Math.cos(a), Math.sin(a), 0.6 + 1.2 * k, 0.15, Math.ceil(3 * k))
       }
     }
 
@@ -391,7 +393,7 @@ export function MechWalk({ terrain, sky }: { terrain: Terrain; sky: SkyNow }) {
         const planted = h < s.footMin[i] + MECH_H * 0.025
         if (planted && !s.plant[i]) {
           // footprints.add は体の中心から左右へずらすので、足の場所から逆にずらして渡す
-          const off = (i === 0 ? -0.13 : 0.13) * 4.2
+          const off = (i === 0 ? -0.13 : 0.13) * 4.2 * K
           prints.add(tmp.foot.x - Math.cos(s.heading) * off, tmp.foot.z + Math.sin(s.heading) * off, s.heading, i, groundAt)
           useSuitWalk.setState({ steps: prints.total })
           kickAt(tmp.foot.x, tmp.foot.z, Math.sin(s.heading), Math.cos(s.heading), 0.35 + 0.25 * Math.min(1, hs / RUN), 0.5, 6)
