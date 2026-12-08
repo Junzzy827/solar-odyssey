@@ -43,7 +43,7 @@ export const navPanelEn: Translation<typeof navPanelJa> = {
   more: 'More',
   normal: 'Normal',
   off: 'Off',
-  mechBuddy: 'Fly with Orion, your mech buddy',
+  mechBuddy: 'Call Orion, your mech buddy, to fly with you',
   thrusters: 'Thrusters',
   stop: 'Stop',
   oneSecond: '1 s',

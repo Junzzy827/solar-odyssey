@@ -41,7 +41,7 @@ export const navPanelJa = {
   more: '多い',
   normal: '普通',
   off: 'オフ',
-  mechBuddy: '相棒のメカ「オリオン」といっしょに飛ぶ',
+  mechBuddy: '相棒のメカ「オリオン」を呼んで、いっしょに飛ぶ',
   thrusters: '噴射の演出',
   stop: '停止',
   oneSecond: '1秒',

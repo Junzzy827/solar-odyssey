@@ -6,18 +6,20 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { thrustFx, warpFx } from '../../state/flight'
 import { lowMemory } from '../../state/quality'
 import { useStore } from '../../state/store'
+import { useShip } from '../../data/ships'
 
 // 相棒のメカ「オリオン」（junji さんのモデル mech_animated.glb）。自機の横を一緒に飛ぶ。
 // - 進んでいるときは Fly（前かがみで脚を流す）、止まっているときは Idle で浮かぶ。しばらく何もしないと、宇宙で正座して待つ（Seiza）
 // - 8 つのスラスター（thruster_*、ローカル +Y が噴射の向き）から青白い炎。噴かすほど長く、ノズルの奥（nozzle_glow）も明るく
 // - 曲がると少し遅れてついてくる（外側にふくらみ、体を傾ける）
-// 船の模型の座標で置くので、船と一緒に動き、接近ズームで一緒に縮む。本物の大きさ（約 1 m）ではなく、見つけやすい大きさにしている
+// 船の模型の座標で置くので、船と一緒に動き、接近ズームで一緒に縮む。大きさは約 25 m（junji さんの指定。船の長さはそれぞれ 150〜1,200 m）。
+// 初めは出さない。表示設定の「オリオンを呼ぶ」で出す（ずっと浮かんでいるのは気になる、junji さん 2026-12-08）
 
 const url = (file: string) => `${import.meta.env.BASE_URL}models/${file}`
 const file = () => (lowMemory() ? 'mech-lite.glb' : 'mech.glb')
 
-/** 船の模型の座標でのメカの高さ（船の長さがおよそ 1） */
-const HEIGHT = 0.24
+/** オリオンの高さ（m） */
+export const ORION_M = 25
 /** 何秒止まっていたら正座するか */
 const SEIZA_AFTER = 14
 /** 動きを切り替えるときの重ね合わせ（秒） */
@@ -55,7 +57,7 @@ export function flameGeometry() {
 type Thruster = { node: THREE.Object3D; flame: THREE.Mesh; radius: number; length: number; seed: number }
 
 export function MechBuddy() {
-  const on = useStore((s) => s.settings.mech)
+  const on = useStore((s) => s.settings.orion)
   const mode = useStore((s) => s.mode)
   if (!on || mode === 'map') return null
   return <Mech />
@@ -64,6 +66,9 @@ export function MechBuddy() {
 function Mech() {
   const gltf = useGLTF(url(file()))
   const size = useThree((s) => s.size)
+  const spec = useShip()
+  // 船の模型の座標での高さ（船ごとに 1 単位の長さがちがう）
+  const height = ORION_M / spec.metersPerUnit
   const root = useRef<THREE.Group>(null!)
   const body = useRef<THREE.Group>(null!)
 
@@ -166,13 +171,13 @@ function Mech() {
     // 置き場所：横長の画面では船の右、縦長（スマホを縦）では右上。曲がると外側にふくらんで、少し遅れてついてくる
     const aspect = size.width / Math.max(1, size.height)
     const wide = THREE.MathUtils.clamp((aspect - 0.6) / 1.1, 0, 1)
-    const baseX = THREE.MathUtils.lerp(0.34, 0.62, wide)
-    const baseY = THREE.MathUtils.lerp(0.2, 0.02, wide)
+    const baseX = THREE.MathUtils.lerp(0.3, 0.42, wide)
+    const baseY = THREE.MathUtils.lerp(0.1, 0.04, wide)
     const k = 1 - Math.exp(-2.5 * dt)
-    s.sway.x += (-thrustFx.turn.y * 0.12 + thrustFx.move.x * -0.05 - s.sway.x) * k
-    s.sway.y += (thrustFx.turn.x * 0.06 + thrustFx.move.y * -0.04 - s.sway.y) * k
-    s.sway.z += (thrustFx.throttle * 0.1 - s.sway.z) * k
-    const bob = Math.sin(s.time * 1.3) * 0.012
+    s.sway.x += (-thrustFx.turn.y * 0.06 + thrustFx.move.x * -0.025 - s.sway.x) * k
+    s.sway.y += (thrustFx.turn.x * 0.03 + thrustFx.move.y * -0.02 - s.sway.y) * k
+    s.sway.z += (thrustFx.throttle * 0.05 - s.sway.z) * k
+    const bob = Math.sin(s.time * 1.3) * height * 0.06
     root.current.position.set(baseX + s.sway.x, baseY + bob + s.sway.y, -0.05 + s.sway.z)
     // 体の傾き：曲がる向きへロール、飛ぶときは体を前へ倒して水平に近づける
     s.roll += (thrustFx.turn.y * 0.5 - s.roll) * k
@@ -183,8 +188,8 @@ function Mech() {
 
   return (
     <group ref={root}>
-      {/* 模型の前は +Z、船の前は -Z なので半回転。高さ約 1 m を HEIGHT に。体の中心（腰の高さ）で回す */}
-      <group ref={body} scale={HEIGHT}>
+      {/* 模型の前は +Z、船の前は -Z なので半回転。高さ約 1 m を height に。体の中心（腰の高さ）で回す */}
+      <group ref={body} scale={height}>
         <group position={[0, -0.5, 0]}>
           <primitive object={scene} />
         </group>
